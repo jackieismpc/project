@@ -431,3 +431,111 @@ def test_wait_timeout_s_is_not_inflated_when_after_span_is_zero(
         assert elapsed < 1.5
     finally:
         pipeline.stop()
+
+
+def test_ring_buffer_wait_for_frames_after_sequence_and_auto_flip_grab(
+    tmp_path: Path, no_thread_leak: None
+) -> None:
+    from datetime import UTC, datetime
+
+    from gelinspect.interfaces.video import VideoConfig, VideoFrame, VideoInfo
+    from gelinspect.services.video.config import FlipDetectConfig
+
+    class _FlipStreamSource:
+        def __init__(self) -> None:
+            self._seq = 0
+            self._base = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
+            self._closed = False
+
+        def open(self, config: VideoConfig) -> VideoInfo:
+            self._closed = False
+            return VideoInfo(width=160, height=120, fps=15.0, is_live=True, description="flip-sim")
+
+        def read(self) -> VideoFrame | None:
+            if self._closed:
+                return None
+            import time as _time
+
+            _time.sleep(0.005)
+            idx = self._seq
+            self._seq += 1
+            img = np.full((120, 160, 3), 25, dtype=np.uint8)
+            img[20:100, 20:140] = 200
+            if 25 <= idx < 40:
+                # 模拟大面积翻转运动
+                img[20:100, 20:140] = 35 if idx % 2 == 0 else 220
+            elif idx >= 40:
+                img[30:90, 40:120] = 100
+            return VideoFrame(
+                image=img,
+                captured_at=self._base + timedelta(seconds=idx / 15.0),
+                monotonic_s=idx / 15.0,
+                sequence=idx,
+            )
+
+        def close(self) -> None:
+            self._closed = True
+
+    cfg = make_config(tmp_path).model_copy(
+        update={
+            "snapshot": SnapshotConfig(
+                frames_per_side=3,
+                settle_s=0.0,
+                after_span_s=1.0,
+                wait_timeout_s=5.0,
+                io_workers=2,
+                trigger_mode="auto_flip",
+                flip_detect=FlipDetectConfig(
+                    median_window_sec=0.4,
+                    baseline_sec=0.4,
+                    min_peak_delta=2.0,
+                    min_motion_sec=0.2,
+                    detect_timeout_s=5.0,
+                ),
+            )
+        }
+    )
+    pipeline = VideoPipeline(_FlipStreamSource(), cfg)
+    pipeline.start()
+    try:
+        frames, cancelled = pipeline.buffer.wait_for_frames_after_sequence(-1, 1.0)
+        assert not cancelled and len(frames) >= 1
+        snap = pipeline.grab_auto_flip_async(1, 3, experiment_id="EXP-AUTO").result(timeout=5.0)
+        assert len(snap.frames_before) == 3
+        assert len(snap.frames_after) == 3
+        assert snap.frames_before[-1].captured_at < snap.frames_after[0].captured_at
+        assert all(saved.path.is_file() for saved in snap.files)
+    finally:
+        pipeline.stop()
+
+
+def test_grab_auto_flip_timeout_raises_insufficient_frames(
+    tmp_path: Path, no_thread_leak: None
+) -> None:
+    from gelinspect.services.video.config import FlipDetectConfig
+
+    cfg = make_config(tmp_path).model_copy(
+        update={
+            "snapshot": SnapshotConfig(
+                frames_per_side=3,
+                settle_s=0.0,
+                after_span_s=0.5,
+                trigger_mode="auto_flip",
+                flip_detect=FlipDetectConfig(
+                    median_window_sec=0.3,
+                    baseline_sec=0.3,
+                    min_peak_delta=2.0,
+                    detect_timeout_s=0.25,
+                ),
+            )
+        }
+    )
+    pipeline = VideoPipeline(FakeSource(interval_s=0.005), cfg)
+    pipeline.start()
+    try:
+        with pytest.raises(InsufficientFramesError):
+            pipeline.grab_auto_flip_async(1, 3, experiment_id="EXP-AUTO-TO", timeout_s=0.25).result(
+                timeout=2.0
+            )
+    finally:
+        pipeline.stop()

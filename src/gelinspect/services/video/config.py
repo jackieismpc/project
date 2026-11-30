@@ -76,6 +76,65 @@ class RecorderConfig(_Model):
     min_duration_s: float = Field(default=0.0, ge=0)
 
 
+class FlipDetectConfig(_Model):
+    """基于帧差与滑动中值滤波的自动翻转检测配置（严格禁用均值/高斯滤波）。
+
+    Attributes:
+        roi_crop: 归一化中心区域 ``(y_min, y_max, x_min, x_max)``，降低背光外围干扰。
+        analysis_width: 计算帧差前的 ROI 降采样目标宽度（像素），保持 12MP 下每帧耗时 < 1 ms。
+        spatial_median_ksize: 空间中值滤波核大小（0 或 1 禁用，否则为 >=3 的奇数）。
+        median_window_sec: 时域一维滑动中值滤波窗口时长（秒），用于滤除背光频闪尖峰。
+        baseline_sec: 翻转前预热估计静止基线（中位数 + MAD）的时长（秒）。
+        motion_start_ratio: 动作结束阈值比例 ``baseline + (peak - baseline) * ratio``。
+        min_peak_delta: 有效翻转相对于基线的最小峰值增量，防止静止画面误触发。
+        enter_mad_multiplier: 在线进入翻转的 MAD 倍数。
+        enter_frames: 连续多少帧平滑值超过进入阈值才判定开始翻转。
+        exit_frames: 连续多少帧平滑值回落至结束阈值以下才判定翻转结束。
+        min_motion_sec: 有效翻转的最短持续时长（秒）。
+        pre_stable_sec: 翻转前选择稳定帧的回溯窗口（秒）。
+        refine_t0_frames: 中值滤波锁定粗结束点后，向前用原始帧差精定位清晰 ``t0`` 的最大帧数。
+        after_frame_offsets: 可选，以 ``t0`` 为 0 的固定帧偏移序列（如 ``(0, 15, 30)``）；
+            为 None 时使用 ``SnapshotConfig.after_span_s`` 按时间等间隔取帧。
+        detect_timeout_s: 自动检测翻转并收齐全部帧的总超时（秒）。
+    """
+
+    roi_crop: tuple[float, float, float, float] = (0.15, 0.85, 0.15, 0.85)
+    analysis_width: int = Field(default=320, ge=32)
+    spatial_median_ksize: int = Field(default=3, ge=0)
+    median_window_sec: float = Field(default=0.8, gt=0)
+    baseline_sec: float = Field(default=0.6, gt=0)
+    motion_start_ratio: float = Field(default=0.20, gt=0, lt=1)
+    min_peak_delta: float = Field(default=2.0, gt=0)
+    enter_mad_multiplier: float = Field(default=6.0, gt=0)
+    enter_frames: int = Field(default=2, ge=1)
+    exit_frames: int = Field(default=2, ge=1)
+    min_motion_sec: float = Field(default=0.25, ge=0)
+    pre_stable_sec: float = Field(default=1.0, gt=0)
+    refine_t0_frames: int = Field(default=3, ge=0)
+    after_frame_offsets: tuple[int, ...] | None = None
+    detect_timeout_s: float = Field(default=30.0, gt=0)
+
+    @model_validator(mode="after")
+    def _validate_params(self) -> FlipDetectConfig:
+        y_min, y_max, x_min, x_max = self.roi_crop
+        if not (0.0 <= y_min < y_max <= 1.0 and 0.0 <= x_min < x_max <= 1.0):
+            raise ValueError(
+                "roi_crop 须满足 0 <= y_min < y_max <= 1 且 "
+                f"0 <= x_min < x_max <= 1：{self.roi_crop}"
+            )
+        if self.spatial_median_ksize > 1 and self.spatial_median_ksize % 2 == 0:
+            raise ValueError(
+                f"spatial_median_ksize 必须为 0、1 或 >=3 的奇数：{self.spatial_median_ksize}"
+            )
+        if self.after_frame_offsets is not None:
+            offsets = self.after_frame_offsets
+            if not offsets or offsets[0] != 0:
+                raise ValueError("after_frame_offsets 必须以 0 开头且非空")
+            if any(b <= a for a, b in zip(offsets, offsets[1:], strict=False)):
+                raise ValueError("after_frame_offsets 必须严格递增")
+        return self
+
+
 class SnapshotConfig(_Model):
     """抓帧配置。
 
@@ -89,6 +148,8 @@ class SnapshotConfig(_Model):
         png_compression: PNG 压缩级别 0–9，越大越慢越小。
         jpeg_quality: JPG 质量 1–100。
         io_workers: 并行编码、写盘的线程数。
+        trigger_mode: ``device_time`` 按设备翻转时间戳抓帧；``auto_flip`` 按视觉帧差自动检测翻转。
+        flip_detect: ``auto_flip`` 模式的检测参数。
     """
 
     frames_per_side: int = Field(default=3, ge=1)
@@ -99,6 +160,8 @@ class SnapshotConfig(_Model):
     png_compression: int = Field(default=3, ge=0, le=9)
     jpeg_quality: int = Field(default=95, ge=1, le=100)
     io_workers: int = Field(default=4, ge=1)
+    trigger_mode: Literal["device_time", "auto_flip"] = "device_time"
+    flip_detect: FlipDetectConfig = FlipDetectConfig()
 
 
 class QualityConfig(_Model):

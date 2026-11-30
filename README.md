@@ -60,7 +60,7 @@ uv run python scripts/build.py
 
 ### 使用海康相机与 YOLOv8-Seg ONNX 算法运行与打包
 
-该模式使用海康威视 MVS 工业相机取流，并在翻转后按 `settle_s: 0.0`、`after_span_s: 2.0` 采集 `t0` / `t2` 帧对，由 `YoloOnnxAnalyzer` 执行 ONNX 分割与三特征判读。
+该模式使用海康威视 MVS 工业相机取流，默认启用 `video.snapshot.trigger_mode: "auto_flip"`（基于中心 ROI 帧差与一维滑动中值滤波抗频闪自动定位翻转结束帧 `t0` 及 `t2`，不再依赖固定翻转时长），并由 `YoloOnnxAnalyzer` 执行 ONNX 分割、按编号/孔位映射（`slot_mapping: position | grid | order`）与三特征判读。离线实拍视频切帧核验与 8 孔中心标定可使用 `uv run python scripts/verify_flip_split.py --video <录像路径>`。
 
 1. **前置准备（目标机 / 开发机）**：
    - Windows 优先使用项目内 `sdk/Win64_x64/` 的海康 MVS 运行库，准备方法见 [SDK 说明](sdk/README.md)；Windows 构建自动将其带入发布包。macOS 使用本机 MVS framework；

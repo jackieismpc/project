@@ -16,9 +16,22 @@ video:
   exposure_auto: "off"       # off（手动）| once（单次自动）| continuous（连续自动）
   exposure_us: 5000          # 手动曝光时间（微秒），可在设置页直接调整
   snapshot:
+    trigger_mode: "auto_flip" # 按帧差 + 滑动中值滤波自动检测翻转并抓取 t_pre/t0/t2
     settle_s: 0.0
     after_span_s: 2.0
     wait_timeout_s: 15.0
+    flip_detect:
+      roi_crop: [0.15, 0.85, 0.15, 0.85]
+      analysis_width: 320
+      spatial_median_ksize: 3
+      median_window_sec: 0.8
+      baseline_sec: 0.6
+      motion_start_ratio: 0.20
+      min_peak_delta: 2.0
+      min_motion_sec: 0.25
+      pre_stable_sec: 1.0
+      refine_t0_frames: 3
+      detect_timeout_s: 30.0
   recorder:
     pre_flip_s: 0.5
     min_duration_s: 5.0

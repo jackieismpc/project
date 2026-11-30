@@ -39,6 +39,7 @@ from gelinspect.services.video.errors import (
     InsufficientFramesError,
     SnapshotError,
 )
+from gelinspect.services.video.flip_detector import OnlineFlipDetector
 from gelinspect.services.video.paths import (
     experiment_dir,
     fsync_directory,
@@ -386,6 +387,157 @@ class SnapshotGrabber:
                 self._buffer.unpin(mark.pin_id)
             raise
 
+    def grab_auto_flip(
+        self,
+        row_index: int,
+        n: int,
+        *,
+        experiment_id: str,
+        fps: float | None = None,
+        timeout_s: float | None = None,
+        image_format: Literal["png", "jpg"] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> SnapshotResult:
+        """基于逐帧中值滤波运动检测自动定位翻转前后各 ``n`` 帧并落盘。"""
+        validate_experiment_id(experiment_id)
+        validate_row_index(row_index)
+        if n < 1:
+            raise ValueError("n 必须不小于 1")
+        with self._lock:
+            if self._closing:
+                raise SnapshotError("抓帧器正在关闭")
+            self._active_grabs += 1
+        try:
+            return self._grab_auto_flip(
+                row_index=row_index,
+                n=n,
+                experiment_id=experiment_id,
+                fps=fps or 15.0,
+                timeout_s=timeout_s,
+                image_format=image_format,
+                cancel_event=cancel_event,
+            )
+        finally:
+            with self._idle:
+                self._active_grabs -= 1
+                self._idle.notify_all()
+
+    def grab_auto_flip_async(
+        self,
+        row_index: int,
+        n: int,
+        *,
+        experiment_id: str,
+        fps: float | None = None,
+        timeout_s: float | None = None,
+        image_format: Literal["png", "jpg"] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> Future[SnapshotResult]:
+        """在工作线程中执行自动翻转检测抓帧，立即返回 ``Future``。"""
+        validate_experiment_id(experiment_id)
+        validate_row_index(row_index)
+        return self._submit_job(
+            self.grab_auto_flip,
+            row_index,
+            n,
+            experiment_id=experiment_id,
+            fps=fps,
+            timeout_s=timeout_s,
+            image_format=image_format,
+            cancel_event=cancel_event,
+        )
+
+    def _grab_auto_flip(
+        self,
+        *,
+        row_index: int,
+        n: int,
+        experiment_id: str,
+        fps: float,
+        timeout_s: float | None,
+        image_format: Literal["png", "jpg"] | None,
+        cancel_event: threading.Event | None,
+    ) -> SnapshotResult:
+        fd_cfg = self._config.flip_detect
+        span = self._config.after_span_s
+        wait = fd_cfg.detect_timeout_s if timeout_s is None else timeout_s
+        fmt = image_format or self._config.image_format
+
+        detector = OnlineFlipDetector(
+            fd_cfg,
+            fps=fps,
+            frames_per_side=n,
+            after_span_s=span,
+        )
+        seed_count = max(
+            n + 4,
+            int(
+                round(
+                    fps * (fd_cfg.baseline_sec + fd_cfg.pre_stable_sec + fd_cfg.median_window_sec)
+                )
+            )
+            + 4,
+        )
+        last_seq = -1
+        for frame in self._buffer.recent_frames(seed_count):
+            last_seq = max(last_seq, frame.sequence)
+            if detector.update(frame):
+                break
+
+        deadline = time.monotonic() + wait
+        while detector.phase.value != "done":
+            if cancel_event is not None and cancel_event.is_set():
+                raise InsufficientFramesError(
+                    "after",
+                    n,
+                    0,
+                    f"自动翻转检测已取消（当前阶段：{detector.phase.value}）",
+                )
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise InsufficientFramesError(
+                    "after",
+                    n,
+                    0,
+                    f"等待自动检测翻转超时（{wait:g} 秒，当前阶段：{detector.phase.value}）",
+                )
+            frames, cancelled = self._buffer.wait_for_frames_after_sequence(
+                last_seq, min(remaining, 0.2)
+            )
+            if cancelled:
+                raise InsufficientFramesError(
+                    "after",
+                    n,
+                    0,
+                    f"管线已停止（当前阶段：{detector.phase.value}）",
+                )
+            for frame in frames:
+                last_seq = max(last_seq, frame.sequence)
+                if detector.update(frame):
+                    break
+
+        capture = detector.result()
+        trace = capture.trace
+        logger.info(
+            "第 %d 排自动翻转检测完成：baseline=%.3f peak=%.3f segment=%s t0=%s t2=%s",
+            row_index,
+            trace.baseline,
+            trace.peak,
+            trace.motion_segment,
+            trace.t0_index,
+            trace.t2_index,
+        )
+        return self._save(
+            experiment_id,
+            row_index,
+            capture.before,
+            capture.after,
+            fmt,
+            capture.flip_started_at,
+            capture.flip_completed_at,
+            0.0,
+        )
+
     def close(self) -> None:
         """解除全部保护并关闭线程池（等待进行中的任务结束）。"""
         with self._close_lock:
@@ -422,14 +574,14 @@ class SnapshotGrabber:
             return mark
 
     def _submit_job(
-        self, function: Callable[..., SnapshotResult], *args: object
+        self, function: Callable[..., SnapshotResult], *args: object, **kwargs: object
     ) -> Future[SnapshotResult]:
         with self._lock:
             if self._closing:
                 raise SnapshotError("抓帧器正在关闭")
             if self._job_pool is None:
                 self._job_pool = ThreadPoolExecutor(2, thread_name_prefix="video-grab")
-            return self._job_pool.submit(function, *args)
+            return self._job_pool.submit(function, *args, **kwargs)
 
     def _io(self) -> ThreadPoolExecutor:
         with self._lock:

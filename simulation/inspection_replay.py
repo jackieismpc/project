@@ -429,12 +429,11 @@ class InspectionReplayAnalyzer:
 
         tubes_out: list[TubeAnalysis] = []
         slots_sorted = sorted(request.tubes, key=lambda s: s.position_in_row)
-        for idx, slot in enumerate(slots_sorted):
-            inst: AlgorithmInstance | None = None
-            if idx < len(instances):
-                inst = instances[idx]
-            elif self._missing_policy == "cycle" and instances:
-                inst = instances[idx % len(instances)]
+        by_position = {inst.position: inst for inst in instances}
+        for slot in slots_sorted:
+            inst: AlgorithmInstance | None = by_position.get(slot.position_in_row)
+            if inst is None and self._missing_policy == "cycle" and instances:
+                inst = instances[(slot.position_in_row - 1) % len(instances)]
 
             if inst is None:
                 tubes_out.append(
@@ -442,8 +441,8 @@ class InspectionReplayAnalyzer:
                         tube_no=slot.tube_no,
                         status=TubeAnalysisStatus.TUBE_NOT_FOUND,
                         message=(
-                            f"样本 {image_result.stem} 仅有 {len(instances)} 支试管，"
-                            f"未匹配到第 {idx + 1} 支"
+                            f"样本 {image_result.stem} 未找到孔位 #{slot.position_in_row} "
+                            f"对应的算法实例（共 {len(instances)} 支）"
                         ),
                     )
                 )

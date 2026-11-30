@@ -547,6 +547,31 @@ class VideoPipeline:
             image_format=image_format,
         )
 
+    def grab_auto_flip_async(
+        self,
+        row_index: int,
+        n: int | None = None,
+        *,
+        experiment_id: str,
+        timeout_s: float | None = None,
+        image_format: Literal["png", "jpg"] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> Future[SnapshotResult]:
+        """基于逐帧中值滤波自动检测翻转并抓帧（异步返回 ``Future``）。"""
+        self._require_running()
+        fps = self._record_fps()
+        if fps is None and self._info is not None and self._info.fps:
+            fps = self._info.fps
+        return self._snapshots.grab_auto_flip_async(
+            row_index,
+            n or self._config.snapshot.frames_per_side,
+            experiment_id=experiment_id,
+            fps=fps or 15.0,
+            timeout_s=timeout_s,
+            image_format=image_format,
+            cancel_event=cancel_event,
+        )
+
     def _require_running(self) -> None:
         if not self._running:
             raise PipelineStateError("视频管线未启动")

@@ -6,8 +6,14 @@ config_version: "yolo-onnx-v1"
 # post_flip_span: 实机默认，使用翻转后首帧 (t0=0s) 与末帧 (t2=+2s) 判读（需配合 snapshot.after_span_s: 2.0）
 # before_after: 兼容离线图片序列或旧回放，使用翻转前末帧与翻转后末帧判读
 frame_pair_mode: "post_flip_span"
-slot_mapping: "order"   # order（按检出从左到右对应孔位）| grid（按校准位置映射 1–8 孔）
+# position: 按算法编号 #1–#8 严格对应孔板每排孔位 1–8（推荐，稀疏勾选孔位也不会错位）
+# grid: 按物理标定坐标（slot_x_centers 或 roi_x_range 8 等分）映射 1–8 孔（适合排架稀疏放管）
+# order: 按左到右检出顺序顺次对应已配置的孔位
+slot_mapping: "position"
 reverse_x: false
+# roi_x_range: [220, 1060]   # grid 模式下背光有效横坐标范围（像素）
+# slot_x_centers: [266, 387, 506, 622, 722, 825, 928, 1030]  # 可选：8 孔标定中心 x 坐标
+# max_slot_x_dist: 80.0      # 可选：grid 模式单孔最大允许横向偏差（像素）
 
 segment:
   conf: 0.6

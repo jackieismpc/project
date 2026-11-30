@@ -283,6 +283,48 @@ class FrameRingBuffer:
         with self._cond:
             return self._entries[-1].frame if self._entries else None
 
+    def recent_frames(self, count: int) -> list[VideoFrame]:
+        """返回缓冲中最近的至多 ``count`` 帧，按写入顺序升序。"""
+        if count <= 0:
+            return []
+        with self._cond:
+            return [entry.frame for entry in self._entries[-count:]]
+
+    def wait_for_frames_after_sequence(
+        self,
+        last_sequence: int,
+        timeout_s: float,
+        *,
+        max_frames: int | None = None,
+    ) -> tuple[list[VideoFrame], bool]:
+        """等待并取出序号大于 ``last_sequence`` 的帧，用于抓帧线程逐帧消费而不丢帧。
+
+        Args:
+            last_sequence: 上一次已消费的帧序号；传入 ``-1`` 表示从当前缓冲内已有帧开始。
+            timeout_s: 最长等待时间（真实时间）。
+            max_frames: 单次最多返回帧数，None 表示返回全部可用新帧。
+
+        Returns:
+            ``(帧列表, 是否被取消)``。
+        """
+        deadline = time.monotonic() + timeout_s
+        with self._cond:
+            epoch = self._wait_epoch
+            while True:
+                matched = [
+                    entry.frame for entry in self._entries if entry.frame.sequence > last_sequence
+                ]
+                if matched:
+                    if max_frames is not None:
+                        matched = matched[:max_frames]
+                    return matched, False
+                if self._wait_epoch != epoch:
+                    return [], True
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return [], False
+                self._cond.wait(min(remaining, 0.2))
+
     def frames_before(self, ts: Timestamp, n: int) -> list[VideoFrame]:
         """返回时间早于 ``ts`` 的最近 n 帧，按时间升序。
 

@@ -595,6 +595,7 @@ def test_build_install_data_bundles_inspection_config_and_samples(tmp_path: Path
     assert default_cfg.analysis.backend == "simulation.mock_analyzer:MockAnalyzer"
     assert default_cfg.video.snapshot.after_span_s == 2.0
     assert default_cfg.video.snapshot.settle_s == 0.0
+    assert default_cfg.video.snapshot.trigger_mode == "device_time"
     assert default_cfg.video.recorder.min_duration_s == 5.0
 
     prod_cfg = load_config(app_dir / "config" / "production.yaml", base_dir=app_dir)
@@ -602,6 +603,7 @@ def test_build_install_data_bundles_inspection_config_and_samples(tmp_path: Path
         prod_cfg.analysis.backend == "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer"
     )
     assert prod_cfg.video.source == "hikvision"
+    assert prod_cfg.video.snapshot.trigger_mode == "auto_flip"
     assert prod_cfg.video.snapshot.after_span_s == 2.0
     assert prod_cfg.video.snapshot.settle_s == 0.0
     assert prod_cfg.video.recorder.min_duration_s == 5.0

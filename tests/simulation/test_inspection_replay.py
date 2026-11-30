@@ -198,3 +198,17 @@ def test_inspection_replay_analyzer_best_fit_and_missing_policies(tmp_path: Path
     assert check_row_result(req5, res5_c) == []
     assert all(t.status is TubeAnalysisStatus.OK for t in res5_c.tubes)
     cycled.close()
+
+
+def test_inspection_replay_sparse_holes_match_algorithm_position(tmp_path: Path) -> None:
+    root = _create_mini_inspection(tmp_path / "inspection")
+    analyzer = InspectionReplayAnalyzer(inspection_dir=root)
+    analyzer.load(None)
+    # 仅选孔2与孔3，应直接匹配 Video_B 的 position=2（阴性）和 position=3（部分凝固）
+    req = _request_for([2, 3])
+    res = analyzer.analyze_row(req)
+    assert check_row_result(req, res) == []
+    by_no = {t.tube_no: t for t in res.tubes}
+    assert by_no[2].state is GelState.NOT_GELLED
+    assert by_no[3].state is GelState.PARTIALLY_GELLED
+    analyzer.close()

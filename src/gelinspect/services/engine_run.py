@@ -759,7 +759,10 @@ class EngineRun:
         segment_started_mono = 0.0
         live_source = False
         rec_cfg = self._pipeline.config.recorder
+        auto_flip = self._pipeline.config.snapshot.trigger_mode == "auto_flip"
         marked = False
+        grab_cancel: threading.Event | None = None
+        auto_future: Future[SnapshotResult] | None = None
         try:
             self._check_cancelled()
             self._device.select_row(index)
@@ -776,13 +779,29 @@ class EngineRun:
             if live_source and rec_cfg.pre_flip_s > 0:
                 self._wait_recording_window(segment_started_mono + rec_cfg.pre_flip_s)
                 self._check_cancelled()
-            self._pipeline.mark_flip_start(self._clock.now(), index, n=self._cfg.frames_per_side)
-            marked = True
+            if auto_flip:
+                grab_cancel = threading.Event()
+                auto_future = self._pipeline.grab_auto_flip_async(
+                    index,
+                    self._cfg.frames_per_side,
+                    experiment_id=experiment_id,
+                    cancel_event=grab_cancel,
+                )
+            else:
+                self._pipeline.mark_flip_start(
+                    self._clock.now(), index, n=self._cfg.frames_per_side
+                )
+                marked = True
             self._check_cancelled()
             row.maybe_flipped = True
             capture.flip = self._device.flip_row(index)
             self._check_cancelled()
-            capture.snapshot = self._grab(row, capture.flip)
+            if auto_future is not None:
+                capture.snapshot = self._await_snapshot_future(
+                    auto_future, cancel_event=grab_cancel
+                )
+            else:
+                capture.snapshot = self._grab(row, capture.flip)
         except _CancelledError:
             logger.info("%s 的读数被停止请求中断", row.label)
         except InsufficientFramesError as exc:
@@ -800,6 +819,11 @@ class EngineRun:
             capture.failure = f"{row.label} 读数失败：{exc!r}"
             capture.failure_kind = FaultKind.INTERNAL
         finally:
+            if auto_future is not None and not auto_future.done():
+                if grab_cancel is not None:
+                    grab_cancel.set()
+                self._pipeline.buffer.cancel_waits()
+                wait([auto_future], 1.0)
             if marked:
                 self._pipeline.snapshots.cancel_mark(index)
             if row.maybe_flipped:
@@ -837,10 +861,20 @@ class EngineRun:
             experiment_id=self.experiment_id,
             flip_completed_at=flip.completed_at,
         )
+        return self._await_snapshot_future(future)
+
+    def _await_snapshot_future(
+        self,
+        future: Future[SnapshotResult],
+        *,
+        cancel_event: threading.Event | None = None,
+    ) -> SnapshotResult:
         while not future.done():
             wait([future], _FUTURE_POLL_S)
             hopeless = self._pipeline.state in (PipelineState.FAILED, PipelineState.ENDED)
             if self._stop_event.is_set() or hopeless:
+                if cancel_event is not None:
+                    cancel_event.set()
                 # 取消是一次性的，必须重复调用：等待方可能还没进入等待。
                 self._pipeline.buffer.cancel_waits()
         return future.result()

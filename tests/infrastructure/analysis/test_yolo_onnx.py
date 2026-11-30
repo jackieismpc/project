@@ -547,3 +547,81 @@ def test_recorder_min_duration_extends_clip_and_is_interruptible(
     assert duration >= 1.0
     stop_elapsed = _run_case("dur_stop", 10.0, stop_early=True)
     assert stop_elapsed < 3.0
+
+
+def test_slot_mapping_position_and_grid_align_with_plate_holes(tmp_path: Path) -> None:
+    model_file = tmp_path / "dummy.onnx"
+    model_file.write_bytes(b"onnx-stub")
+    shape = (240, 800)
+    before_img = np.full((*shape, 3), 20, dtype=np.uint8)
+    t0_img = np.full((*shape, 3), 30, dtype=np.uint8)
+    t2_img = np.full((*shape, 3), 40, dtype=np.uint8)
+    t0_img[0, 0] = 200
+    t2_img[0, 0] = 210
+
+    # 8 支试管等距分布在 x = 100..800 的 8 个孔位中：
+    # 孔1(50):阳性，孔2(150):阴性，孔3(250):阳性，孔4(350):阴性，孔5(450):阳性
+    # 测试孔板仅勾选第2排的第2、5孔（管号 10、13）时，严格按算法编号 #2、#5 映射，不顺次错位
+    gels_t0 = []
+    gels_t2 = []
+    tubes = []
+    for hole in range(1, 6):
+        cx = 50 + (hole - 1) * 100
+        tubes.append(_instance(shape, cx - 35, 10, cx + 35, 190))
+        if hole % 2 == 1:
+            gels_t0.append(_instance(shape, cx - 30, 20, cx + 30, 70))
+            gels_t2.append(_instance(shape, cx - 30, 30, cx + 30, 66))  # 阳性：height/width ≈ 0.5
+        else:
+            gels_t0.append(_instance(shape, cx - 10, 20, cx + 10, 25))  # 极小初始残留 -> 阴性
+            gels_t2.append(_instance(shape, cx - 30, 160, cx + 30, 175))  # 阴性低矮
+
+    seg_t0 = FrameSegmentation(gels=tuple(gels_t0), tubes=tuple(tubes))
+    seg_t2 = FrameSegmentation(gels=tuple(gels_t2), tubes=tuple(tubes))
+    stub = _StubSegmenter({id(t0_img): seg_t0, id(t2_img): seg_t2})
+
+    cfg_pos = tmp_path / "pos.yaml"
+    cfg_pos.write_text(
+        f"model_path: {model_file}\nslot_mapping: position\n",
+        encoding="utf-8",
+    )
+    analyzer = YoloOnnxAnalyzer(segmenter=stub)
+    analyzer.load(cfg_pos)
+    req = _request_from_images(before_img, t0_img, t2_img, tube_nos=[10, 13], row_index=2)
+    res = analyzer.analyze_row(req)
+    assert check_row_result(req, res) == []
+    by_no = {t.tube_no: t for t in res.tubes}
+    assert by_no[10].state is GelState.NOT_GELLED
+    assert by_no[10].features.extra["algo_position"] == 2
+    assert by_no[10].features.extra["hole_index"] == 2
+    assert by_no[13].state is GelState.FULLY_GELLED
+    assert by_no[13].features.extra["algo_position"] == 5
+    analyzer.close()
+
+    # grid 模式：稀疏放管（只在孔2、孔6有真实试管），按物理中心映射到孔2、孔6，并拒绝偏离过大的噪声
+    sparse_seg_t0 = FrameSegmentation(
+        gels=(_instance(shape, 120, 20, 180, 70), _instance(shape, 520, 20, 580, 70)),
+        tubes=(_instance(shape, 115, 10, 185, 190), _instance(shape, 515, 10, 585, 190)),
+    )
+    sparse_seg_t2 = FrameSegmentation(
+        gels=(_instance(shape, 120, 30, 180, 66), _instance(shape, 520, 30, 580, 66)),
+        tubes=(_instance(shape, 115, 10, 185, 190), _instance(shape, 515, 10, 585, 190)),
+    )
+    stub_grid = _StubSegmenter({id(t0_img): sparse_seg_t0, id(t2_img): sparse_seg_t2})
+    cfg_grid = tmp_path / "grid.yaml"
+    cfg_grid.write_text(
+        f"model_path: {model_file}\n"
+        "slot_mapping: grid\n"
+        "slot_x_centers: [50, 150, 250, 350, 450, 550, 650, 750]\n"
+        "max_slot_x_dist: 40.0\n",
+        encoding="utf-8",
+    )
+    grid_analyzer = YoloOnnxAnalyzer(segmenter=stub_grid)
+    grid_analyzer.load(cfg_grid)
+    req_grid = _request_from_images(before_img, t0_img, t2_img, tube_nos=[1, 2, 6], row_index=1)
+    res_grid = grid_analyzer.analyze_row(req_grid)
+    assert check_row_result(req_grid, res_grid) == []
+    by_grid = {t.tube_no: t for t in res_grid.tubes}
+    assert by_grid[1].status is TubeAnalysisStatus.TUBE_NOT_FOUND
+    assert by_grid[2].status is TubeAnalysisStatus.OK
+    assert by_grid[6].status is TubeAnalysisStatus.OK
+    grid_analyzer.close()

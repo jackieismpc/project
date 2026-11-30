@@ -18,7 +18,7 @@ from typing import Literal
 import numpy as np
 import yaml
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from gelinspect.domain.enums import GelState, TubeAnalysisStatus
 from gelinspect.infrastructure.analysis.algorithm_json import match_tube_mask
@@ -52,7 +52,7 @@ DEFAULT_MODEL_PATH = Path("ckpt") / "gel-seg-v1.onnx"
 """默认 ONNX 权重相对路径。"""
 
 FramePairMode = Literal["post_flip_span", "before_after"]
-SlotMappingMode = Literal["order", "grid"]
+SlotMappingMode = Literal["position", "grid", "order"]
 Uint8Array = NDArray[np.uint8]
 
 
@@ -65,10 +65,11 @@ class YoloOnnxConfig(BaseModel):
     model_version: str | None = None
     config_version: str | None = None
     frame_pair_mode: FramePairMode = "post_flip_span"
-    slot_mapping: SlotMappingMode = "order"
+    slot_mapping: SlotMappingMode = "position"
     reverse_x: bool = False
     roi_x_range: tuple[float, float] | None = None
     slot_x_centers: list[float] | None = None
+    max_slot_x_dist: float | None = Field(default=None, gt=0)
     segment: SegmentConfig = SegmentConfig()
     scoring: FeatureScoringConfig = FeatureScoringConfig()
 
@@ -224,12 +225,22 @@ def _assign_to_slots(
     *,
     image_width: int,
     cfg: YoloOnnxConfig,
-) -> dict[int, _PairedTube | None]:
-    """将配对结果映射到请求的试管管号。"""
+) -> dict[int, tuple[_PairedTube | None, int | None]]:
+    """将配对结果映射到请求的试管管号，返回 ``{tube_no: (配对实例, 算法编号)}``。"""
     slots_sorted = sorted(slots, key=lambda s: s.position_in_row)
+    if cfg.slot_mapping == "position":
+        return {
+            slot.tube_no: (
+                (paired[slot.position_in_row - 1], slot.position_in_row)
+                if slot.position_in_row <= len(paired)
+                else (None, None)
+            )
+            for slot in slots_sorted
+        }
+
     if cfg.slot_mapping == "order":
         return {
-            slot.tube_no: paired[idx] if idx < len(paired) else None
+            slot.tube_no: ((paired[idx], idx + 1) if idx < len(paired) else (None, None))
             for idx, slot in enumerate(slots_sorted)
         }
 
@@ -248,10 +259,19 @@ def _assign_to_slots(
     for cand in paired:
         hole = min(range(1, 9), key=lambda h: abs(cand.x_center - centers[h - 1]))
         dist = abs(cand.x_center - centers[hole - 1])
+        if cfg.max_slot_x_dist is not None and dist > cfg.max_slot_x_dist:
+            continue
         if hole not in by_hole or dist < best_dist[hole]:
             by_hole[hole] = cand
             best_dist[hole] = dist
-    return {slot.tube_no: by_hole.get(slot.position_in_row) for slot in slots_sorted}
+    return {
+        slot.tube_no: (
+            (by_hole[slot.position_in_row], slot.position_in_row)
+            if slot.position_in_row in by_hole
+            else (None, None)
+        )
+        for slot in slots_sorted
+    }
 
 
 class YoloOnnxAnalyzer:
@@ -385,7 +405,12 @@ class YoloOnnxAnalyzer:
             )
 
         results = [
-            self._analyze_tube_safely(slot, slot_map.get(slot.tube_no), span_s=span_s)
+            self._analyze_tube_safely(
+                slot,
+                slot_map.get(slot.tube_no, (None, None))[0],
+                algo_position=slot_map.get(slot.tube_no, (None, None))[1],
+                span_s=span_s,
+            )
             for slot in request.tubes
         ]
         return RowAnalysisResult(
@@ -395,10 +420,15 @@ class YoloOnnxAnalyzer:
         )
 
     def _analyze_tube_safely(
-        self, slot: TubeSlot, paired: _PairedTube | None, *, span_s: float
+        self,
+        slot: TubeSlot,
+        paired: _PairedTube | None,
+        *,
+        algo_position: int | None,
+        span_s: float,
     ) -> TubeAnalysis:
         try:
-            return self._analyze_tube(slot, paired, span_s=span_s)
+            return self._analyze_tube(slot, paired, algo_position=algo_position, span_s=span_s)
         except Exception as exc:
             _log.exception("管号 %d 后处理失败", slot.tube_no)
             return TubeAnalysis(
@@ -408,13 +438,24 @@ class YoloOnnxAnalyzer:
             )
 
     def _analyze_tube(
-        self, slot: TubeSlot, paired: _PairedTube | None, *, span_s: float
+        self,
+        slot: TubeSlot,
+        paired: _PairedTube | None,
+        *,
+        algo_position: int | None,
+        span_s: float,
     ) -> TubeAnalysis:
         cfg = self._config
+        mapping_extra: dict[str, float | int | str | bool | None] = {
+            "algo_position": algo_position,
+            "hole_index": slot.position_in_row,
+            "slot_mapping": cfg.slot_mapping,
+        }
         if paired is None:
             return TubeAnalysis(
                 tube_no=slot.tube_no,
                 status=TubeAnalysisStatus.TUBE_NOT_FOUND,
+                features=GelFeatures(extra=mapping_extra),
                 message="未检测到试管",
             )
 
@@ -426,16 +467,19 @@ class YoloOnnxAnalyzer:
                 return TubeAnalysis(
                     tube_no=slot.tube_no,
                     status=TubeAnalysisStatus.TUBE_NOT_FOUND,
+                    features=GelFeatures(extra=mapping_extra),
                     message="未检测到试管",
                 )
             return TubeAnalysis(
                 tube_no=slot.tube_no,
                 status=TubeAnalysisStatus.LOW_QUALITY,
                 state=None,
+                features=GelFeatures(extra=mapping_extra),
                 message="试管掩码缺失，无法计算判读得分",
             )
 
         base_extra: dict[str, float | int | str | bool | None] = {
+            **mapping_extra,
             "frame_pair_mode": cfg.frame_pair_mode,
             "t0_t2_span_s": span_s,
             "x_center_t0": round(tube_t0.x_center, 1),
