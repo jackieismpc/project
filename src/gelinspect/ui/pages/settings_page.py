@@ -315,20 +315,50 @@ class SettingsPage(QWidget):
         grid.addWidget(self.video_card, 0, 1)
 
         self.runtime_card = Card(" ")
+        self.runtime_profile_label = Label("", "lab")
+        self.runtime_profile_box = QComboBox()
+        self.runtime_profile_box.setMinimumHeight(44)
+        for profile_value in ("production", "simulation", "inspection_replay", "custom"):
+            self.runtime_profile_box.addItem("", profile_value)
+        self.runtime_profile_box.currentIndexChanged.connect(self._on_runtime_profile_changed)
+        self.runtime_card.body.addWidget(self.runtime_profile_label)
+        self.runtime_card.body.addWidget(self.runtime_profile_box)
+
         self.runtime_paths: dict[str, QLineEdit] = {}
         self.runtime_browse: dict[str, Button] = {}
-        for key in ("config_path", "data_dir", "analysis_config_path"):
-            row = QHBoxLayout()
-            edit = QLineEdit()
-            edit.setMinimumHeight(40)
-            button = Button("")
-            row.addWidget(edit, 1)
-            row.addWidget(button)
-            self.runtime_card.body.addLayout(row)
-            self.runtime_paths[key] = edit
-            self.runtime_browse[key] = button
-            button.clicked.connect(lambda _checked=False, name=key: self.browse_runtime_path(name))
-            edit.editingFinished.connect(self.save_runtime_selection)
+
+        self.runtime_custom_row = QWidget()
+        custom_layout = QHBoxLayout(self.runtime_custom_row)
+        custom_layout.setContentsMargins(0, 0, 0, 0)
+        custom_layout.setSpacing(8)
+        config_edit = QLineEdit()
+        config_edit.setMinimumHeight(40)
+        config_button = Button("")
+        custom_layout.addWidget(config_edit, 1)
+        custom_layout.addWidget(config_button)
+        self.runtime_card.body.addWidget(self.runtime_custom_row)
+        self.runtime_paths["config_path"] = config_edit
+        self.runtime_browse["config_path"] = config_button
+        config_button.clicked.connect(
+            lambda _checked=False: self.browse_runtime_path("config_path")
+        )
+        config_edit.editingFinished.connect(self.save_runtime_selection)
+        self.runtime_custom_row.setVisible(False)
+
+        self.runtime_data_label = Label("", "lab")
+        self.runtime_card.body.addWidget(self.runtime_data_label)
+        data_row = QHBoxLayout()
+        data_edit = QLineEdit()
+        data_edit.setMinimumHeight(40)
+        data_button = Button("")
+        data_row.addWidget(data_edit, 1)
+        data_row.addWidget(data_button)
+        self.runtime_card.body.addLayout(data_row)
+        self.runtime_paths["data_dir"] = data_edit
+        self.runtime_browse["data_dir"] = data_button
+        data_button.clicked.connect(lambda _checked=False: self.browse_runtime_path("data_dir"))
+        data_edit.editingFinished.connect(self.save_runtime_selection)
+
         self.runtime_hint = Label("", "meta")
         self.runtime_hint.setWordWrap(True)
         self.runtime_card.body.addWidget(self.runtime_hint)
@@ -598,8 +628,20 @@ class SettingsPage(QWidget):
 
     def _fill_runtime_selection(self) -> None:
         selection = self._services.settings.runtime_selection()
-        for key, edit in self.runtime_paths.items():
-            edit.setText(selection[key])
+        profile = selection.get("profile", "simulation")
+        index = self.runtime_profile_box.findData(profile)
+        self.runtime_profile_box.setCurrentIndex(index if index >= 0 else 1)
+        self.runtime_custom_row.setVisible(self.runtime_profile_box.currentData() == "custom")
+        self.runtime_paths["config_path"].setText(selection.get("config_path", ""))
+        self.runtime_paths["data_dir"].setText(selection.get("data_dir", ""))
+
+    def _on_runtime_profile_changed(self) -> None:
+        is_custom = self.runtime_profile_box.currentData() == "custom"
+        self.runtime_custom_row.setVisible(is_custom)
+        if self._loading_settings:
+            return
+        if not is_custom or self.runtime_paths["config_path"].text().strip():
+            self.save_runtime_selection()
 
     def _apply_enabled(self) -> None:
         editable = self._editable
@@ -634,6 +676,7 @@ class SettingsPage(QWidget):
         self.diagnostics_range.setEnabled(self.diagnostics_button.isEnabled())
         self.diagnostics_start.setEnabled(range_enabled)
         self.diagnostics_end.setEnabled(range_enabled)
+        self.runtime_profile_box.setEnabled(editable and not self._locked)
         for edit in self.runtime_paths.values():
             edit.setEnabled(editable and not self._locked)
         for button in self.runtime_browse.values():
@@ -789,7 +832,15 @@ class SettingsPage(QWidget):
         ) != (base.camera_exposure_auto, base.camera_exposure_us):
             self._save_fields({"camera_exposure_auto", "camera_exposure_us"})
         selection = self._services.settings.runtime_selection()
-        if any(edit.text() != selection[key] for key, edit in self.runtime_paths.items()):
+        current_profile = str(self.runtime_profile_box.currentData() or "simulation")
+        if (
+            current_profile != selection.get("profile")
+            or self.runtime_paths["data_dir"].text() != selection.get("data_dir")
+            or (
+                current_profile == "custom"
+                and self.runtime_paths["config_path"].text() != selection.get("config_path")
+            )
+        ):
             self.save_runtime_selection()
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
@@ -839,18 +890,30 @@ class SettingsPage(QWidget):
         session = self._session
         if self._loading_settings or session is None or not self._editable or self._locked:
             return
-        values = {key: edit.text() for key, edit in self.runtime_paths.items()}
+        profile = str(self.runtime_profile_box.currentData() or "simulation")
+        config_path = self.runtime_paths["config_path"].text() if profile == "custom" else ""
+        data_dir = self.runtime_paths["data_dir"].text()
+        current = self._services.settings.runtime_selection()
         if (
-            values == self._services.settings.runtime_selection()
-            and self._services.settings.runtime_selection_is_saved(values)
+            profile == current.get("profile")
+            and data_dir == current.get("data_dir")
+            and (profile != "custom" or config_path == current.get("config_path"))
+            and self._services.settings.runtime_selection_is_saved(current)
         ):
             return
         try:
-            self._services.settings.save_runtime_selection(session, **values)
+            self._services.settings.save_runtime_selection(
+                session,
+                profile=profile,
+                config_path=config_path,
+                data_dir=data_dir,
+            )
         except (AuthError, ServiceError, StorageBusyError) as error:
             detail = str(error) if isinstance(error, ServiceError) else self._error_text(error)
             self.save_message.setText(self.tr("启动配置无法保存：{reason}").format(reason=detail))
             return
+        saved = self._services.settings.runtime_selection()
+        self.runtime_paths["config_path"].setText(saved.get("config_path", ""))
         self.save_message.setText(
             self.tr("已自动保存启动配置；关闭并重新启动后生效。现有数据不会移动或删除。")
         )
@@ -1080,15 +1143,22 @@ class SettingsPage(QWidget):
         self.temperature_card.set_title(self.tr("温度"))
         self.video_card.set_title(self.tr("视频输入"))
         self.runtime_card.set_title(self.tr("启动配置与数据目录"))
-        labels = {
-            "config_path": self.tr("配置文件"),
-            "data_dir": self.tr("数据目录"),
-            "analysis_config_path": self.tr("检测配置文件（可选）"),
-        }
-        for key, edit in self.runtime_paths.items():
-            edit.setPlaceholderText(labels[key])
-            self.runtime_browse[key].setText(self.tr("浏览…"))
-        self.runtime_hint.setText(self.tr("路径选择后自动校验并保存；重启后生效。"))
+        self.runtime_profile_label.setText(self.tr("运行模式"))
+        for index, text in enumerate(
+            (
+                self.tr("生产模式"),
+                self.tr("模拟模式"),
+                self.tr("真实数据模拟展示"),
+                self.tr("其他（导入自定义配置）"),
+            )
+        ):
+            self.runtime_profile_box.setItemText(index, text)
+        self.runtime_paths["config_path"].setPlaceholderText(self.tr("自定义配置文件"))
+        self.runtime_browse["config_path"].setText(self.tr("导入…"))
+        self.runtime_data_label.setText(self.tr("数据目录"))
+        self.runtime_paths["data_dir"].setPlaceholderText(self.tr("数据目录"))
+        self.runtime_browse["data_dir"].setText(self.tr("浏览…"))
+        self.runtime_hint.setText(self.tr("选择后自动校验并保存；重启后生效。"))
         self.runtime_hint.setToolTip(
             self.tr(
                 "只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。"

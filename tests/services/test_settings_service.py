@@ -472,7 +472,6 @@ def test_runtime_path_selection_is_authorized_validated_and_persisted(
     selection = tmp_path / "stable" / "runtime-selection.json"
     monkeypatch.setattr(context.settings, "_runtime_selection_path", selection)
     config_file = Path(__file__).parents[2] / "simulation" / "config.example.yaml"
-    adapter = Path(__file__).parents[2] / "simulation" / "analyzer.example.yaml"
     target_data = tmp_path / "other-data"
     target_data.mkdir()
 
@@ -487,15 +486,15 @@ def test_runtime_path_selection_is_authorized_validated_and_persisted(
 
     context.settings.save_runtime_selection(
         admin(context),
+        profile="simulation",
         config_path=str(config_file),
         data_dir=str(target_data),
-        analysis_config_path=str(adapter),
     )
     persisted = json.loads(selection.read_text(encoding="utf-8"))
     assert persisted == {
+        "profile": "simulation",
         "config_path": str(config_file.resolve()),
         "data_dir": str(target_data.resolve()),
-        "analysis_config_path": str(adapter.resolve()),
     }
     assert target_data.is_dir() and not any(target_data.iterdir())
     assert "修改启动配置路径" in audit_lines(context)[-1]
@@ -504,13 +503,16 @@ def test_runtime_path_selection_is_authorized_validated_and_persisted(
 def test_explicitly_saving_effective_runtime_paths_persists_them_without_prior_selection(
     context: AppContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from gelinspect.services.runtime_paths import RuntimeProfile, preset_config_path
+
     selection = tmp_path / "stable" / "runtime-selection.json"
     monkeypatch.setattr(context.settings, "_runtime_selection_path", selection)
     effective = context.config
+    preset = preset_config_path(RuntimeProfile.SIMULATION)
     values = {
-        "config_path": "",
+        "profile": "simulation",
+        "config_path": str(preset) if preset is not None and preset.is_file() else "",
         "data_dir": str(effective.data_dir),
-        "analysis_config_path": str(effective.analysis.config_path or ""),
     }
     assert context.settings.runtime_selection() == values
     assert not context.settings.runtime_selection_is_saved(values)
@@ -534,12 +536,17 @@ def test_runtime_path_selection_rejects_bad_paths_and_running_experiment(
         )
     assert caught.value.code is ServiceErrorCode.SETTINGS_INVALID
     assert not selection.exists()
+    with pytest.raises(ServiceError) as caught_custom:
+        context.settings.save_runtime_selection(
+            admin(context), profile="custom", config_path="", data_dir=str(target_data)
+        )
+    assert caught_custom.value.code is ServiceErrorCode.SETTINGS_INVALID
     monkeypatch.setattr(
         ExperimentEngine, "active_experiment_id", property(lambda _self: "EXP-ACTIVE")
     )
     with pytest.raises(ServiceError) as caught:
         context.settings.save_runtime_selection(
-            admin(context), config_path="", data_dir=str(target_data)
+            admin(context), profile="simulation", config_path="", data_dir=str(target_data)
         )
     assert caught.value.code is ServiceErrorCode.SETTINGS_BUSY
 

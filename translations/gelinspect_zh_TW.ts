@@ -1016,6 +1016,30 @@
         <translation>翻轉後面積</translation>
     </message>
     <message>
+        <source>初始占比 fill_ratio_t0</source>
+        <translation>初始佔比 fill_ratio_t0</translation>
+    </message>
+    <message>
+        <source>高度归一化 height_norm_t2</source>
+        <translation>高度歸一化 height_norm_t2</translation>
+    </message>
+    <message>
+        <source>下缘曲率 curvature_t2</source>
+        <translation>下緣曲率 curvature_t2</translation>
+    </message>
+    <message>
+        <source>初始占比分 fill_score</source>
+        <translation>初始佔比分 fill_score</translation>
+    </message>
+    <message>
+        <source>高度分 height_score</source>
+        <translation>高度分 height_score</translation>
+    </message>
+    <message>
+        <source>平整度分 flatness_score</source>
+        <translation>平整度分 flatness_score</translation>
+    </message>
+    <message>
         <source>模型版本</source>
         <translation>模型版本</translation>
     </message>
@@ -3902,10 +3926,6 @@
         <translation>孵育</translation>
     </message>
     <message>
-        <source>路径选择后自动校验并保存；重启后生效。</source>
-        <translation>選擇路徑後會自動驗證並儲存；重新啟動後生效。</translation>
-    </message>
-    <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
         <translation>僅能選擇有效的設定檔與既有資料目錄。切換資料目錄不會搬移或刪除現有資料；原目錄會保留。實驗執行期間無法切換。</translation>
     </message>
@@ -3948,6 +3968,38 @@
     <message>
         <source>视频输入</source>
         <translation>影片輸入</translation>
+    </message>
+    <message>
+        <source>运行模式</source>
+        <translation>執行模式</translation>
+    </message>
+    <message>
+        <source>生产模式</source>
+        <translation>生產模式</translation>
+    </message>
+    <message>
+        <source>模拟模式</source>
+        <translation>模擬模式</translation>
+    </message>
+    <message>
+        <source>真实数据模拟展示</source>
+        <translation>真實資料模擬展示</translation>
+    </message>
+    <message>
+        <source>其他（导入自定义配置）</source>
+        <translation>其他（匯入自訂設定）</translation>
+    </message>
+    <message>
+        <source>自定义配置文件</source>
+        <translation>自訂設定檔</translation>
+    </message>
+    <message>
+        <source>导入…</source>
+        <translation>匯入…</translation>
+    </message>
+    <message>
+        <source>选择后自动校验并保存；重启后生效。</source>
+        <translation>選擇後自動驗證並儲存；重新啟動後生效。</translation>
     </message>
     <message>
         <source>诊断包</source>
@@ -4074,10 +4126,6 @@
         <translation>資料目錄</translation>
     </message>
     <message>
-        <source>检测配置文件（可选）</source>
-        <translation>檢測設定檔（選填）</translation>
-    </message>
-    <message>
         <source>留空或 0 表示全部保留；有限天数将清理超期诊断日志及未签署已完成实验的受管视频图像，签署证据和外部原文件保留。</source>
         <translation>留空或 0 表示全部保留；有限天數將清理逾期診斷日誌及未簽署已完成實驗的受管影片影像，簽署證據和外部原始檔保留。</translation>
     </message>
@@ -4088,10 +4136,6 @@
     <message>
         <source>预览</source>
         <translation>預覽</translation>
-    </message>
-    <message>
-        <source>配置文件</source>
-        <translation>設定檔</translation>
     </message>
 </context>
 <context>
@@ -4869,8 +4913,20 @@
         <translation>翻轉後 t0</translation>
     </message>
     <message>
+        <source>翻转前 t_pre</source>
+        <translation>翻轉前 t_pre</translation>
+    </message>
+    <message>
         <source>翻转后 t2</source>
         <translation>翻轉後 t2</translation>
+    </message>
+    <message>
+        <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
+        <translation>三幀偵測到試管數量不一致，請結合整排影像與錄影覆核</translation>
+    </message>
+    <message>
+        <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
+        <translation>關鍵幀序列：翻轉前 t_pre、翻轉後 t0</translation>
     </message>
     <message>
         <source>3帧序列：翻转前3帧、翻转后3帧（t0→t2）</source>

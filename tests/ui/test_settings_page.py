@@ -69,7 +69,26 @@ def test_shows_every_setting_with_the_effective_values(
     assert page.diagnostics_button.isEnabled()
     assert "默认保留" in page.diagnostics_hint.text()
     assert page.runtime_paths["data_dir"].text().endswith("data")
+    assert "analysis_config_path" not in page.runtime_paths
+    assert page.runtime_profile_box.currentData() == "simulation"
+    assert not page.runtime_custom_row.isVisibleTo(page)
     assert all(page.fields[n].edit.isEnabled() == (n != "copyright_holder") for n in page.fields)
+
+
+def test_runtime_profile_switching_in_settings_page(qapp: QApplication, window: MainWindow) -> None:
+    page = open_settings(qapp, window)
+    prod_index = page.runtime_profile_box.findData("production")
+    assert prod_index >= 0
+    page.runtime_profile_box.setCurrentIndex(prod_index)
+    settle(qapp)
+    assert not page.runtime_custom_row.isVisibleTo(page)
+    assert page._services.settings.runtime_selection()["profile"] == "production"
+
+    custom_index = page.runtime_profile_box.findData("custom")
+    assert custom_index >= 0
+    page.runtime_profile_box.setCurrentIndex(custom_index)
+    settle(qapp)
+    assert page.runtime_custom_row.isVisibleTo(page)
 
 
 def test_diagnostic_log_size_refreshes_periodically(qapp: QApplication, window: MainWindow) -> None:

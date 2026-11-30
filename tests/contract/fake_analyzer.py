@@ -118,10 +118,13 @@ class FakeGelAnalyzer:
     def analyze_row(self, request: RowAnalysisRequest) -> RowAnalysisResult:
         if self._info is None:
             raise AnalyzerError("模型未加载")
+        image_size = request.image_size
+        if image_size is None:
+            raise AnalyzerError("FakeGelAnalyzer 不支持无帧的视频模式")
         return RowAnalysisResult(
             analyzer_info=self._info,
             elapsed_ms=1.0,
-            tubes=[_analyze_slot(slot, request.image_size) for slot in request.tubes],
+            tubes=[_analyze_slot(slot, image_size) for slot in request.tubes],
         )
 
     def close(self) -> None:

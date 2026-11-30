@@ -42,6 +42,8 @@ def capture_analysis(
             }
             for f in request.frames_after
         ],
+        "video_path": str(request.video_path) if request.video_path else None,
+        "output_dir": str(request.output_dir) if request.output_dir else None,
         "flip_angle_deg": request.flip_angle_deg,
         "tube_spec": request.tube_spec,
         "reagent_batch": request.reagent_batch,
@@ -57,6 +59,18 @@ def capture_analysis(
             temp = Path(handle.name)
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("result.json", json.dumps(metadata, ensure_ascii=False, indent=2))
+            if result.output_dir is not None and result.output_dir.is_dir():
+                for rel in ("result.json", "judge_result.csv", "judge_result_sorted.csv"):
+                    candidate = result.output_dir / rel
+                    if candidate.is_file():
+                        archive.write(candidate, arcname=f"algorithm_output/{rel}")
+                vis_dir = result.output_dir / "vis"
+                if vis_dir.is_dir():
+                    for vis_file in sorted(vis_dir.glob("*_judge.*")):
+                        if vis_file.is_file():
+                            archive.write(
+                                vis_file, arcname=f"algorithm_output/vis/{vis_file.name}"
+                            )
             for index, tube in enumerate(result.tubes):
                 if tube.masks is None:
                     continue

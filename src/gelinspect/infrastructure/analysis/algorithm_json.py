@@ -81,6 +81,50 @@ class AlgorithmImageResult(BaseModel):
     instances: list[AlgorithmInstance] = Field(default_factory=list)
 
 
+class TubeFrameMatch(BaseModel):
+    """单帧试管实例在 ``tube_correspondence`` 中的定位信息。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    instance: int
+    x_center: float
+    mask_path: str
+
+
+class TubeCropPaths(BaseModel):
+    """单支试管在各帧下的裁剪图像路径。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    t_pre: str
+    t0: str
+    t2: str | None = None
+
+
+class TubeCorrespondenceEntry(BaseModel):
+    """单支试管跨 ``t_pre`` / ``t0`` / ``t2`` 帧的对应关系。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    position: int
+    t_pre: TubeFrameMatch | None = None
+    t0: TubeFrameMatch | None = None
+    t2: TubeFrameMatch | None = None
+    crop_paths: TubeCropPaths | None = None
+
+
+class SampleTubeCorrespondence(BaseModel):
+    """单个样本（一排）的试管跨帧对应关系。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    stem: str
+    matching_method: str | None = None
+    status: str | None = None
+    t_pre_image_path: str | None = None
+    tubes: list[TubeCorrespondenceEntry] = Field(default_factory=list)
+
+
 class AlgorithmRunResult(BaseModel):
     """算法输出的一次完整运行 ``result.json``。"""
 
@@ -91,6 +135,8 @@ class AlgorithmRunResult(BaseModel):
     csv_path: str | None = None
     sorted_csv_path: str | None = None
     output_dir: str | None = None
+    result_json_path: str | None = None
+    tube_correspondence: list[SampleTubeCorrespondence] = Field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,11 +354,74 @@ def _load_phase_tube_masks(run_dir: Path, stem: str, phase_tag: str | None) -> l
     return loaded
 
 
+def match_instances_to_tubes(
+    image_result: AlgorithmImageResult | None,
+    sample_corr: SampleTubeCorrespondence | None,
+    *,
+    max_x_dist: float = 120.0,
+) -> dict[int, tuple[TubeCorrespondenceEntry | None, AlgorithmInstance | None]]:
+    """以 ``sample_corr.tubes`` 为锚点，按横向距离贪心匹配 ``image_result.instances``。
+
+    当某支试管缺失凝胶实例时，不会导致后续试管的 ``crop_paths`` 发生错位。
+    返回以 1-based ``position`` 为键的
+    ``(TubeCorrespondenceEntry | None, AlgorithmInstance | None)``。
+    """
+    instances = list(image_result.instances) if image_result is not None else []
+    if sample_corr is None or not sample_corr.tubes:
+        return {inst.position: (None, inst) for inst in instances}
+
+    tubes = sorted(sample_corr.tubes, key=lambda t: t.position)
+    candidates: list[tuple[float, int, int]] = []
+    for t_idx, tube in enumerate(tubes):
+        if tube.t0 is None:
+            continue
+        for i_idx, inst in enumerate(instances):
+            if inst.x_center is None:
+                continue
+            dist = abs(inst.x_center - tube.t0.x_center)
+            if dist < max_x_dist:
+                candidates.append((dist, t_idx, i_idx))
+    candidates.sort(key=lambda item: item[0])
+
+    used_tubes: set[int] = set()
+    used_insts: set[int] = set()
+    matched_inst_by_tube: dict[int, AlgorithmInstance] = {}
+    for _, t_idx, i_idx in candidates:
+        if t_idx in used_tubes or i_idx in used_insts:
+            continue
+        used_tubes.add(t_idx)
+        used_insts.add(i_idx)
+        matched_inst_by_tube[t_idx] = instances[i_idx]
+
+    # 对缺少 x_center 的遗留实例，按 position 兜底匹配未被占用的锚点
+    for t_idx, tube in enumerate(tubes):
+        if t_idx in matched_inst_by_tube:
+            continue
+        for i_idx, inst in enumerate(instances):
+            if i_idx in used_insts:
+                continue
+            if inst.x_center is None and inst.position == tube.position:
+                used_insts.add(i_idx)
+                matched_inst_by_tube[t_idx] = inst
+                break
+
+    return {
+        tube.position: (tube, matched_inst_by_tube.get(t_idx))
+        for t_idx, tube in enumerate(tubes)
+    }
+
+
 def _build_extra_features(
     instance: AlgorithmInstance,
+    *,
+    image_result: AlgorithmImageResult | None = None,
+    result_json_path: str | None = None,
+    correspondence_status: str | None = None,
+    crop_paths: TubeCropPaths | None = None,
 ) -> dict[str, float | int | str | bool | None]:
     extra: dict[str, float | int | str | bool | None] = {
-        "raw_prediction": instance.prediction,
+        "stem": image_result.stem if image_result is not None else None,
+        "position": instance.position,
         "orig_instance": instance.orig_instance,
         "t2_instance": instance.t2_instance,
         "gel_area": instance.gel_area,
@@ -322,7 +431,20 @@ def _build_extra_features(
         "fill_score": instance.fill_score,
         "height_score": instance.height_score,
         "flatness_score": instance.flatness_score,
+        "score": instance.score,
+        "prediction": instance.prediction,
+        "raw_prediction": instance.prediction,
+        "note": instance.note,
         "x_center": instance.x_center,
+        "mask_path": instance.mask_path,
+        "vis_path": image_result.vis_path if image_result is not None else None,
+        "result_json_path": result_json_path,
+        "correspondence_status": correspondence_status,
+        "crop_paths": (
+            json.dumps(crop_paths.model_dump(), ensure_ascii=False)
+            if crop_paths is not None
+            else None
+        ),
     }
     for k, v in (instance.model_extra or {}).items():
         if isinstance(v, (float, int, str, bool)) or v is None:
@@ -341,6 +463,9 @@ def convert_instance_to_tube_analysis(
     transform_after: LetterboxTransform | None = None,
     cached_tubes_before: Sequence[Uint8Array] | None = None,
     cached_tubes_after: Sequence[Uint8Array] | None = None,
+    result_json_path: str | None = None,
+    correspondence_status: str | None = None,
+    crop_paths: TubeCropPaths | None = None,
 ) -> TubeAnalysis:
     """将算法实例转换为符合 ``GelInspect`` 契约的 ``TubeAnalysis``。"""
     stem = image_result.stem
@@ -432,7 +557,13 @@ def convert_instance_to_tube_analysis(
         else tube_before
     )
 
-    extra = _build_extra_features(instance)
+    extra = _build_extra_features(
+        instance,
+        image_result=image_result,
+        result_json_path=result_json_path,
+        correspondence_status=correspondence_status,
+        crop_paths=crop_paths,
+    )
     if is_dual_frame:
         extra["frame_pair_mode"] = "post_flip_span"
     score = min(1.0, max(0.0, float(instance.score))) if instance.score is not None else None

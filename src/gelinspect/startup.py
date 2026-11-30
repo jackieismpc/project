@@ -53,9 +53,11 @@ from gelinspect.services.runtime_paths import (
     DATA_DIR_ENV,
     USER_CONFIG_FILE,
     RunMode,
+    RuntimeProfile,
     app_root,
     build_info,
     default_data_dir,
+    preset_config_path,
     run_mode,
     runtime_selection_file,
     validate_packaged_data_dir,
@@ -236,24 +238,43 @@ def resolve_runtime_paths(
     data_dir: Path | None,
     *,
     selection_file: Path | None = None,
-) -> tuple[Path | None, Path | None, Path | None]:
+) -> tuple[Path | None, Path | None]:
     """解析 UI 暂存启动路径；命令行/环境传入值优先，坏记录整体忽略。"""
-    selected_analysis: Path | None = None
     path = selection_file or runtime_selection_file()
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return config_path, data_dir, None
+        return config_path, data_dir
     except (OSError, UnicodeError) as error:
         _log.warning("忽略无效的界面启动路径设置：%s", error)
-        return config_path, data_dir, None
+        return config_path, data_dir
     try:
         selection = json.loads(text)
         if not isinstance(selection, dict):
             raise ValueError("启动路径记录不是对象")
-        selected_config = config_path or (
-            Path(selection["config_path"]) if selection.get("config_path") else None
-        )
+        if config_path is not None:
+            selected_config: Path | None = config_path
+        else:
+            raw_profile = selection.get("profile")
+            if isinstance(raw_profile, str) and raw_profile in (
+                RuntimeProfile.PRODUCTION.value,
+                RuntimeProfile.SIMULATION.value,
+                RuntimeProfile.INSPECTION_REPLAY.value,
+            ):
+                preset = preset_config_path(RuntimeProfile(raw_profile))
+                selected_config = (
+                    preset
+                    if preset is not None and preset.is_file()
+                    else (
+                        Path(selection["config_path"])
+                        if selection.get("config_path")
+                        else None
+                    )
+                )
+            else:
+                selected_config = (
+                    Path(selection["config_path"]) if selection.get("config_path") else None
+                )
         selected_data = data_dir or (
             Path(selection["data_dir"]) if selection.get("data_dir") else None
         )
@@ -263,16 +284,10 @@ def resolve_runtime_paths(
         if selected_data is not None:
             candidate = candidate.model_copy(update={"data_dir": selected_data})
         del candidate
-        if selection.get("analysis_config_path") and config_path is None:
-            selected_analysis = Path(selection["analysis_config_path"])
-            if not selected_analysis.is_file():
-                raise ConfigError(f"检测配置文件不存在：{selected_analysis}")
-            if not isinstance(yaml.safe_load(selected_analysis.read_text(encoding="utf-8")), dict):
-                raise ConfigError("检测配置文件顶层必须是映射")
-        return selected_config, selected_data, selected_analysis
+        return selected_config, selected_data
     except (OSError, ValueError, KeyError, TypeError, ConfigError, yaml.YAMLError) as error:
         _log.warning("忽略无效的界面启动路径设置：%s", error)
-        return config_path, data_dir, None
+        return config_path, data_dir
 
 
 def _start_logging(log_dir: Path) -> Path | None:
@@ -330,7 +345,7 @@ def run_gui(
     config_error: ConfigError | None = None
     if data_dir is None and os.environ.get(DATA_DIR_ENV):
         data_dir = Path(os.environ[DATA_DIR_ENV]).expanduser()
-    config_path, data_dir, selected_analysis_config = resolve_runtime_paths(config_path, data_dir)
+    config_path, data_dir = resolve_runtime_paths(config_path, data_dir)
     if run_mode() is RunMode.PACKAGED:
         # 发布包里 .py 迁移脚本由 Alembic 按文件加载：不要往程序目录写 __pycache__。
         sys.dont_write_bytecode = True
@@ -344,16 +359,6 @@ def run_gui(
         if run_mode() is RunMode.PACKAGED and sys.platform == "win32":
             prepared_data_dir = _prepare_windows_packaged_data_dir(config.data_dir)
             config = config.model_copy(update={"data_dir": prepared_data_dir})
-        if selected_analysis_config is not None:
-            if not selected_analysis_config.is_file():
-                raise ConfigError(f"算法配置文件不存在：{selected_analysis_config}")
-            config = config.model_copy(
-                update={
-                    "analysis": config.analysis.model_copy(
-                        update={"config_path": selected_analysis_config}
-                    )
-                }
-            )
     except ConfigError as exc:
         config_error = exc
     log_dir = (

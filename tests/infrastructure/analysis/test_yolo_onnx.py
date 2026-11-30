@@ -1,4 +1,4 @@
-"""YoloOnnxAnalyzer、gel_inspection_core 与全链路集成测试。"""
+"""YoloOnnxAnalyzer、vendored gel_inspection 与全链路集成测试。"""
 
 from __future__ import annotations
 
@@ -13,17 +13,25 @@ import pytest
 from numpy.typing import NDArray
 
 from gelinspect.domain.enums import GelState, TubeAnalysisStatus
-from gelinspect.infrastructure.analysis.gel_inspection_core import (
-    FeatureScoringConfig,
-    FrameSegmentation,
-    OnnxGelSegmenter,
-    SegmentConfig,
-    SegmentedInstance,
+from gelinspect.infrastructure.analysis.gel_inspection.image_utils import (
+    read_image,
+    write_image,
+)
+from gelinspect.infrastructure.analysis.gel_inspection.judge_by_features import (
     classify_score,
-    evaluate_gel_pair,
     score_features,
 )
-from gelinspect.infrastructure.analysis.yolo_onnx import YoloOnnxAnalyzer
+from gelinspect.infrastructure.analysis.gel_inspection.predict_segment import (
+    OnnxSessionBundle,
+    _inference_providers,
+    load_onnx_session,
+    run_predict,
+)
+from gelinspect.infrastructure.analysis.yolo_onnx import (
+    YoloOnnxAnalyzer,
+    YoloOnnxConfig,
+    resolve_model_path,
+)
 from gelinspect.interfaces.analysis import (
     AnalyzerError,
     CapturedFrame,
@@ -47,46 +55,16 @@ def _make_rect_mask(
     return mask
 
 
-def _instance(
-    shape: tuple[int, int], x0: int, y0: int, x1: int, y1: int, *, conf: float = 0.92
-) -> SegmentedInstance:
-    mask = _make_rect_mask(shape, x0, y0, x1, y1)
-    xs = np.where(mask > 0)[1]
-    return SegmentedInstance(
-        mask=mask,
-        conf=conf,
-        x_center=float(xs.mean()),
-        area=int((mask > 0).sum()),
-        box_xyxy=(float(x0), float(y0), float(x1), float(y1)),
+def _dummy_bundle() -> OnnxSessionBundle:
+    return OnnxSessionBundle(
+        session=object(),
+        input_name="images",
+        input_height=640,
+        input_width=640,
+        output_names=["output0", "output1"],
+        names={0: "gel", 1: "tube"},
+        provider="CPUExecutionProvider",
     )
-
-
-class _StubSegmenter(OnnxGelSegmenter):
-    """按帧对象身份返回预设分割结果，用于确定性覆盖全部分支。"""
-
-    def __init__(self, mapping: dict[int, FrameSegmentation]) -> None:
-        super().__init__()
-        self._mapping = mapping
-        self._loaded = False
-        self.load_calls = 0
-        self.close_calls = 0
-
-    @property
-    def is_loaded(self) -> bool:
-        return self._loaded
-
-    def load(self, model_path: Path, cfg: SegmentConfig) -> Any:
-        self.load_calls += 1
-        self._loaded = True
-        return None
-
-    def segment(self, image_bgr: NDArray[np.uint8], cfg: SegmentConfig) -> FrameSegmentation:
-        assert self._loaded
-        return self._mapping.get(id(image_bgr), FrameSegmentation(gels=(), tubes=()))
-
-    def close(self) -> None:
-        self.close_calls += 1
-        self._loaded = False
 
 
 def _request_from_images(
@@ -96,6 +74,7 @@ def _request_from_images(
     *,
     tube_nos: list[int],
     row_index: int = 1,
+    output_dir: Path | None = None,
 ) -> RowAnalysisRequest:
     base = datetime(2026, 11, 26, 10, 0, tzinfo=UTC)
     frames_before = [
@@ -113,29 +92,58 @@ def _request_from_images(
         tubes=[TubeSlot.from_tube_no(n) for n in tube_nos],
         frames_before=frames_before,
         frames_after=frames_after,
+        output_dir=output_dir,
         flip_angle_deg=180.0,
     )
 
 
+def _install_stub_predict(
+    monkeypatch: pytest.MonkeyPatch,
+    masks_by_frame: dict[str, tuple[list[NDArray[np.uint8]], list[NDArray[np.uint8]]]],
+) -> None:
+    """用确定性掩码写入替换 ONNX 推理，完整覆盖 GelInspector 判定、可视化与 JSON 适配。"""
+    import gelinspect.infrastructure.analysis.gel_inspection.inspector as insp_mod
+    import gelinspect.infrastructure.analysis.yolo_onnx as yolo_mod
+
+    monkeypatch.setattr(yolo_mod, "load_onnx_session", lambda *_a, **_kw: _dummy_bundle())
+
+    def _fake_run_predict(
+        model_path: Any,
+        source: list[str],
+        mask_dir: Path,
+        **_kwargs: Any,
+    ) -> dict[str, Any]:
+        del model_path
+        mask_dir = Path(mask_dir)
+        mask_dir.mkdir(parents=True, exist_ok=True)
+        saved = 0
+        for raw in source:
+            img_path = Path(raw)
+            stem = f"{img_path.parent.name}_{img_path.stem}"
+            gels, tubes = masks_by_frame.get(img_path.stem, ([], []))
+            for idx, mask in enumerate(gels):
+                assert write_image(mask_dir / f"{stem}_gel_inst{idx}.png", mask)
+                saved += 1
+            for idx, mask in enumerate(tubes):
+                assert write_image(mask_dir / f"{stem}_tube_inst{idx}.png", mask)
+                saved += 1
+        return {"saved_masks": saved, "mask_dir": str(mask_dir)}
+
+    monkeypatch.setattr(insp_mod, "run_predict", _fake_run_predict)
+
+
 def test_feature_scoring_and_thresholds_match_gel_inspection() -> None:
-    cfg = FeatureScoringConfig()
-    fill_s, height_s, flat_s, total = score_features(0.12, 0.50, 0.0, cfg)
+    fill_s, height_s, flat_s, total = score_features(0.12, 0.50, 0.0)
     assert (fill_s, height_s, flat_s) == (1.0, 1.0, 1.0)
     assert total == pytest.approx(1.0)
-    assert classify_score(0.606, cfg) == "positive"
-    assert classify_score(0.600, cfg) == "REVIEW"
-    assert classify_score(0.594, cfg) == "negative"
-
-    shape = (200, 200)
-    tube = _make_rect_mask(shape, 50, 20, 150, 180)
-    gel = _make_rect_mask(shape, 55, 30, 145, 80)  # height=50, width=100 -> norm=0.50
-    breakdown = evaluate_gel_pair(gel, tube, gel, tube, cfg)
-    assert breakdown is not None
-    assert breakdown.height_norm_t2 == pytest.approx(0.50, abs=0.02)
-    assert breakdown.prediction == "positive"
+    assert classify_score(0.606) == "positive"
+    assert classify_score(0.600) == "REVIEW"
+    assert classify_score(0.594) == "negative"
 
 
-def test_analyzer_lifecycle_and_all_status_branches(tmp_path: Path) -> None:
+def test_analyzer_lifecycle_and_all_status_branches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     model_file = tmp_path / "dummy.onnx"
     model_file.write_bytes(b"onnx-stub")
     shape = (240, 640)
@@ -145,50 +153,59 @@ def test_analyzer_lifecycle_and_all_status_branches(tmp_path: Path) -> None:
     t0_img[0, 0] = 200
     t2_img[0, 0] = 210
 
-    # 管1: 正常阳性（饱满+高度0.5+平底）
-    # 管2: t2 缺凝胶 -> GEL_MISSING + state=None
-    # 管3: t0/t2 缺试管掩码但有凝胶 -> LOW_QUALITY
+    # 管1 (x~60): 正常阳性（饱满+高度0.5+平底）
+    # 管2 (x~200): t2 缺凝胶 -> GEL_MISSING + state=None
+    # 管3 (x~340): 只有试管掩码、无凝胶实例 -> GEL_MISSING（保留 crop_paths 与试管掩码）
     # 管4: 完全未检出 -> TUBE_NOT_FOUND
-    seg_t0 = FrameSegmentation(
-        gels=(
-            _instance(shape, 20, 20, 100, 70),
-            _instance(shape, 160, 20, 240, 70),
-            _instance(shape, 300, 20, 380, 70),
-        ),
-        tubes=(
-            _instance(shape, 15, 10, 105, 190),
-            _instance(shape, 155, 10, 245, 190),
-        ),
+    tube1 = _make_rect_mask(shape, 15, 10, 105, 190)
+    tube2 = _make_rect_mask(shape, 155, 10, 245, 190)
+    tube3 = _make_rect_mask(shape, 295, 10, 385, 190)
+    _install_stub_predict(
+        monkeypatch,
+        {
+            "t_pre": ([], [tube1, tube2, tube3]),
+            "t0": (
+                [
+                    _make_rect_mask(shape, 20, 20, 100, 70),
+                    _make_rect_mask(shape, 160, 20, 240, 70),
+                ],
+                [tube1, tube2, tube3],
+            ),
+            "t2": (
+                [_make_rect_mask(shape, 20, 20, 100, 65)],
+                [tube1, tube2, tube3],
+            ),
+        },
     )
-    seg_t2 = FrameSegmentation(
-        gels=(
-            _instance(shape, 20, 20, 100, 65),
-            _instance(shape, 300, 20, 380, 65),
-        ),
-        tubes=(
-            _instance(shape, 15, 10, 105, 190),
-            _instance(shape, 155, 10, 245, 190),
-        ),
-    )
-    stub = _StubSegmenter({id(t0_img): seg_t0, id(t2_img): seg_t2})
-    analyzer = YoloOnnxAnalyzer(model_path=model_file, segmenter=stub)
+
+    analyzer = YoloOnnxAnalyzer(model_path=model_file)
     assert isinstance(analyzer, GelAnalyzer)
 
-    req = _request_from_images(before_img, t0_img, t2_img, tube_nos=[1, 2, 3, 4])
+    out_dir = tmp_path / "persisted_run"
+    req = _request_from_images(
+        before_img, t0_img, t2_img, tube_nos=[1, 2, 3, 4], output_dir=out_dir
+    )
     with pytest.raises(AnalyzerError):
         analyzer.analyze_row(req)
 
     info = analyzer.load(None)
     assert "dummy" in info.model_version
     assert info.thresholds is not None
+    assert (info.thresholds.not_gelled_max, info.thresholds.fully_gelled_min) == (0.595, 0.605)
 
     result = analyzer.analyze_row(req)
     assert check_row_result(req, result) == []
+    assert result.output_dir == out_dir
+    assert result.result_json_path == out_dir / "result.json"
+    assert result.result_json_path.is_file()
+
     by_no = {t.tube_no: t for t in result.tubes}
 
     assert by_no[1].status is TubeAnalysisStatus.OK
     assert by_no[1].state is GelState.FULLY_GELLED
     assert by_no[1].features.extra["frame_pair_mode"] == "post_flip_span"
+    assert by_no[1].features.extra["result_json_path"] == str(out_dir / "result.json")
+    assert "crop_paths" in by_no[1].features.extra
     assert by_no[1].masks is not None
 
     assert by_no[2].status is TubeAnalysisStatus.GEL_MISSING
@@ -197,9 +214,10 @@ def test_analyzer_lifecycle_and_all_status_branches(tmp_path: Path) -> None:
     assert by_no[2].features.area_after is None
     assert by_no[2].features.delta_area_pct is None
 
-    assert by_no[3].status is TubeAnalysisStatus.LOW_QUALITY
+    assert by_no[3].status is TubeAnalysisStatus.GEL_MISSING
     assert by_no[3].state is None
-    assert by_no[3].message
+    assert by_no[3].masks is not None
+    assert "crop_paths" in by_no[3].features.extra
 
     assert by_no[4].status is TubeAnalysisStatus.TUBE_NOT_FOUND
     assert by_no[4].masks is None
@@ -217,8 +235,57 @@ def test_analyzer_lifecycle_and_all_status_branches(tmp_path: Path) -> None:
         analyzer.analyze_row(req)
 
 
-def test_onnx_segmenter_decode_pipeline_with_fake_session(tmp_path: Path) -> None:
-    model_file = tmp_path / "fake.onnx"
+def test_video_mode_no_motion_returns_low_quality_and_missing_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gelinspect.infrastructure.analysis.yolo_onnx as yolo_mod
+
+    model_file = tmp_path / "dummy.onnx"
+    model_file.write_bytes(b"onnx-stub")
+    monkeypatch.setattr(yolo_mod, "load_onnx_session", lambda *_a, **_kw: _dummy_bundle())
+
+    analyzer = YoloOnnxAnalyzer(model_path=model_file)
+    analyzer.load(None)
+
+    missing_video = tmp_path / "missing.mp4"
+    req_missing = RowAnalysisRequest(
+        experiment_id="exp-vid",
+        row_index=1,
+        tubes=[TubeSlot.from_tube_no(1)],
+        video_path=missing_video,
+    )
+    with pytest.raises(AnalyzerError):
+        analyzer.analyze_row(req_missing)
+
+    static_video = tmp_path / "中文视频_static.mp4"
+    static_video.write_bytes(b"fake")
+    from gelinspect.infrastructure.analysis.gel_inspection.inspector import GelInspector
+
+    monkeypatch.setattr(
+        GelInspector,
+        "run_video",
+        lambda _self, _vp: (_ for _ in ()).throw(
+            ValueError("视频中未检测到有效动作，无法切分样本")
+        ),
+    )
+    req_static = RowAnalysisRequest(
+        experiment_id="exp-vid",
+        row_index=1,
+        tubes=[TubeSlot.from_tube_no(1), TubeSlot.from_tube_no(2)],
+        video_path=static_video,
+    )
+    res_static = analyzer.analyze_row(req_static)
+    assert check_row_result(req_static, res_static) == []
+    assert all(t.status is TubeAnalysisStatus.LOW_QUALITY for t in res_static.tubes)
+    analyzer.close()
+
+
+def test_onnx_session_bundle_and_non_ascii_run_predict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import onnxruntime as ort
+
+    model_file = tmp_path / "模型_fake.onnx"
     model_file.write_bytes(b"fake")
 
     @dataclass
@@ -232,17 +299,13 @@ def test_onnx_segmenter_decode_pipeline_with_fake_session(tmp_path: Path) -> Non
 
     class _FakeSession:
         def __init__(self) -> None:
-            # 1 个 tube + 1 个 gel，输入 640x640，proto 160x160
             self._pred = np.zeros((1, 4 + 2 + 32, 2), dtype=np.float32)
-            # det 0: gel (class 0) at x=320, y=200, w=80, h=60
             self._pred[0, :4, 0] = [320.0, 200.0, 80.0, 60.0]
             self._pred[0, 4, 0] = 0.95
             self._pred[0, 6:, 0] = 1.0
-            # det 1: tube (class 1) at x=320, y=260, w=100, h=220
             self._pred[0, :4, 1] = [320.0, 260.0, 100.0, 220.0]
             self._pred[0, 5, 1] = 0.96
             self._pred[0, 6:, 1] = 1.0
-
             self._proto = np.ones((1, 32, 160, 160), dtype=np.float32)
 
         def get_inputs(self) -> list[_Node]:
@@ -260,16 +323,28 @@ def test_onnx_segmenter_decode_pipeline_with_fake_session(tmp_path: Path) -> Non
         def run(self, _outputs: list[str], _inputs: dict[str, Any]) -> list[Any]:
             return [self._pred, self._proto]
 
-    seg = OnnxGelSegmenter(session_factory=lambda _p, _c: _FakeSession())
-    meta = seg.load(model_file, SegmentConfig())
-    assert meta.gel_class_id == 0 and meta.tube_class_id == 1
+    monkeypatch.setattr(ort, "InferenceSession", lambda *_a, **_kw: _FakeSession())
+    bundle = load_onnx_session(model_file, device="cpu", intra_op_num_threads=2)
+    assert bundle.names == {0: "gel", 1: "tube"}
+    assert bundle.provider == "CPUExecutionProvider"
 
-    img = np.full((480, 640, 3), 80, dtype=np.uint8)
-    out = seg.segment(img, SegmentConfig())
-    assert len(out.gels) == 1 and len(out.tubes) == 1
-    assert out.gels[0].mask.shape == (480, 640)
-    assert out.gels[0].mask.dtype == np.uint8
-    assert set(np.unique(out.gels[0].mask)).issubset({0, 255})
+    img_dir = tmp_path / "样本目录"
+    img_dir.mkdir()
+    img_path = img_dir / "t0.jpg"
+    assert write_image(img_path, np.full((480, 640, 3), 80, dtype=np.uint8))
+    assert read_image(img_path) is not None
+
+    mask_dir = tmp_path / "掩码输出"
+    out = run_predict(
+        model_file,
+        [img_path],
+        mask_dir,
+        conf=0.65,
+        session_bundle=bundle,
+    )
+    assert out["saved_masks"] == 2
+    assert (mask_dir / "样本目录_t0_gel_inst0.png").is_file()
+    assert (mask_dir / "样本目录_t0_tube_inst0.png").is_file()
 
 
 @pytest.mark.skipif(
@@ -279,7 +354,6 @@ def test_onnx_segmenter_decode_pipeline_with_fake_session(tmp_path: Path) -> Non
 def test_real_ckpt_onnx_inference_on_video1_sample() -> None:
     vis = cv2.imread(str(REAL_SAMPLE_VIS))
     assert vis is not None
-    # Video_1_judge.jpg 为左右拼接图（1352 + 5px 白线 + 1348）
     w = min(1352, vis.shape[1] - 1357)
     t0_panel: NDArray[np.uint8] = vis[:, :w].astype(np.uint8, copy=True)
     t2_panel: NDArray[np.uint8] = vis[:, 1357 : 1357 + w].astype(np.uint8, copy=True)
@@ -325,6 +399,22 @@ def test_end_to_end_pipeline_engine_yolo_onnx_and_media_service(
         encoding="utf-8",
     )
 
+    shape = (360, 640)
+    _install_stub_predict(
+        monkeypatch,
+        {
+            "t_pre": ([], [_make_rect_mask(shape, 35, 30, 125, 220)]),
+            "t0": (
+                [_make_rect_mask(shape, 40, 40, 120, 90)],
+                [_make_rect_mask(shape, 35, 30, 125, 220)],
+            ),
+            "t2": (
+                [_make_rect_mask(shape, 40, 40, 120, 85)],
+                [_make_rect_mask(shape, 35, 30, 125, 220)],
+            ),
+        },
+    )
+
     cfg = parse_config(
         {
             "data_dir": str(tmp_path / "data"),
@@ -362,19 +452,7 @@ def test_end_to_end_pipeline_engine_yolo_onnx_and_media_service(
     )
     ctx = build_app_context(cfg)
     try:
-        # 用确定性分割结果替换真实 ONNX 会话，验证完整引擎+视频+落库+MediaService 链路
-        shape = (360, 640)
-        seg = FrameSegmentation(
-            gels=(_instance(shape, 40, 40, 120, 90),),
-            tubes=(_instance(shape, 35, 30, 125, 220),),
-        )
-        analyzer = ctx.analyzer
-        assert isinstance(analyzer, YoloOnnxAnalyzer)
-
-        monkeypatch.setattr(analyzer._segmenter, "load", lambda _path, _cfg: None)
-        monkeypatch.setattr(analyzer._segmenter, "segment", lambda _img, _cfg: seg)
-        monkeypatch.setattr(type(analyzer._segmenter), "is_loaded", property(lambda _s: True))
-
+        assert isinstance(ctx.analyzer, YoloOnnxAnalyzer)
         session = ctx.auth.login("analyst", "12345678")
         tpl = ctx.templates.get_template(session, "builtin.limit").template
         draft = ExperimentDraft()
@@ -409,23 +487,16 @@ def test_end_to_end_pipeline_engine_yolo_onnx_and_media_service(
         ctx.close()
 
 
-def test_config_validation_provider_and_model_resolution(tmp_path: Path) -> None:
+def test_config_validation_provider_and_model_resolution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import onnxruntime as ort
     from pydantic import ValidationError
 
-    from gelinspect.infrastructure.analysis.gel_inspection_core import inference_providers
-    from gelinspect.infrastructure.analysis.yolo_onnx import YoloOnnxConfig, resolve_model_path
+    monkeypatch.setattr(ort, "get_available_providers", lambda: ["CPUExecutionProvider"])
+    assert _inference_providers("cpu") == ["CPUExecutionProvider"]
+    assert _inference_providers("auto") == ["CPUExecutionProvider"]
 
-    assert inference_providers("cuda", ["CUDAExecutionProvider", "CPUExecutionProvider"]) == [
-        ("CUDAExecutionProvider", {"device_id": 0}),
-        "CPUExecutionProvider",
-    ]
-    assert inference_providers("gpu", ["CUDAExecutionProvider", "CPUExecutionProvider"]) == [
-        ("CUDAExecutionProvider", {"device_id": 0}),
-        "CPUExecutionProvider",
-    ]
-
-    with pytest.raises(ValidationError):
-        FeatureScoringConfig(fill_weight=0.0, height_weight=0.0, flatness_weight=0.0)
     with pytest.raises(ValidationError):
         YoloOnnxConfig(slot_x_centers=[1.0, 2.0])
     with pytest.raises(ValidationError):
@@ -441,115 +512,9 @@ def test_config_validation_provider_and_model_resolution(tmp_path: Path) -> None
     assert resolve_model_path("ckpt/custom-external.onnx", cfg_file) == expected_ckpt
 
 
-def test_recorder_min_duration_extends_clip_and_is_interruptible(
+def test_slot_mapping_position_and_grid_align_with_plate_holes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import time
-
-    from gelinspect.app_context import build_app_context
-    from gelinspect.domain.enums import ReagentKind
-    from gelinspect.services.config import parse_config
-    from gelinspect.services.experiment_draft import ExperimentDraft, NewExperimentRequest
-
-    shape = (360, 640)
-    seg = FrameSegmentation(
-        gels=(_instance(shape, 40, 40, 120, 90),),
-        tubes=(_instance(shape, 35, 30, 125, 220),),
-    )
-
-    def _run_case(data_sub: str, min_dur: float, *, stop_early: bool) -> float:
-        model_file = tmp_path / f"{data_sub}.onnx"
-        model_file.write_bytes(b"stub")
-        algo_cfg = tmp_path / f"{data_sub}.yaml"
-        algo_cfg.write_text(
-            f"model_path: {model_file.as_posix()!r}\nframe_pair_mode: 'post_flip_span'\n",
-            encoding="utf-8",
-        )
-        cfg = parse_config(
-            {
-                "data_dir": str(tmp_path / data_sub),
-                "analysis": {
-                    "backend": "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer",
-                    "config_path": str(algo_cfg),
-                    "timeout_ms": 5000,
-                },
-                "video": {
-                    "source": "simulation.sim_video:SimVideoSource",
-                    "device": "sim",
-                    "width": 640,
-                    "height": 360,
-                    "fps": 15,
-                    "snapshot": {"settle_s": 0.0, "after_span_s": 0.1, "wait_timeout_s": 5.0},
-                    "recorder": {"pre_flip_s": 0.2, "min_duration_s": min_dur},
-                },
-                "device": {
-                    "backend": "simulation.sim_device:SimDevice",
-                    "options": {
-                        "time_scale": 600.0,
-                        "tray_duration_s": 0.0,
-                        "flip_duration_s": 0.0,
-                        "settle_duration_s": 0.0,
-                    },
-                },
-                "engine": {"incubation_minutes": 0.005, "time_scale": 600.0},
-                "bootstrap": {"hook": "simulation.demo_accounts:DemoAccounts"},
-                "traceability": {
-                    "parser": {"backend": "simulation.reagents:SimReagentCodeParser"},
-                    "registry": {"backend": "simulation.reagents:SimReagentRegistry"},
-                    "government": {"backend": "simulation.reagents:SimTraceabilityClient"},
-                },
-            },
-            base_dir=ROOT,
-        )
-        ctx = build_app_context(cfg)
-        try:
-            analyzer = ctx.analyzer
-            assert isinstance(analyzer, YoloOnnxAnalyzer)
-            monkeypatch.setattr(analyzer._segmenter, "load", lambda _p, _c: None)
-            monkeypatch.setattr(analyzer._segmenter, "segment", lambda _i, _c: seg)
-            monkeypatch.setattr(type(analyzer._segmenter), "is_loaded", property(lambda _s: True))
-
-            session = ctx.auth.login("analyst", "12345678")
-            tpl = ctx.templates.get_template(session, "builtin.limit").template
-            draft = ExperimentDraft()
-            draft.choose_template(tpl)
-            draft.set_selected(range(1, len(tpl.items) + 1))
-            base = draft.to_request()
-            codes = {
-                ReagentKind.LAL_REAGENT: "GL-LAL-0.25|LAL2606A|lal_reagent|20991231|0001",
-                ReagentKind.ENDOTOXIN: "GL-CSE-10|CSE2605A|endotoxin|20991231|0001",
-                ReagentKind.WATER: "GL-BET-W|WAT2607A|water|20991231|0001",
-            }
-            exp_id = ctx.experiments.create_experiment(
-                session, NewExperimentRequest(base.template_id, base.assignments, codes)
-            )
-            started = time.monotonic()
-            ctx.experiments.start_experiment(session, exp_id)
-            if stop_early:
-                deadline = time.monotonic() + 10.0
-                while not ctx.pipeline.recorder.active and time.monotonic() < deadline:
-                    time.sleep(0.02)
-                assert ctx.pipeline.recorder.active
-                time.sleep(0.35)
-                ctx.engine.stop(session.user, "提前停止")
-                assert ctx.engine.wait(5.0)
-                return time.monotonic() - started
-            assert ctx.engine.wait(15.0)
-            clip = ctx.media.open_clip(session, exp_id, 1)
-            try:
-                return clip.duration_s
-            finally:
-                clip.close()
-        finally:
-            ctx.close()
-
-    duration = _run_case("dur_ok", 1.2, stop_early=False)
-    assert duration >= 1.0
-    stop_elapsed = _run_case("dur_stop", 10.0, stop_early=True)
-    assert stop_elapsed < 3.0
-
-
-def test_slot_mapping_position_and_grid_align_with_plate_holes(tmp_path: Path) -> None:
     model_file = tmp_path / "dummy.onnx"
     model_file.write_bytes(b"onnx-stub")
     shape = (240, 800)
@@ -559,32 +524,31 @@ def test_slot_mapping_position_and_grid_align_with_plate_holes(tmp_path: Path) -
     t0_img[0, 0] = 200
     t2_img[0, 0] = 210
 
-    # 8 支试管等距分布在 x = 100..800 的 8 个孔位中：
-    # 孔1(50):阳性，孔2(150):阴性，孔3(250):阳性，孔4(350):阴性，孔5(450):阳性
-    # 测试孔板仅勾选第2排的第2、5孔（管号 10、13）时，严格按算法编号 #2、#5 映射，不顺次错位
-    gels_t0 = []
-    gels_t2 = []
-    tubes = []
+    gels_t0: list[NDArray[np.uint8]] = []
+    gels_t2: list[NDArray[np.uint8]] = []
+    tubes: list[NDArray[np.uint8]] = []
     for hole in range(1, 6):
         cx = 50 + (hole - 1) * 100
-        tubes.append(_instance(shape, cx - 35, 10, cx + 35, 190))
+        tubes.append(_make_rect_mask(shape, cx - 35, 10, cx + 35, 190))
         if hole % 2 == 1:
-            gels_t0.append(_instance(shape, cx - 30, 20, cx + 30, 70))
-            gels_t2.append(_instance(shape, cx - 30, 30, cx + 30, 66))  # 阳性：height/width ≈ 0.5
+            gels_t0.append(_make_rect_mask(shape, cx - 30, 20, cx + 30, 70))
+            gels_t2.append(_make_rect_mask(shape, cx - 30, 30, cx + 30, 66))
         else:
-            gels_t0.append(_instance(shape, cx - 10, 20, cx + 10, 25))  # 极小初始残留 -> 阴性
-            gels_t2.append(_instance(shape, cx - 30, 160, cx + 30, 175))  # 阴性低矮
+            gels_t0.append(_make_rect_mask(shape, cx - 10, 20, cx + 10, 25))
+            gels_t2.append(_make_rect_mask(shape, cx - 30, 160, cx + 30, 175))
 
-    seg_t0 = FrameSegmentation(gels=tuple(gels_t0), tubes=tuple(tubes))
-    seg_t2 = FrameSegmentation(gels=tuple(gels_t2), tubes=tuple(tubes))
-    stub = _StubSegmenter({id(t0_img): seg_t0, id(t2_img): seg_t2})
+    _install_stub_predict(
+        monkeypatch,
+        {
+            "t_pre": ([], tubes),
+            "t0": (gels_t0, tubes),
+            "t2": (gels_t2, tubes),
+        },
+    )
 
     cfg_pos = tmp_path / "pos.yaml"
-    cfg_pos.write_text(
-        f"model_path: {model_file}\nslot_mapping: position\n",
-        encoding="utf-8",
-    )
-    analyzer = YoloOnnxAnalyzer(segmenter=stub)
+    cfg_pos.write_text(f"model_path: {model_file}\nslot_mapping: position\n", encoding="utf-8")
+    analyzer = YoloOnnxAnalyzer()
     analyzer.load(cfg_pos)
     req = _request_from_images(before_img, t0_img, t2_img, tube_nos=[10, 13], row_index=2)
     res = analyzer.analyze_row(req)
@@ -597,16 +561,38 @@ def test_slot_mapping_position_and_grid_align_with_plate_holes(tmp_path: Path) -
     assert by_no[13].features.extra["algo_position"] == 5
     analyzer.close()
 
-    # grid 模式：稀疏放管（只在孔2、孔6有真实试管），按物理中心映射到孔2、孔6，并拒绝偏离过大的噪声
-    sparse_seg_t0 = FrameSegmentation(
-        gels=(_instance(shape, 120, 20, 180, 70), _instance(shape, 520, 20, 580, 70)),
-        tubes=(_instance(shape, 115, 10, 185, 190), _instance(shape, 515, 10, 585, 190)),
+    _install_stub_predict(
+        monkeypatch,
+        {
+            "t_pre": (
+                [],
+                [
+                    _make_rect_mask(shape, 115, 10, 185, 190),
+                    _make_rect_mask(shape, 515, 10, 585, 190),
+                ],
+            ),
+            "t0": (
+                [
+                    _make_rect_mask(shape, 120, 20, 180, 70),
+                    _make_rect_mask(shape, 520, 20, 580, 70),
+                ],
+                [
+                    _make_rect_mask(shape, 115, 10, 185, 190),
+                    _make_rect_mask(shape, 515, 10, 585, 190),
+                ],
+            ),
+            "t2": (
+                [
+                    _make_rect_mask(shape, 120, 30, 180, 66),
+                    _make_rect_mask(shape, 520, 30, 580, 66),
+                ],
+                [
+                    _make_rect_mask(shape, 115, 10, 185, 190),
+                    _make_rect_mask(shape, 515, 10, 585, 190),
+                ],
+            ),
+        },
     )
-    sparse_seg_t2 = FrameSegmentation(
-        gels=(_instance(shape, 120, 30, 180, 66), _instance(shape, 520, 30, 580, 66)),
-        tubes=(_instance(shape, 115, 10, 185, 190), _instance(shape, 515, 10, 585, 190)),
-    )
-    stub_grid = _StubSegmenter({id(t0_img): sparse_seg_t0, id(t2_img): sparse_seg_t2})
     cfg_grid = tmp_path / "grid.yaml"
     cfg_grid.write_text(
         f"model_path: {model_file}\n"
@@ -615,7 +601,7 @@ def test_slot_mapping_position_and_grid_align_with_plate_holes(tmp_path: Path) -
         "max_slot_x_dist: 40.0\n",
         encoding="utf-8",
     )
-    grid_analyzer = YoloOnnxAnalyzer(segmenter=stub_grid)
+    grid_analyzer = YoloOnnxAnalyzer()
     grid_analyzer.load(cfg_grid)
     req_grid = _request_from_images(before_img, t0_img, t2_img, tube_nos=[1, 2, 6], row_index=1)
     res_grid = grid_analyzer.analyze_row(req_grid)

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -34,7 +34,14 @@ from gelinspect.services.auth import AuthError, AuthService, Session
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.mask_archive import MaskKind, MaskPhase, latest_masks
 from gelinspect.services.replay import ReplayError, VideoClip
-from gelinspect.services.video.media import RAW_IMAGE_NAME, latest_raw_images
+from gelinspect.services.video.media import (
+    ALGORITHM_FRAME_NAME,
+    ALGORITHM_TUBE_DIR,
+    RAW_IMAGE_NAME,
+    latest_algorithm_images,
+    latest_raw_images,
+    latest_tube_crops,
+)
 from gelinspect.services.video.preview import resize_to_long_side
 
 CROP_LONG_SIDE = 520
@@ -163,6 +170,18 @@ class _Reader:
     def warn(self, warning: ImageWarning) -> None:
         if warning not in self.warnings:
             self.warnings.append(warning)
+
+    def read_path(self, path: Path, flags: int) -> Image | None:
+        try:
+            data = np.fromfile(path, dtype=np.uint8)
+        except OSError:
+            self.warn(ImageWarning.FILE_MISSING)
+            return None
+        decoded = cv2.imdecode(data, flags)
+        if decoded is None:
+            self.warn(ImageWarning.FILE_MISSING)
+            return None
+        return np.asarray(decoded, dtype=np.uint8)
 
     def read(self, item: MediaFile, flags: int) -> Image | None:
         try:
@@ -391,11 +410,17 @@ class MediaService:
         """
         self._auth.authorize(session, Permission.EXPERIMENT_VIEW)
         files = self._storage.media.list_for_experiment(experiment_id, kind=MediaKind.IMAGE)
-        rows = {
-            i.row_index
-            for i in files
-            if i.row_index is not None and RAW_IMAGE_NAME.match(Path(i.path).name)
-        }
+        rows = set()
+        for i in files:
+            if i.row_index is None:
+                continue
+            path = Path(i.path)
+            if (
+                RAW_IMAGE_NAME.match(path.name)
+                or ALGORITHM_FRAME_NAME.match(path.name)
+                or ALGORITHM_TUBE_DIR.match(path.parent.name)
+            ):
+                rows.add(i.row_index)
         return sorted(rows)
 
     def row_thumbnails(
@@ -424,12 +449,20 @@ class MediaService:
             files = self._storage.media.list_for_experiment(
                 experiment_id, kind=MediaKind.IMAGE, row_index=row_index
             )
-            raw = latest_raw_images(files)
             reader = _Reader()
+            algo_frames = latest_algorithm_images(files)
             sides: dict[str, Image | None] = {}
-            for phase in ("before", "after"):
-                image = reader.read(raw[phase][-1], cv2.IMREAD_COLOR) if raw[phase] else None
-                sides[phase] = None if image is None else resize_to_long_side(image, long_side)
+            if algo_frames:
+                before_item = algo_frames.get("t_pre") or algo_frames.get("t0")
+                after_item = algo_frames.get("t2") or algo_frames.get("t0")
+                for phase, item in (("before", before_item), ("after", after_item)):
+                    image = reader.read(item, cv2.IMREAD_COLOR) if item is not None else None
+                    sides[phase] = None if image is None else resize_to_long_side(image, long_side)
+            else:
+                raw = latest_raw_images(files)
+                for phase in ("before", "after"):
+                    image = reader.read(raw[phase][-1], cv2.IMREAD_COLOR) if raw[phase] else None
+                    sides[phase] = None if image is None else resize_to_long_side(image, long_side)
             result = RowThumbnails(
                 row_index, sides["before"], sides["after"], tuple(reader.warnings)
             )
@@ -451,6 +484,7 @@ class MediaService:
         tube_no: int,
         *,
         post_flip_span: bool = False,
+        crop_paths: Mapping[str, str] | None = None,
     ) -> TubeImages:
         """单管详情的图像：翻转前后的代表帧裁剪、掩码轮廓和 3 帧序列。
 
@@ -460,9 +494,7 @@ class MediaService:
             tube_no: 管号 1–96。
             post_flip_span: 为 True 时表示 ``before`` 槽位掩码对应翻转后首帧 ``t0``，
                 翻转前代表帧与序列改用孔位裁剪且不叠加 ``t0`` 掩码。
-            session: 调用者的会话，需要 ``experiment_view`` 权限。
-            experiment_id: 试验标识。
-            tube_no: 管号。
+            crop_paths: 可选的算法单管裁剪路径映射（``t_pre``/``t0``）。
 
         Returns:
             图像集合；缺的图为 None，原因在 ``warnings``。
@@ -483,8 +515,31 @@ class MediaService:
             )
             raise
         raw = latest_raw_images(files)
-        masks = {k: v for k, v in latest_masks(files).items() if k[0] == tube_no}
         reader = _Reader()
+
+        # 优先使用后端算法直接裁剪好的单管图（t_pre / t0），前端只读盘展示与复制 3 帧过渡。
+        algo_crops = self._load_algorithm_tube_images(
+            experiment_id=experiment_id,
+            tube_no=tube_no,
+            row_index=position.row_index,
+            hole_index=position.hole_index,
+            files=files,
+            crop_paths=crop_paths,
+            reader=reader,
+        )
+        if algo_crops is not None:
+            outcome = "partial" if algo_crops.warnings else "success"
+            self._audit_image_access(
+                session,
+                user,
+                experiment_id,
+                f"管{tube_no:02d}",
+                outcome,
+                warnings=algo_crops.warnings,
+            )
+            return algo_crops
+
+        masks = {k: v for k, v in latest_masks(files).items() if k[0] == tube_no}
         if not any(key[1] == "tube" for key in masks):
             reader.warn(ImageWarning.NO_MASKS)
 
@@ -572,6 +627,115 @@ class MediaService:
             session, user, experiment_id, f"管{tube_no:02d}", outcome, warnings=result.warnings
         )
         return result
+
+    def _load_algorithm_tube_images(
+        self,
+        *,
+        experiment_id: str,
+        tube_no: int,
+        row_index: int,
+        hole_index: int,
+        files: Sequence[MediaFile],
+        crop_paths: Mapping[str, str] | None,
+        reader: _Reader,
+    ) -> TubeImages | None:
+        by_resolved: dict[Path, MediaFile] = {}
+        for item in files:
+            try:
+                by_resolved[Path(item.path).resolve()] = item
+            except OSError:
+                continue
+
+        selected: dict[str, tuple[Path, MediaFile | None]] = {}
+        if crop_paths:
+            for key in ("t_pre", "t0"):
+                raw_path = crop_paths.get(key)
+                if not raw_path:
+                    continue
+                path = Path(raw_path)
+                media_item = by_resolved.get(path.resolve()) if path.exists() else None
+                selected[key] = (path, media_item)
+
+        if not selected:
+            found_crops = latest_tube_crops(files, hole_index)
+            for key, media_item in found_crops.items():
+                if key in ("t_pre", "t0"):
+                    selected[key] = (Path(media_item.path), media_item)
+
+        if selected:
+            sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
+            sequences: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
+            for side_key, frame_key in (("before", "t_pre"), ("after", "t0")):
+                entry = selected.get(frame_key)
+                if entry is None:
+                    continue
+                path, media_item = entry
+                image = (
+                    reader.read(media_item, cv2.IMREAD_COLOR)
+                    if media_item is not None
+                    else reader.read_path(path, cv2.IMREAD_COLOR)
+                )
+                if image is None:
+                    continue
+                cropped = resize_to_long_side(np.ascontiguousarray(image), CROP_LONG_SIDE)
+                thumb = resize_to_long_side(np.ascontiguousarray(image), SEQUENCE_LONG_SIDE)
+                sides[side_key] = TubeSideImage(
+                    image=cropped,
+                    gel=(),
+                    tube=(),
+                    source_name=path.name,
+                    recorded_at=(
+                        media_item.created_at if media_item is not None else self._clock()
+                    ),
+                )
+                sequences[side_key] = (thumb, thumb, thumb)
+            return TubeImages(
+                experiment_id=experiment_id,
+                tube_no=tube_no,
+                row_index=row_index,
+                before=sides["before"],
+                after=sides["after"],
+                sequence_before=sequences["before"],
+                sequence_after=sequences["after"],
+                warnings=tuple(reader.warnings),
+            )
+
+        # 若无单管裁剪图但存在算法整排原图（例如 count_mismatch / 传统回退），按孔位切分。
+        algo_frames = latest_algorithm_images(files)
+        raw_frames = latest_raw_images(files)
+        if not algo_frames or raw_frames["before"] or raw_frames["after"]:
+            return None
+        reader.warn(ImageWarning.NO_MASKS)
+        fallback_sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
+        fallback_seq: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
+        for side_key, frame_key in (("before", "t_pre"), ("after", "t0")):
+            frame_item = algo_frames.get(frame_key)
+            if frame_item is None:
+                continue
+            full_img = reader.read(frame_item, cv2.IMREAD_COLOR)
+            if full_img is None:
+                continue
+            box = _column_box(full_img.shape, hole_index)
+            crop, _, _ = _crop(full_img, box, CROP_LONG_SIDE)
+            thumb, _, _ = _crop(full_img, box, SEQUENCE_LONG_SIDE)
+            fallback_sides[side_key] = TubeSideImage(
+                image=crop,
+                gel=(),
+                tube=(),
+                source_name=Path(frame_item.path).name,
+                recorded_at=frame_item.created_at,
+            )
+            fallback_seq[side_key] = (thumb, thumb, thumb)
+        return TubeImages(
+            experiment_id=experiment_id,
+            tube_no=tube_no,
+            row_index=row_index,
+            before=fallback_sides["before"],
+            after=fallback_sides["after"],
+            sequence_before=fallback_seq["before"],
+            sequence_after=fallback_seq["after"],
+            warnings=tuple(reader.warnings),
+        )
 
     def _authorize_media_view(
         self, session: Session | None, experiment_id: str, target: str

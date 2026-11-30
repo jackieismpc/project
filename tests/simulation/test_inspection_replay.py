@@ -212,3 +212,20 @@ def test_inspection_replay_sparse_holes_match_algorithm_position(tmp_path: Path)
     assert by_no[2].state is GelState.NOT_GELLED
     assert by_no[3].state is GelState.PARTIALLY_GELLED
     analyzer.close()
+
+
+def test_prepare_media_prefers_originals_over_judge_split(tmp_path: Path) -> None:
+    from simulation.inspection_replay import InspectionDataset
+
+    root = _create_mini_inspection(tmp_path / "inspection")
+    run_dir = root / "20261125_094748"
+    orig_dir = run_dir / "vis" / "originals" / "Video_A"
+    orig_dir.mkdir(parents=True)
+    assert cv2.imwrite(str(orig_dir / "t0.jpg"), np.full((100, 160, 3), 120, dtype=np.uint8))
+    assert cv2.imwrite(str(orig_dir / "t2.jpg"), np.full((100, 160, 3), 160, dtype=np.uint8))
+
+    ds = InspectionDataset(root)
+    img_res = ds.select_image(1, 1)
+    media = ds.prepare_media(img_res, (100, 160))
+    assert int(media.before_image[50, 80, 0]) == 120
+    assert int(media.after_image[50, 80, 0]) == 160

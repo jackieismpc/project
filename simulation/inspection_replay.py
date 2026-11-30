@@ -184,52 +184,72 @@ class InspectionDataset:
             self._panel_cache.move_to_end(key)
             return cached
 
-        vis_path = resolve_run_asset(self.run_dir, image_result.vis_path, "vis")
-        if vis_path is None:
-            fallback = self.run_dir / "vis" / f"{image_result.stem}_judge.jpg"
-            vis_path = fallback if fallback.is_file() else None
-        vis = _read_bgr_image(vis_path) if vis_path is not None else None
+        raw_before: Uint8Array | None = None
+        raw_after: Uint8Array | None = None
+        originals_dir = self.run_dir / "vis" / "originals" / image_result.stem
+        if originals_dir.is_dir():
+            for ext in (".jpg", ".jpeg", ".png"):
+                t0_orig = originals_dir / f"t0{ext}"
+                if raw_before is None and t0_orig.is_file():
+                    raw_before = _read_bgr_image(t0_orig)
+                t2_orig = originals_dir / f"t2{ext}"
+                if raw_after is None and t2_orig.is_file():
+                    raw_after = _read_bgr_image(t2_orig)
 
-        is_dual = image_result.t0_image_path is not None or any(
-            inst.mask_path and "_t0_" in inst.mask_path for inst in image_result.instances
-        )
-        if vis is None:
-            blank = np.zeros((dst_h, dst_w, 3), dtype=np.uint8)
-            tr = LetterboxTransform.fit((dst_h, dst_w), target_shape)
-            prepared = PreparedRowMedia(blank, blank.copy(), tr, tr)
-            self._panel_cache[key] = prepared
-            return prepared
+        if raw_before is None or raw_after is None:
+            vis_path = resolve_run_asset(self.run_dir, image_result.vis_path, "vis")
+            if vis_path is None:
+                fallback = self.run_dir / "vis" / f"{image_result.stem}_judge.jpg"
+                vis_path = fallback if fallback.is_file() else None
+            vis = _read_bgr_image(vis_path) if vis_path is not None else None
 
-        vh, vw = vis.shape[:2]
-        if is_dual:
-            t0_shape = _panel_shape(self.run_dir, image_result.stem, "t0")
-            t2_shape = _panel_shape(self.run_dir, image_result.stem, "t2")
-            if t0_shape is not None:
-                h0 = min(vh, t0_shape[0])
-                w0 = min(vw, t0_shape[1])
-                raw_before = vis[:h0, :w0]
-                divider = _detect_divider_x(vis)
-                start_x = (
-                    divider + 5 if divider is not None and divider >= w0 - 2 else min(vw, w0 + 5)
-                )
-                if t2_shape is not None:
-                    h2 = min(vh, t2_shape[0])
-                    end_x = min(vw, start_x + t2_shape[1])
+            is_dual = image_result.t0_image_path is not None or any(
+                inst.mask_path and "_t0_" in inst.mask_path for inst in image_result.instances
+            )
+            if vis is None:
+                blank = np.zeros((dst_h, dst_w, 3), dtype=np.uint8)
+                tr = LetterboxTransform.fit((dst_h, dst_w), target_shape)
+                prepared = PreparedRowMedia(blank, blank.copy(), tr, tr)
+                self._panel_cache[key] = prepared
+                return prepared
+
+            vh, vw = vis.shape[:2]
+            if is_dual:
+                t0_shape = _panel_shape(self.run_dir, image_result.stem, "t0")
+                t2_shape = _panel_shape(self.run_dir, image_result.stem, "t2")
+                if t0_shape is not None:
+                    h0 = min(vh, t0_shape[0])
+                    w0 = min(vw, t0_shape[1])
+                    split_before = vis[:h0, :w0]
+                    divider = _detect_divider_x(vis)
+                    start_x = (
+                        divider + 5
+                        if divider is not None and divider >= w0 - 2
+                        else min(vw, w0 + 5)
+                    )
+                    if t2_shape is not None:
+                        h2 = min(vh, t2_shape[0])
+                        end_x = min(vw, start_x + t2_shape[1])
+                    else:
+                        h2 = vh
+                        end_x = vw
+                    split_after = vis[:h2, start_x:end_x] if start_x < end_x else vis[:, w0:]
                 else:
-                    h2 = vh
-                    end_x = vw
-                raw_after = vis[:h2, start_x:end_x] if start_x < end_x else vis[:, w0:]
+                    div = _detect_divider_x(vis)
+                    split = div if div is not None else vw // 2
+                    split_before = vis[:, :split]
+                    split_after = vis[:, min(vw, split + 5) :]
             else:
-                div = _detect_divider_x(vis)
-                split = div if div is not None else vw // 2
-                raw_before = vis[:, :split]
-                raw_after = vis[:, min(vw, split + 5) :]
-        else:
-            raw_before = vis
-            raw_after = vis
+                split_before = vis
+                split_after = vis
+
+            if raw_before is None:
+                raw_before = split_before if split_before.size > 0 else vis
+            if raw_after is None:
+                raw_after = split_after if split_after.size > 0 else raw_before
 
         if raw_before.size == 0:
-            raw_before = vis
+            raw_before = np.zeros((dst_h, dst_w, 3), dtype=np.uint8)
         if raw_after.size == 0:
             raw_after = raw_before
 
@@ -422,6 +442,8 @@ class InspectionReplayAnalyzer:
         """按排号映射读取对应样本结果并输出像素对齐的 ``RowAnalysisResult``。"""
         if self._dataset is None or self._info is None:
             raise AnalyzerError("inspection 分析器未加载")
+        if request.image_size is None:
+            raise AnalyzerError("InspectionReplayAnalyzer 不支持无帧图像的视频模式请求")
         started = time.perf_counter()
         image_result = self._dataset.select_image(request.row_index, len(request.tubes))
         media = self._dataset.prepare_media(image_result, request.image_size)

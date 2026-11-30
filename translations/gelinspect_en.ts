@@ -1016,6 +1016,30 @@
         <translation>Area after flip</translation>
     </message>
     <message>
+        <source>初始占比 fill_ratio_t0</source>
+        <translation>Initial Fill Ratio (fill_ratio_t0)</translation>
+    </message>
+    <message>
+        <source>高度归一化 height_norm_t2</source>
+        <translation>Normalized Height (height_norm_t2)</translation>
+    </message>
+    <message>
+        <source>下缘曲率 curvature_t2</source>
+        <translation>Lower-Edge Curvature (curvature_t2)</translation>
+    </message>
+    <message>
+        <source>初始占比分 fill_score</source>
+        <translation>Fill Score (fill_score)</translation>
+    </message>
+    <message>
+        <source>高度分 height_score</source>
+        <translation>Height Score (height_score)</translation>
+    </message>
+    <message>
+        <source>平整度分 flatness_score</source>
+        <translation>Flatness Score (flatness_score)</translation>
+    </message>
+    <message>
         <source>模型版本</source>
         <translation>Model version</translation>
     </message>
@@ -3902,10 +3926,6 @@
         <translation>Incubation</translation>
     </message>
     <message>
-        <source>路径选择后自动校验并保存；重启后生效。</source>
-        <translation>Paths are validated and saved automatically after selection; changes take effect after restart.</translation>
-    </message>
-    <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
         <translation>Only valid configuration files and existing data directories can be selected. Switching data directories will not move or delete existing data; the original directory remains. Switching is unavailable while an experiment is running.</translation>
     </message>
@@ -3948,6 +3968,38 @@
     <message>
         <source>视频输入</source>
         <translation>Video input</translation>
+    </message>
+    <message>
+        <source>运行模式</source>
+        <translation>Run Mode</translation>
+    </message>
+    <message>
+        <source>生产模式</source>
+        <translation>Production</translation>
+    </message>
+    <message>
+        <source>模拟模式</source>
+        <translation>Simulation</translation>
+    </message>
+    <message>
+        <source>真实数据模拟展示</source>
+        <translation>Real Data Replay Demo</translation>
+    </message>
+    <message>
+        <source>其他（导入自定义配置）</source>
+        <translation>Other (Import Custom Config)</translation>
+    </message>
+    <message>
+        <source>自定义配置文件</source>
+        <translation>Custom Config File</translation>
+    </message>
+    <message>
+        <source>导入…</source>
+        <translation>Import…</translation>
+    </message>
+    <message>
+        <source>选择后自动校验并保存；重启后生效。</source>
+        <translation>Validated and saved automatically after selection; takes effect after restart.</translation>
     </message>
     <message>
         <source>诊断包</source>
@@ -4074,10 +4126,6 @@
         <translation>Data folder</translation>
     </message>
     <message>
-        <source>检测配置文件（可选）</source>
-        <translation>Detection configuration file (optional)</translation>
-    </message>
-    <message>
         <source>留空或 0 表示全部保留；有限天数将清理超期诊断日志及未签署已完成实验的受管视频图像，签署证据和外部原文件保留。</source>
         <translation>Leave blank or enter 0 to retain all. A finite period removes expired diagnostic logs and managed video and images from completed unsigned experiments; signed evidence and external originals are retained.</translation>
     </message>
@@ -4088,10 +4136,6 @@
     <message>
         <source>预览</source>
         <translation>Preview</translation>
-    </message>
-    <message>
-        <source>配置文件</source>
-        <translation>Config file</translation>
     </message>
 </context>
 <context>
@@ -4869,8 +4913,20 @@ Correct the configuration file and restart the application.</translation>
         <translation>Post-flip t0</translation>
     </message>
     <message>
+        <source>翻转前 t_pre</source>
+        <translation>Pre-flip t_pre</translation>
+    </message>
+    <message>
         <source>翻转后 t2</source>
         <translation>Post-flip t2</translation>
+    </message>
+    <message>
+        <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
+        <translation>Detected tube count differs across frames; review the full-row image and video.</translation>
+    </message>
+    <message>
+        <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
+        <translation>Keyframe sequence: pre-flip t_pre, post-flip t0</translation>
     </message>
     <message>
         <source>3帧序列：翻转前3帧、翻转后3帧（t0→t2）</source>

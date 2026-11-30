@@ -190,6 +190,12 @@ EXPORT_TEXTS: tuple[str, ...] = (
     "轴向时序标准差 σ_s",
     "翻转前面积",
     "翻转后面积",
+    "初始占比 fill_ratio_t0",
+    "高度归一化 height_norm_t2",
+    "下缘曲率 curvature_t2",
+    "初始占比分 fill_score",
+    "高度分 height_score",
+    "平整度分 flatness_score",
     "模型版本",
     "配置版本",
     "分析耗时（ms）",
@@ -340,6 +346,12 @@ def write_results(
                 "轴向时序标准差 σ_s",
                 "翻转前面积",
                 "翻转后面积",
+                "初始占比 fill_ratio_t0",
+                "高度归一化 height_norm_t2",
+                "下缘曲率 curvature_t2",
+                "初始占比分 fill_score",
+                "高度分 height_score",
+                "平整度分 flatness_score",
                 "模型版本",
                 "配置版本",
                 "分析耗时（ms）",
@@ -388,7 +400,7 @@ def write_results(
                 lab.role(assignment.role),
             ]
             if result is None:
-                tubes.add([*common, *([""] * 20)])
+                tubes.add([*common, *([""] * 26)])
                 continue
             tubes.add(
                 [
@@ -409,6 +421,12 @@ def write_results(
                     _feature(result, "sigma_axial"),
                     _feature(result, "area_before"),
                     _feature(result, "area_after"),
+                    _feature(result, "fill_ratio_t0"),
+                    _feature(result, "height_norm_t2"),
+                    _feature(result, "curvature_t2"),
+                    _feature(result, "fill_score"),
+                    _feature(result, "height_score"),
+                    _feature(result, "flatness_score"),
                     result.model_version or "",
                     result.config_version or "",
                     result.elapsed_ms,

@@ -73,6 +73,7 @@ class RecorderConfig(_Model):
     queue_max_bytes: int = Field(default=512 * MIB, gt=0)
     finish_timeout_s: float = Field(default=60.0, gt=0)
     pre_flip_s: float = Field(default=0.0, ge=0)
+    post_flip_s: float = Field(default=0.0, ge=0)
     min_duration_s: float = Field(default=0.0, ge=0)
 
 
@@ -160,7 +161,7 @@ class SnapshotConfig(_Model):
     png_compression: int = Field(default=3, ge=0, le=9)
     jpeg_quality: int = Field(default=95, ge=1, le=100)
     io_workers: int = Field(default=4, ge=1)
-    trigger_mode: Literal["device_time", "auto_flip"] = "device_time"
+    trigger_mode: Literal["device_time", "auto_flip", "video_algorithm"] = "device_time"
     flip_detect: FlipDetectConfig = FlipDetectConfig()
 
 

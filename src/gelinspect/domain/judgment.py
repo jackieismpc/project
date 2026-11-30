@@ -21,6 +21,9 @@ from gelinspect.domain.enums import GelState
 SCORE_FEATURES: tuple[str, ...] = ("delta_area_pct", "delta_s", "sigma_area", "sigma_axial")
 """参与融合评分的四项特征，与 ``GelFeatures`` 的字段同名，顺序即算法方案中 ω1–ω4 的顺序。"""
 
+ALGO_SCORE_FEATURES: tuple[str, ...] = ("fill_ratio_t0", "height_norm_t2", "curvature_t2")
+"""``gel_inspection`` 三项特征，与算法 ``result.json`` 字段同名。"""
+
 WEIGHT_PREFIX = "score_weight."
 """特征快照中权重的键前缀，例如 ``score_weight.delta_area_pct``。"""
 TERM_PREFIX = "score_term."
@@ -148,7 +151,7 @@ def read_judgment(features: Mapping[str, object]) -> JudgmentBasis:
         判读过程。
     """
     terms: list[ScoreTermView] = []
-    for feature in SCORE_FEATURES:
+    for feature in (*SCORE_FEATURES, *ALGO_SCORE_FEATURES):
         weight = _number(features.get(WEIGHT_PREFIX + feature))
         normalized = _number(features.get(TERM_PREFIX + feature))
         if weight is not None and normalized is not None:

@@ -30,7 +30,6 @@ from typing import Any, Protocol, cast
 
 import cv2
 import numpy as np
-import yaml
 from numpy.typing import NDArray
 
 from gelinspect.domain.entities import AuditEvent
@@ -43,6 +42,9 @@ from gelinspect.services.config import AppConfig, ConfigError, load_config
 from gelinspect.services.engine_types import EngineBusyError
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.runtime_paths import (
+    RuntimeProfile,
+    detect_runtime_profile,
+    preset_config_path,
     runtime_selection_file,
     validate_packaged_data_dir,
 )
@@ -291,21 +293,42 @@ class InstrumentSettingsService:
         self._path = settings_file(base_config.data_dir)
         self._runtime_selection_path = runtime_selection_file()
 
+    def _default_runtime_profile(self) -> RuntimeProfile:
+        backend = self._base.analysis.backend
+        if "yolo_onnx" in backend:
+            return RuntimeProfile.PRODUCTION
+        if "inspection_replay" in backend:
+            return RuntimeProfile.INSPECTION_REPLAY
+        return RuntimeProfile.SIMULATION
+
     def runtime_selection(self) -> dict[str, str]:
         """读取已暂存的启动路径；记录异常时回到当前生效配置。"""
         try:
             raw = json.loads(self._runtime_selection_path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
                 raise ValueError("启动路径记录不是对象")
+            config_str = str(raw.get("config_path", ""))
+            data_str = str(raw.get("data_dir", ""))
+            raw_profile = raw.get("profile")
+            if isinstance(raw_profile, str) and raw_profile in {p.value for p in RuntimeProfile}:
+                profile_str = raw_profile
+            else:
+                inferred = detect_runtime_profile(
+                    Path(config_str) if config_str.strip() else None
+                )
+                profile_str = inferred.value
             return {
-                key: str(raw.get(key, ""))
-                for key in ("config_path", "data_dir", "analysis_config_path")
+                "profile": profile_str,
+                "config_path": config_str,
+                "data_dir": data_str,
             }
         except (OSError, ValueError, TypeError):
+            profile = self._default_runtime_profile()
+            preset = preset_config_path(profile)
             return {
-                "config_path": "",
+                "profile": profile.value,
+                "config_path": str(preset) if preset is not None and preset.is_file() else "",
                 "data_dir": str(self._effective.data_dir),
-                "analysis_config_path": str(self._effective.analysis.config_path or ""),
             }
 
     def runtime_selection_is_saved(self, selection: Mapping[str, str]) -> bool:
@@ -316,16 +339,18 @@ class InstrumentSettingsService:
             return False
         if not isinstance(raw, dict):
             return False
-        keys = ("config_path", "data_dir", "analysis_config_path")
-        return {key: str(raw.get(key, "")) for key in keys} == {key: selection[key] for key in keys}
+        keys = ("profile", "config_path", "data_dir")
+        return {key: str(raw.get(key, "")) for key in keys} == {
+            key: str(selection.get(key, "")) for key in keys
+        }
 
     def save_runtime_selection(
         self,
         session: Session | None,
         *,
-        config_path: str,
-        data_dir: str,
-        analysis_config_path: str = "",
+        profile: str | None = None,
+        config_path: str = "",
+        data_dir: str = "",
     ) -> None:
         """校验并保存下次启动路径，不触碰现有数据。"""
         user = self._auth.authorize(session, Permission.INSTRUMENT_CONFIGURE)
@@ -333,23 +358,36 @@ class InstrumentSettingsService:
             raise ServiceError("试验运行中不能切换配置或数据目录", ServiceErrorCode.SETTINGS_BUSY)
         problems: list[str] = []
         try:
-            config = Path(config_path).expanduser().resolve() if config_path.strip() else None
+            if profile is None:
+                inferred_input = (
+                    Path(config_path).expanduser().resolve() if config_path.strip() else None
+                )
+                prof = detect_runtime_profile(inferred_input)
+            else:
+                prof = RuntimeProfile(profile)
+            if prof is RuntimeProfile.CUSTOM:
+                config = (
+                    Path(config_path).expanduser().resolve() if config_path.strip() else None
+                )
+            else:
+                config = (
+                    Path(config_path).expanduser().resolve()
+                    if config_path.strip()
+                    else preset_config_path(prof)
+                )
             root = (
                 Path(data_dir).expanduser().resolve()
                 if data_dir.strip()
                 else self._effective.data_dir
             )
             root = validate_packaged_data_dir(root)
-            analyzer = (
-                Path(analysis_config_path).expanduser().resolve()
-                if analysis_config_path.strip()
-                else None
-            )
         except (OSError, RuntimeError, ValueError) as error:
             raise ServiceError(
                 f"启动路径无效：{error}", ServiceErrorCode.SETTINGS_INVALID
             ) from error
-        if config is not None and not config.is_file():
+        if prof is RuntimeProfile.CUSTOM and config is None:
+            problems.append("自定义模式必须选择配置文件")
+        elif config is not None and not config.is_file():
             problems.append("配置文件不存在或不是文件")
         if not root.exists() or not root.is_dir():
             problems.append("数据目录必须是已存在的文件夹")
@@ -361,31 +399,22 @@ class InstrumentSettingsService:
                     pass
             except OSError:
                 problems.append("数据目录不可写，请检查文件夹权限")
-        if analyzer is not None and not analyzer.is_file():
-            problems.append("算法适配配置文件不存在或不是文件")
-        elif analyzer is not None:
+        if config is not None and config.is_file():
             try:
-                adapter_config = yaml.safe_load(analyzer.read_text(encoding="utf-8"))
-                if not isinstance(adapter_config, dict):
-                    problems.append("算法适配配置文件顶层必须是映射")
-            except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
-                problems.append(f"算法适配配置文件无法读取：{error}")
-        try:
-            candidate = load_config(config)
-            if analyzer is not None:
-                candidate = candidate.model_copy(
-                    update={
-                        "analysis": candidate.analysis.model_copy(update={"config_path": analyzer})
-                    }
-                )
-        except ConfigError as error:
-            problems.append(str(error))
+                load_config(config)
+            except ConfigError as error:
+                problems.append(str(error))
+        elif prof is not RuntimeProfile.CUSTOM and config is None:
+            try:
+                load_config(None)
+            except ConfigError as error:
+                problems.append(str(error))
         if problems:
             raise ServiceError("；".join(problems), ServiceErrorCode.SETTINGS_INVALID)
         values = {
+            "profile": prof.value,
             "config_path": str(config or ""),
             "data_dir": str(root),
-            "analysis_config_path": str(analyzer or ""),
         }
         try:
             self._runtime_selection_path.parent.mkdir(parents=True, exist_ok=True)
@@ -402,7 +431,6 @@ class InstrumentSettingsService:
             self._write_runtime_selection(values)
             with self._storage.unit_of_work() as uow:
                 config_label = values["config_path"] or "默认"
-                adapter_label = values["analysis_config_path"] or "配置文件内"
                 uow.audit.append(
                     AuditEvent(
                         occurred_at=self._clock(),
@@ -410,8 +438,8 @@ class InstrumentSettingsService:
                         actor_role=user.role,
                         action=AuditAction.SETTINGS_CHANGED,
                         detail=(
-                            f"修改启动配置路径：配置文件={config_label}；"
-                            f"数据目录={values['data_dir']}；算法适配配置={adapter_label}"
+                            f"修改启动配置路径：模式={prof.value}；"
+                            f"配置文件={config_label}；数据目录={values['data_dir']}"
                         ),
                     )
                 )

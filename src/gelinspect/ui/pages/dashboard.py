@@ -163,6 +163,7 @@ class DashboardPage(QWidget):
         self.running_id.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.running_title = Label("", "val")
         self.running_title.setWordWrap(True)
+        self.running_title.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.running_rows = Label("", "meta")
         self.running_rows.setWordWrap(True)
         self.mini_plate = MiniPlate(compact=True)

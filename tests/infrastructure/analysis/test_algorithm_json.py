@@ -196,3 +196,95 @@ def test_convert_v1_single_frame_format(tmp_path: Path) -> None:
     assert out.status is TubeAnalysisStatus.OK
     assert out.state is GelState.NOT_GELLED
     assert out.masks is not None
+
+
+def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
+    from gelinspect.infrastructure.analysis.algorithm_json import (
+        AlgorithmRunResult,
+        SampleTubeCorrespondence,
+        TubeCorrespondenceEntry,
+        TubeCropPaths,
+        TubeFrameMatch,
+        _build_extra_features,
+        match_instances_to_tubes,
+    )
+
+    sample_corr = SampleTubeCorrespondence(
+        stem="row_01",
+        status="matched",
+        tubes=[
+            TubeCorrespondenceEntry(
+                position=1,
+                t0=TubeFrameMatch(instance=0, x_center=100.0, mask_path="t0_0.png"),
+                crop_paths=TubeCropPaths(t_pre="p1.jpg", t0="0_1.jpg"),
+            ),
+            TubeCorrespondenceEntry(
+                position=2,
+                t0=TubeFrameMatch(instance=1, x_center=200.0, mask_path="t0_1.png"),
+                crop_paths=TubeCropPaths(t_pre="p2.jpg", t0="0_2.jpg"),
+            ),
+            TubeCorrespondenceEntry(
+                position=3,
+                t0=TubeFrameMatch(instance=2, x_center=300.0, mask_path="t0_2.png"),
+                crop_paths=TubeCropPaths(t_pre="p3.jpg", t0="0_3.jpg"),
+            ),
+        ],
+    )
+    # 管2缺失凝胶，instances 只有管1与管3（position 分别顺延为 1, 2）
+    img_res = AlgorithmImageResult(
+        stem="row_01",
+        vis_path="vis/row_01_judge.jpg",
+        instances=[
+            AlgorithmInstance(
+                position=1,
+                orig_instance=0,
+                prediction="negative",
+                score=0.0,
+                fill_score=0.0,
+                x_center=102.0,
+            ),
+            AlgorithmInstance(
+                position=2,
+                orig_instance=1,
+                prediction="positive",
+                score=0.85,
+                x_center=298.0,
+            ),
+        ],
+    )
+    run_res = AlgorithmRunResult(
+        summary=AlgorithmSummary(total_images=1, total_instances=2),
+        images=[img_res],
+        result_json_path="out/result.json",
+        tube_correspondence=[sample_corr],
+    )
+    assert run_res.result_json_path == "out/result.json"
+    assert len(run_res.tube_correspondence) == 1
+
+    matched = match_instances_to_tubes(img_res, sample_corr, max_x_dist=120.0)
+    assert matched[1][0] is not None and matched[1][0].crop_paths is not None
+    assert matched[1][0].crop_paths.t0 == "0_1.jpg"
+    assert matched[1][1] is not None and matched[1][1].orig_instance == 0
+
+    assert matched[2][0] is not None and matched[2][0].crop_paths is not None
+    assert matched[2][0].crop_paths.t0 == "0_2.jpg"
+    assert matched[2][1] is None  # 管2缺失凝胶，但不影响管3的 crop_paths
+
+    assert matched[3][0] is not None and matched[3][0].crop_paths is not None
+    assert matched[3][0].crop_paths.t0 == "0_3.jpg"
+    assert matched[3][1] is not None and matched[3][1].orig_instance == 1
+
+    extra = _build_extra_features(
+        img_res.instances[0],
+        image_result=img_res,
+        result_json_path="out/result.json",
+        correspondence_status="matched",
+        crop_paths=sample_corr.tubes[0].crop_paths,
+    )
+    assert extra["score"] == 0.0
+    assert extra["fill_score"] == 0.0
+    assert extra["stem"] == "row_01"
+    assert extra["result_json_path"] == "out/result.json"
+    assert extra["correspondence_status"] == "matched"
+    assert "0_1.jpg" in str(extra["crop_paths"])
+    assert "t2_instance" not in extra  # None 被安全过滤

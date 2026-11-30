@@ -639,7 +639,7 @@ def test_scanner_overwrites_in_sequence_and_single_row_resumes_batch_pointer(
     page.batch_scan_button.click()
     assert page._batch_scan_active
     assert not page.batch_fill.isHidden()
-    assert QApplication.focusWidget() is page.batch_fill
+    assert page.window().focusWidget() is page.batch_fill
     assert page.sample_table.active_row == 0
     assert page.batch_scan_status.text() == "批量 #1"
     assert page.sample_table.editTriggers() == page.sample_table.EditTrigger.NoEditTriggers

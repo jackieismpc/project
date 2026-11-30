@@ -16,7 +16,7 @@ from gelinspect.domain.entities import Experiment
 from gelinspect.domain.plate import tube_to_position
 from gelinspect.interfaces.analysis import MIN_FRAMES_PER_SIDE
 from gelinspect.interfaces.storage import MediaFile
-from gelinspect.services.video.media import latest_raw_images
+from gelinspect.services.video.media import latest_raw_images, latest_row_video
 from gelinspect.services.video.snapshot import SavedImage
 
 
@@ -27,10 +27,14 @@ class RowRecovery:
     Attributes:
         files: 翻转前后的原图。
         flip_angle_deg: 这次翻转的实际角度。
+        video_path: 视频算法模式下用于离线重试的 MP4 路径。
+        video_sha256: MP4 文件的 SHA-256。
     """
 
     files: tuple[SavedImage, ...]
     flip_angle_deg: float | None
+    video_path: Path | None = None
+    video_sha256: str | None = None
 
 
 def _saved(item: MediaFile, phase: str, index: int) -> SavedImage | None:
@@ -54,19 +58,29 @@ def row_recovery(files: Sequence[MediaFile]) -> RowRecovery | None:
         files: 这一排的媒体记录。
 
     Returns:
-        原图齐全且有抓帧时间时返回内容，否则为 None。
+        原图齐全且有抓帧时间、或有可重跑视频时返回内容，否则为 None。
     """
     raw = latest_raw_images(files)
-    saved: list[SavedImage] = []
-    for phase, items in raw.items():
-        if len(items) < MIN_FRAMES_PER_SIDE:
-            return None
-        for index, item in enumerate(items, start=1):
-            image = _saved(item, phase, index)
-            if image is None:
+    if raw["before"] or raw["after"]:
+        saved: list[SavedImage] = []
+        for phase, items in raw.items():
+            if len(items) < MIN_FRAMES_PER_SIDE:
                 return None
-            saved.append(image)
-    return RowRecovery(tuple(saved), raw["after"][-1].flip_angle_deg)
+            for index, item in enumerate(items, start=1):
+                image = _saved(item, phase, index)
+                if image is None:
+                    return None
+                saved.append(image)
+        return RowRecovery(tuple(saved), raw["after"][-1].flip_angle_deg)
+    video = latest_row_video(files)
+    if video is not None:
+        return RowRecovery(
+            (),
+            video.flip_angle_deg,
+            video_path=Path(video.path),
+            video_sha256=video.sha256,
+        )
+    return None
 
 
 def recovery_plan(experiment: Experiment, media: Sequence[MediaFile]) -> Mapping[int, RowRecovery]:

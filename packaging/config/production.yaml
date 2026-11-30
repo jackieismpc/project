@@ -5,7 +5,7 @@ data_dir: "data"
 analysis:
   backend: "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer"
   config_path: "packaging/config/analyzer.yolo_onnx.yaml"
-  timeout_ms: 5000
+  timeout_ms: 15000
 
 video:
   source: "hikvision"        # 海康威视 MVS SDK（Mac/Windows 自动发现）
@@ -14,7 +14,7 @@ video:
   exposure_auto: "off"       # off（手动）| once（单次自动）| continuous（连续自动）
   exposure_us: 5000          # 手动曝光时间（微秒），可在设置页直接调整
   snapshot:
-    trigger_mode: "auto_flip" # 按帧差 + 滑动中值滤波自动检测翻转并抓取 t_pre/t0/t2
+    trigger_mode: "video_algorithm" # 视频算法自动检测翻转并抓取 t_pre/t0/t2
     settle_s: 0.0            # 翻转刚结束即抓第 1 帧 (t0)
     after_span_s: 2.0        # 跨度 2 秒抓第 3 帧 (t2)，与 gel_inspection 一致
     wait_timeout_s: 15.0
@@ -31,8 +31,9 @@ video:
       refine_t0_frames: 3
       detect_timeout_s: 30.0
   recorder:
-    pre_flip_s: 0.5          # 翻转前先录制 0.5 秒
-    min_duration_s: 5.0      # 每排录像至少 5 秒
+    pre_flip_s: 1.5          # 翻转前先录制 1.5 秒
+    post_flip_s: 3.0         # 翻转后录制 3.0 秒
+    min_duration_s: 6.0      # 每排录像至少 6 秒
 
 device:
   backend: "simulation.sim_device:SimDevice"

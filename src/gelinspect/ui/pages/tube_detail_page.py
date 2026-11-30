@@ -233,6 +233,40 @@ def _is_post_flip_span(result: TubeResult | None) -> bool:
     return isinstance(extra, dict) and extra.get("frame_pair_mode") == "post_flip_span"
 
 
+def _tube_crop_paths(result: TubeResult | None) -> dict[str, str] | None:
+    if result is None:
+        return None
+    raw = result.features.get("crop_paths")
+    if not isinstance(raw, dict):
+        extra = result.features.get("extra")
+        raw = extra.get("crop_paths") if isinstance(extra, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    cleaned = {str(k): str(v) for k, v in raw.items() if isinstance(v, str) and v}
+    return cleaned or None
+
+
+def _is_gel_inspection_result(result: TubeResult | None) -> bool:
+    if result is None:
+        return False
+    if _tube_crop_paths(result) is not None:
+        return True
+    extra = result.features.get("extra")
+    return isinstance(extra, dict) and extra.get("frame_pair_mode") == "gel_inspection"
+
+
+def _correspondence_status(result: TubeResult | None) -> str | None:
+    if result is None:
+        return None
+    status = result.features.get("correspondence_status")
+    if isinstance(status, str):
+        return status
+    extra = result.features.get("extra")
+    if isinstance(extra, dict) and isinstance(extra.get("correspondence_status"), str):
+        return str(extra["correspondence_status"])
+    return None
+
+
 class TubeDetailPage(QWidget):
     """单管详情页。
 
@@ -614,19 +648,24 @@ class TubeDetailPage(QWidget):
         self.before_view.set_text(self.tr("正在读取图像…"))
         self.after_view.set_text(self.tr("正在读取图像…"))
         post_flip = _is_post_flip_span(self._result())
+        crop_paths = _tube_crop_paths(self._result())
         self._token = self._runner.submit(
             lambda: self._services.media.tube_images(
-                session, experiment_id, tube, post_flip_span=post_flip
+                session, experiment_id, tube, post_flip_span=post_flip, crop_paths=crop_paths
             ),
             self._on_images,
             self._on_images_failed,
         )
 
     def _using_t0_pair(self) -> bool:
+        if _is_gel_inspection_result(self._result()):
+            return False
         post_flip = _is_post_flip_span(self._result())
         return post_flip and (self._images is None or self._images.after_initial is not None)
 
     def _side_title(self, *, is_left: bool) -> str:
+        if _is_gel_inspection_result(self._result()):
+            return self.tr("翻转前 t_pre") if is_left else self.tr("翻转后 t0")
         if self._using_t0_pair():
             return self.tr("翻转后 t0") if is_left else self.tr("翻转后 t2")
         return self.tr("翻转前") if is_left else self.tr("翻转后")
@@ -650,6 +689,9 @@ class TubeDetailPage(QWidget):
         self._images = images
         self._apply_images_to_views()
         warning = warning_text(images.warnings)
+        if _correspondence_status(self._result()) == "count_mismatch":
+            mismatch = self.tr("三帧检测到试管数量不一致，请结合整排图像与录像复核")
+            warning = f"{warning}；{mismatch}" if warning else mismatch
         self.image_warning.setText(warning)
         self.image_warning.setVisible(bool(warning))
         for views, frames in (
@@ -876,8 +918,14 @@ class TubeDetailPage(QWidget):
         result = self._result()
         angle = result.features.get("flip_angle_deg") if result is not None else None
         post_flip = _is_post_flip_span(result)
+        gel_inspection_mode = _is_gel_inspection_result(result)
         using_t0 = self._using_t0_pair()
-        if using_t0:
+        if gel_inspection_mode:
+            angle_suffix = f" · {angle:.1f}°" if isinstance(angle, float) else ""
+            before = self.tr("翻转前 t_pre") + " · 0.0°"
+            after = self.tr("翻转后 t0") + angle_suffix
+            self.sequence_caption.setText(self.tr("关键帧序列：翻转前 t_pre、翻转后 t0"))
+        elif using_t0:
             angle_suffix = f" · {angle:.1f}°" if isinstance(angle, float) else ""
             before = self.tr("翻转后 t0") + angle_suffix
             after = self.tr("翻转后 t2") + angle_suffix

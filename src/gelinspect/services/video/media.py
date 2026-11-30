@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from gelinspect.interfaces.storage import MediaFile, MediaKind
+from gelinspect.services.video.paths import sha256_file
 from gelinspect.services.video.recorder import SegmentRecord
 from gelinspect.services.video.snapshot import SnapshotResult
 
@@ -21,6 +22,14 @@ RAW_IMAGE_NAME = re.compile(
     r"^(?P<phase>before|after)_(?P<index>\d+)\.(?:png|jpg|jpeg)$", re.IGNORECASE
 )
 """原图的文件名：翻转前后各自的序号。"""
+
+ALGORITHM_FRAME_NAME = re.compile(
+    r"^(?P<frame>t_pre|t0|t2)\.(?:png|jpg|jpeg)$", re.IGNORECASE
+)
+"""算法切分原图的文件名。"""
+
+ALGORITHM_TUBE_DIR = re.compile(r"^tube_(?P<pos>\d{2})$", re.IGNORECASE)
+"""算法单管裁剪目录名。"""
 
 
 def segment_to_media_file(
@@ -107,3 +116,88 @@ def latest_raw_images(files: Sequence[MediaFile]) -> dict[str, list[MediaFile]]:
     for phase, _, item in sorted(by_dir[newest], key=lambda e: (e[0], e[1])):
         result[phase].append(item)
     return result
+
+
+def latest_row_video(files: Sequence[MediaFile]) -> MediaFile | None:
+    """返回一排最新录制的 MP4 媒体记录，没有时为 None。"""
+    videos = [item for item in files if item.kind is MediaKind.VIDEO]
+    if not videos:
+        return None
+    return max(videos, key=lambda item: (item.created_at, Path(item.path).name))
+
+
+def latest_algorithm_images(files: Sequence[MediaFile]) -> dict[str, MediaFile]:
+    """一排最新一次算法落盘的整排关键帧（``t_pre``/``t0``/``t2``）。"""
+    by_dir: dict[Path, list[tuple[str, MediaFile]]] = {}
+    for item in files:
+        if item.kind is not MediaKind.IMAGE:
+            continue
+        path = Path(item.path)
+        if ALGORITHM_TUBE_DIR.match(path.parent.name):
+            continue
+        match = ALGORITHM_FRAME_NAME.match(path.name)
+        if match is None:
+            continue
+        # 优先 vis/originals/<stem>/ 下的副本，其次 frames/<stem>/
+        by_dir.setdefault(path.parent, []).append((match["frame"].lower(), item))
+    if not by_dir:
+        return {}
+    newest = max(
+        by_dir,
+        key=lambda d: (
+            max(i.created_at for _, i in by_dir[d]),
+            1 if "originals" in d.parts else 0,
+            d.name,
+        ),
+    )
+    return dict(by_dir[newest])
+
+
+def latest_tube_crops(files: Sequence[MediaFile], position: int) -> dict[str, MediaFile]:
+    """一排最新一次算法落盘的单管裁剪图（``t_pre``/``t0``）。"""
+    target_dir = f"tube_{position:02d}"
+    by_dir: dict[Path, list[tuple[str, MediaFile]]] = {}
+    for item in files:
+        if item.kind is not MediaKind.IMAGE:
+            continue
+        path = Path(item.path)
+        if path.parent.name.lower() != target_dir:
+            continue
+        match = ALGORITHM_FRAME_NAME.match(path.name)
+        if match is None:
+            continue
+        by_dir.setdefault(path.parent, []).append((match["frame"].lower(), item))
+    if not by_dir:
+        return {}
+    newest = max(by_dir, key=lambda d: (max(i.created_at for _, i in by_dir[d]), str(d)))
+    return dict(by_dir[newest])
+
+
+def collect_algorithm_media(
+    output_dir: Path,
+    *,
+    experiment_id: str,
+    row_index: int,
+    created_at: datetime,
+) -> list[MediaFile]:
+    """扫描算法标准输出目录，为所有生成的图像文件构建带 SHA-256 的媒体记录。"""
+    image_suffixes = {".png", ".jpg", ".jpeg"}
+    records: list[MediaFile] = []
+    if not output_dir.is_dir():
+        return records
+    for path in sorted(output_dir.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in image_suffixes:
+            continue
+        records.append(
+            MediaFile(
+                file_id=uuid.uuid4().hex,
+                experiment_id=experiment_id,
+                kind=MediaKind.IMAGE,
+                path=str(path),
+                sha256=sha256_file(path),
+                created_at=created_at,
+                row_index=row_index,
+                size_bytes=path.stat().st_size,
+            )
+        )
+    return records

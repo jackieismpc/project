@@ -152,6 +152,7 @@ def test_ui_runtime_selection_is_loaded_and_explicit_paths_take_precedence(
     selector.write_text(
         json.dumps(
             {
+                "profile": "custom",
                 "config_path": str(config),
                 "data_dir": str(selected_data),
                 "analysis_config_path": str(adapter),
@@ -163,7 +164,6 @@ def test_ui_runtime_selection_is_loaded_and_explicit_paths_take_precedence(
     assert resolve_runtime_paths(None, None, selection_file=selector) == (
         config,
         selected_data,
-        adapter,
     )
     (tmp_path / "cli").mkdir()
     cli_config = write_config(tmp_path / "cli")
@@ -172,18 +172,17 @@ def test_ui_runtime_selection_is_loaded_and_explicit_paths_take_precedence(
     assert resolve_runtime_paths(cli_config, cli_data, selection_file=selector) == (
         cli_config,
         cli_data,
-        None,
     )
 
     selector.write_text("[]", encoding="utf-8")
-    assert resolve_runtime_paths(None, None, selection_file=selector) == (None, None, None)
+    assert resolve_runtime_paths(None, None, selection_file=selector) == (None, None)
 
 
 def test_missing_optional_runtime_selection_is_silent(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     missing = tmp_path / "not-created" / "runtime-selection.json"
-    assert resolve_runtime_paths(None, None, selection_file=missing) == (None, None, None)
+    assert resolve_runtime_paths(None, None, selection_file=missing) == (None, None)
     assert "忽略无效的界面启动路径设置" not in caplog.text
 
 
@@ -192,19 +191,19 @@ def test_broken_optional_runtime_selection_remains_logged(
 ) -> None:
     selector = tmp_path / "runtime-selection.json"
     selector.write_bytes(b"\xff")
-    assert resolve_runtime_paths(None, None, selection_file=selector) == (None, None, None)
+    assert resolve_runtime_paths(None, None, selection_file=selector) == (None, None)
     assert "忽略无效的界面启动路径设置" in caplog.text
 
 
-def test_missing_selected_analysis_file_remains_logged(
+def test_missing_selected_config_file_remains_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     selector = tmp_path / "runtime-selection.json"
     selector.write_text(
-        json.dumps({"analysis_config_path": str(tmp_path / "missing-analysis.yaml")}),
+        json.dumps({"profile": "custom", "config_path": str(tmp_path / "missing-config.yaml")}),
         encoding="utf-8",
     )
-    assert resolve_runtime_paths(None, None, selection_file=selector) == (None, None, None)
+    assert resolve_runtime_paths(None, None, selection_file=selector) == (None, None)
     assert "忽略无效的界面启动路径设置" in caplog.text
 
 

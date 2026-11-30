@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Literal
 
 import cv2
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
@@ -54,7 +55,7 @@ def _read_video(video_path: Path) -> tuple[float, list[VideoFrame]]:
                 break
             frames.append(
                 VideoFrame(
-                    image=img,
+                    image=np.asarray(img, dtype=np.uint8),
                     captured_at=base_ts + timedelta(seconds=seq / fps),
                     monotonic_s=seq / fps,
                     sequence=seq,
@@ -70,10 +71,10 @@ def _read_video(video_path: Path) -> tuple[float, list[VideoFrame]]:
 
 def _save_debug_plot(trace: FlipDetectionTrace, out_path: Path) -> bool:
     try:
-        import matplotlib
+        import matplotlib  # type: ignore[import-not-found]
 
         matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+        import matplotlib.pyplot as plt  # type: ignore[import-not-found]
     except ImportError:
         return False
 
@@ -183,29 +184,46 @@ def verify_video(
 
 def calibrate_slots(image_path: Path, config_path: Path) -> int:
     """用 YOLOv8-Seg ONNX 模型识别满 8 管图像并打印 ``slot_x_centers`` 配置片段。"""
+    import tempfile
+
+    import numpy as np
     import yaml
 
-    from gelinspect.infrastructure.analysis.gel_inspection_core import (
-        OnnxGelSegmenter,
-        SegmentConfig,
+    from gelinspect.infrastructure.analysis.gel_inspection.image_utils import read_image
+    from gelinspect.infrastructure.analysis.gel_inspection.predict_segment import (
+        load_onnx_session,
+        run_predict,
     )
-    from gelinspect.infrastructure.analysis.yolo_onnx import resolve_model_path
+    from gelinspect.infrastructure.analysis.yolo_onnx import SegmentConfig, resolve_model_path
 
     raw_cfg = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
     seg_cfg = SegmentConfig.model_validate(raw_cfg.get("segment") or {})
     model_path = resolve_model_path(raw_cfg.get("model_path"), config_path)
-    img = cv2.imread(str(image_path))
-    if img is None:
+    if read_image(image_path) is None:
         raise SystemExit(f"无法读取图像：{image_path}")
 
-    segmenter = OnnxGelSegmenter()
-    try:
-        segmenter.load(model_path, seg_cfg)
-        seg = segmenter.segment(img, seg_cfg)
-    finally:
-        segmenter.close()
-
-    centers = [round(t.x_center, 1) for t in seg.tubes]
+    bundle = load_onnx_session(model_path, device=seg_cfg.device)
+    centers: list[float] = []
+    with tempfile.TemporaryDirectory(prefix="calibrate_slots_") as tmp_dir:
+        mask_dir = Path(tmp_dir) / "masks"
+        run_predict(
+            model_path=model_path,
+            source=[image_path],
+            mask_dir=mask_dir,
+            conf=seg_cfg.conf,
+            iou_dup_thres=seg_cfg.iou_dup_thres,
+            min_area_ratio=seg_cfg.min_area_ratio,
+            device=seg_cfg.device,
+            session_bundle=bundle,
+        )
+        for mask_path in sorted(mask_dir.glob("*_tube_inst*.png")):
+            mask_img = read_image(mask_path, cv2.IMREAD_GRAYSCALE)
+            if mask_img is None:
+                continue
+            xs = np.flatnonzero((mask_img > 127).any(axis=0))
+            if len(xs):
+                centers.append(round(float(xs.mean()), 1))
+    centers.sort()
     print(f"检测到 {len(centers)} 支试管中心横坐标：{centers}")
     if len(centers) == 8:
         print("可直接写入 analyzer.yolo_onnx.yaml：")

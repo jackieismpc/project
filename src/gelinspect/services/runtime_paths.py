@@ -45,6 +45,15 @@ class RunMode(StrEnum):
     """从发布包运行。"""
 
 
+class RuntimeProfile(StrEnum):
+    """启动配置预设模式。"""
+
+    PRODUCTION = "production"
+    SIMULATION = "simulation"
+    INSPECTION_REPLAY = "inspection_replay"
+    CUSTOM = "custom"
+
+
 @dataclass(frozen=True, slots=True)
 class BuildInfo:
     """构建信息（由 ``scripts/build.py`` 生成并编译进程序）。
@@ -205,6 +214,48 @@ def runtime_selection_file(mode: RunMode | None = None) -> Path:
     if (mode or run_mode()) is RunMode.PACKAGED:
         return platform_data_dir() / "runtime-selection.json"
     return project_root() / ".gelinspect-runtime-selection.json"
+
+
+def preset_config_path(
+    profile: RuntimeProfile, *, mode: RunMode | None = None
+) -> Path | None:
+    """返回指定运行模式预设对应的配置文件路径；CUSTOM 返回 None。"""
+    if profile is RuntimeProfile.CUSTOM:
+        return None
+    resolved_mode = mode or run_mode()
+    root = app_root(resolved_mode)
+    if resolved_mode is RunMode.PACKAGED:
+        mapping = {
+            RuntimeProfile.PRODUCTION: root / "config" / "production.yaml",
+            RuntimeProfile.SIMULATION: root / "config" / "gelinspect.yaml",
+            RuntimeProfile.INSPECTION_REPLAY: root / "config" / "config.inspection.yaml",
+        }
+    else:
+        mapping = {
+            RuntimeProfile.PRODUCTION: root / "packaging" / "config" / "production.yaml",
+            RuntimeProfile.SIMULATION: root / "simulation" / "config.example.yaml",
+            RuntimeProfile.INSPECTION_REPLAY: root / "simulation" / "config.inspection.yaml",
+        }
+    return mapping[profile]
+
+
+def detect_runtime_profile(
+    config_path: Path | None, *, mode: RunMode | None = None
+) -> RuntimeProfile:
+    """根据配置文件路径识别所属的预设模式；未指定时为 SIMULATION，不匹配时为 CUSTOM。"""
+    if config_path is None:
+        return RuntimeProfile.SIMULATION
+    resolved_mode = mode or run_mode()
+    target = config_path.expanduser().resolve()
+    for profile in (
+        RuntimeProfile.PRODUCTION,
+        RuntimeProfile.SIMULATION,
+        RuntimeProfile.INSPECTION_REPLAY,
+    ):
+        preset = preset_config_path(profile, mode=resolved_mode)
+        if preset is not None and preset.resolve() == target:
+            return profile
+    return RuntimeProfile.CUSTOM
 
 
 def translations_dir() -> Path:

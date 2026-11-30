@@ -131,8 +131,10 @@ class RowAnalysisRequest(ContractModel):
     experiment_id: str = Field(min_length=1)
     row_index: int = Field(ge=1, le=ROW_COUNT)
     tubes: list[TubeSlot] = Field(min_length=1, max_length=HOLES_PER_ROW)
-    frames_before: list[CapturedFrame] = Field(min_length=MIN_FRAMES_PER_SIDE)
-    frames_after: list[CapturedFrame] = Field(min_length=MIN_FRAMES_PER_SIDE)
+    frames_before: list[CapturedFrame] = Field(default_factory=list)
+    frames_after: list[CapturedFrame] = Field(default_factory=list)
+    video_path: Path | None = None
+    output_dir: Path | None = None
     flip_angle_deg: float | None = None
     tube_spec: str | None = None
     reagent_batch: str | None = None
@@ -153,18 +155,27 @@ class RowAnalysisRequest(ContractModel):
         foreign = [no for no in tube_nos if tube_to_position(no).row_index != self.row_index]
         if foreign:
             raise ValueError(f"管号 {foreign} 不属于第 {self.row_index} 排")
+        if self.video_path is None:
+            if len(self.frames_before) < MIN_FRAMES_PER_SIDE:
+                raise ValueError(f"翻转前至少需要 {MIN_FRAMES_PER_SIDE} 帧")
+            if len(self.frames_after) < MIN_FRAMES_PER_SIDE:
+                raise ValueError(f"翻转后至少需要 {MIN_FRAMES_PER_SIDE} 帧")
         frames = [*self.frames_before, *self.frames_after]
-        if len({frame.image.shape for frame in frames}) != 1:
-            raise ValueError("翻转前后所有帧的尺寸必须一致")
-        last_before = max(frame.captured_at for frame in self.frames_before)
-        first_after = min(frame.captured_at for frame in self.frames_after)
-        if last_before > first_after:
-            raise ValueError("翻转前的帧不能晚于翻转后的帧")
+        if frames:
+            if len({frame.image.shape for frame in frames}) != 1:
+                raise ValueError("翻转前后所有帧的尺寸必须一致")
+            if self.frames_before and self.frames_after:
+                last_before = max(frame.captured_at for frame in self.frames_before)
+                first_after = min(frame.captured_at for frame in self.frames_after)
+                if last_before > first_after:
+                    raise ValueError("翻转前的帧不能晚于翻转后的帧")
         return self
 
     @property
-    def image_size(self) -> tuple[int, int]:
-        """输入图像的 ``(高, 宽)``，也是所有掩码必须具有的形状。"""
+    def image_size(self) -> tuple[int, int] | None:
+        """输入图像的 ``(高, 宽)``，也是所有掩码必须具有的形状；视频模式下为 None。"""
+        if not self.frames_before:
+            return None
         height, width, _ = self.frames_before[0].image.shape
         return height, width
 
@@ -394,6 +405,8 @@ class RowAnalysisResult(ContractModel):
     analyzer_info: AnalyzerInfo
     elapsed_ms: float = Field(ge=0)
     tubes: list[TubeAnalysis]
+    output_dir: Path | None = None
+    result_json_path: Path | None = None
 
 
 @runtime_checkable
@@ -463,6 +476,7 @@ def check_row_result(request: RowAnalysisRequest, result: RowAnalysisResult) -> 
     if duplicated:
         violations.append(f"重复管号：{sorted(duplicated)}")
 
+    expected_size = request.image_size
     for tube in result.tubes:
         if tube.masks is None:
             continue
@@ -475,10 +489,10 @@ def check_row_result(request: RowAnalysisRequest, result: RowAnalysisResult) -> 
         for name, mask in named_masks.items():
             if mask is None:
                 continue
-            if mask.shape != request.image_size:
+            if expected_size is not None and mask.shape != expected_size:
                 violations.append(
                     f"管号 {tube.tube_no} 的 {name} 形状 {mask.shape} "
-                    f"与原图 {request.image_size} 不一致"
+                    f"与原图 {expected_size} 不一致"
                 )
             if not np.all((mask == 0) | (mask == 255)):
                 violations.append(f"管号 {tube.tube_no} 的 {name} 含有 0 和 255 以外的值")

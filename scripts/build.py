@@ -431,7 +431,6 @@ def install_data(app_dir: Path, staging: Path) -> None:
             prod_cfg["security"] = {"key_protection": "auto", "integrity_check": True}
             prod_text = yaml.safe_dump(prod_cfg, allow_unicode=True, sort_keys=False)
             (config_dir / "production.yaml").write_text(prod_text, encoding="utf-8")
-            (config_dir / "hikvision.yaml").write_text(prod_text, encoding="utf-8")
 
     ckpt_src = ROOT / "ckpt"
     if ckpt_src.is_dir():

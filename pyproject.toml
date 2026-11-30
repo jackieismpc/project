@@ -72,6 +72,8 @@ convention = "google"
 "tests/**" = ["D"]
 # QSS 模板中每条规则写在一行，便于对照设计稿。
 "src/gelinspect/ui/theme/stylesheet.py" = ["E501"]
+# 上游 vendored 算法包保留原始风格与签名。
+"src/gelinspect/infrastructure/analysis/gel_inspection/*.py" = ["D", "E501", "N", "UP", "B", "SIM", "I"]
 
 [tool.mypy]
 strict = true
@@ -82,6 +84,15 @@ mypy_path = "src"
 [[tool.mypy.overrides]]
 module = ["asn1crypto", "asn1crypto.*", "openpyxl", "openpyxl.*", "onnxruntime", "onnxruntime.*"]
 ignore_missing_imports = true
+
+# 上游 vendored 算法包无完整类型标注，仅对适配层与调用方执行严格检查。
+[[tool.mypy.overrides]]
+module = ["gelinspect.infrastructure.analysis.gel_inspection", "gelinspect.infrastructure.analysis.gel_inspection.*"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["tests.infrastructure.analysis.test_yolo_onnx"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

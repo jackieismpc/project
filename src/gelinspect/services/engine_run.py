@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, wait
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from gelinspect.domain.entities import AuditEvent, Experiment, TubeResult, User
 from gelinspect.domain.enums import (
@@ -93,9 +93,14 @@ from gelinspect.services.engine_workers import (
 )
 from gelinspect.services.mask_archive import archive_masks
 from gelinspect.services.video.clock import Clock
-from gelinspect.services.video.errors import InsufficientFramesError, RecorderError
+from gelinspect.services.video.errors import InsufficientFramesError, RecorderError, SnapshotError
 from gelinspect.services.video.events import VideoEvent, VideoEventCode, VideoEventLevel
-from gelinspect.services.video.media import segment_to_media_file, snapshot_to_media_files
+from gelinspect.services.video.media import (
+    collect_algorithm_media,
+    segment_to_media_file,
+    snapshot_to_media_files,
+)
+from gelinspect.services.video.paths import experiment_dir, next_free_name, sha256_file
 from gelinspect.services.video.pipeline import PipelineState, VideoPipeline
 from gelinspect.services.video.recorder import SegmentRecord
 from gelinspect.services.video.snapshot import SavedImage, SnapshotResult, load_saved_frames
@@ -242,6 +247,8 @@ class _Row:
     deadline: float = 0.0
     attempt: int = 0
     files: list[SavedImage] = field(default_factory=list)
+    video_path: Path | None = None
+    video_sha256: str | None = None
     flip_angle_deg: float | None = None
     maybe_flipped: bool = False
     analysis_started_s: float | None = None
@@ -472,6 +479,8 @@ class EngineRun:
             elif row.row_index in recovery:
                 row.phase = RowPhase.ANALYSIS_FAILED
                 row.files = list(recovery[row.row_index].files)
+                row.video_path = recovery[row.row_index].video_path
+                row.video_sha256 = recovery[row.row_index].video_sha256
                 row.flip_angle_deg = recovery[row.row_index].flip_angle_deg
             else:
                 row.phase = RowPhase.READ_FAILED
@@ -759,7 +768,9 @@ class EngineRun:
         segment_started_mono = 0.0
         live_source = False
         rec_cfg = self._pipeline.config.recorder
-        auto_flip = self._pipeline.config.snapshot.trigger_mode == "auto_flip"
+        trigger_mode = self._pipeline.config.snapshot.trigger_mode
+        auto_flip = trigger_mode == "auto_flip"
+        video_algorithm = trigger_mode == "video_algorithm"
         marked = False
         grab_cancel: threading.Event | None = None
         auto_future: Future[SnapshotResult] | None = None
@@ -779,29 +790,37 @@ class EngineRun:
             if live_source and rec_cfg.pre_flip_s > 0:
                 self._wait_recording_window(segment_started_mono + rec_cfg.pre_flip_s)
                 self._check_cancelled()
-            if auto_flip:
-                grab_cancel = threading.Event()
-                auto_future = self._pipeline.grab_auto_flip_async(
-                    index,
-                    self._cfg.frames_per_side,
-                    experiment_id=experiment_id,
-                    cancel_event=grab_cancel,
-                )
+            if video_algorithm:
+                self._check_cancelled()
+                row.maybe_flipped = True
+                capture.flip = self._device.flip_row(index)
+                self._check_cancelled()
+                if live_source and rec_cfg.post_flip_s > 0:
+                    self._wait_recording_window(self._clock.monotonic() + rec_cfg.post_flip_s)
             else:
-                self._pipeline.mark_flip_start(
-                    self._clock.now(), index, n=self._cfg.frames_per_side
-                )
-                marked = True
-            self._check_cancelled()
-            row.maybe_flipped = True
-            capture.flip = self._device.flip_row(index)
-            self._check_cancelled()
-            if auto_future is not None:
-                capture.snapshot = self._await_snapshot_future(
-                    auto_future, cancel_event=grab_cancel
-                )
-            else:
-                capture.snapshot = self._grab(row, capture.flip)
+                if auto_flip:
+                    grab_cancel = threading.Event()
+                    auto_future = self._pipeline.grab_auto_flip_async(
+                        index,
+                        self._cfg.frames_per_side,
+                        experiment_id=experiment_id,
+                        cancel_event=grab_cancel,
+                    )
+                else:
+                    self._pipeline.mark_flip_start(
+                        self._clock.now(), index, n=self._cfg.frames_per_side
+                    )
+                    marked = True
+                self._check_cancelled()
+                row.maybe_flipped = True
+                capture.flip = self._device.flip_row(index)
+                self._check_cancelled()
+                if auto_future is not None:
+                    capture.snapshot = self._await_snapshot_future(
+                        auto_future, cancel_event=grab_cancel
+                    )
+                else:
+                    capture.snapshot = self._grab(row, capture.flip)
         except _CancelledError:
             logger.info("%s 的读数被停止请求中断", row.label)
         except InsufficientFramesError as exc:
@@ -922,12 +941,74 @@ class EngineRun:
             )
         if self._stop_event.is_set():
             # 已产生的文件随 STOP 事务入库，不再分析。
-            if capture.snapshot is None:
+            if capture.snapshot is None and capture.record is None:
                 row.phase = RowPhase.READ_FAILED
             self._alert_restore(row, capture)
             return
+        video_algorithm = self._pipeline.config.snapshot.trigger_mode == "video_algorithm"
         snapshot = capture.snapshot
         flip = capture.flip
+        record = capture.record
+        if video_algorithm:
+            if record is None or flip is None:
+                row.phase = RowPhase.READ_FAILED
+                self._publish_wells(row, WellStatus.ERROR)
+                self._alert_restore(row, capture)
+                self._fault(
+                    FaultKind.VIDEO if record is None else capture.failure_kind,
+                    capture.failure or capture.segment_failure or f"{row.label} 录像或翻转失败",
+                    row_index=row.row_index,
+                    code=AlertCode.READ_FAILED,
+                )
+                return
+            row.phase = RowPhase.ANALYZING
+            row.attempt += 1
+            row.files = []
+            row.video_path = record.path
+            row.video_sha256 = record.sha256
+            row.flip_angle_deg = flip.actual_angle_deg
+            row.analysis_started_s = None
+            row.timeout_reported = False
+            self._pending.add(row.row_index)
+            note = "；录像不完整" if record.interrupted else ""
+            try:
+                self._transact(
+                    events=[ExperimentEvent.ROW_CAPTURED],
+                    reason=(
+                        f"{row.label} 录像完成（{record.path.name}，{record.frame_count} 帧），"
+                        f"角度 {flip.actual_angle_deg}{note}"
+                    ),
+                    then=[
+                        RowCaptured(
+                            experiment_id=self.experiment_id,
+                            at=self._clock.now(),
+                            row_index=row.row_index,
+                            flip_angle_deg=flip.actual_angle_deg,
+                            image_count=0,
+                        ),
+                        *self._well_events(row, WellStatus.ANALYZING),
+                    ],
+                )
+            except Exception:
+                row.phase = RowPhase.READ_FAILED
+                self._pending.discard(row.row_index)
+                raise
+            row_dir = self._next_row_output_dir(row.row_index)
+            video_path = record.path
+            self._worker.submit(
+                row.row_index,
+                row.attempt,
+                lambda: self._build_video_request(row, video_path, row_dir),
+            )
+            if capture.restore_failure is not None:
+                self._fault(
+                    FaultKind.DEVICE,
+                    capture.restore_failure,
+                    row_index=row.row_index,
+                    code=AlertCode.RESTORE_FAILED,
+                )
+            return
+
         if snapshot is None or flip is None:
             row.phase = RowPhase.READ_FAILED
             self._publish_wells(row, WellStatus.ERROR)
@@ -943,6 +1024,8 @@ class EngineRun:
         row.phase = RowPhase.ANALYZING
         row.attempt += 1
         row.files = list(snapshot.files)
+        row.video_path = None
+        row.video_sha256 = None
         row.flip_angle_deg = flip.actual_angle_deg
         row.analysis_started_s = None
         row.timeout_reported = False
@@ -994,6 +1077,28 @@ class EngineRun:
                 row_index=row.row_index,
             )
 
+    def _next_row_output_dir(self, row_index: int) -> Path:
+        base = experiment_dir(self._pipeline.data_dir, "images", self.experiment_id)
+        return base / next_free_name(base, f"row_{row_index:02d}", "")
+
+    def _build_video_request(
+        self, row: _Row, video_path: Path, output_dir: Path
+    ) -> RowAnalysisRequest:
+        lal = next(
+            (r.batch_no for r in self._exp.reagents if r.kind is ReagentKind.LAL_REAGENT), None
+        )
+        return RowAnalysisRequest(
+            experiment_id=self.experiment_id,
+            row_index=row.row_index,
+            tubes=[TubeSlot.from_tube_no(no) for no in row.tubes],
+            frames_before=[],
+            frames_after=[],
+            video_path=video_path,
+            output_dir=output_dir,
+            flip_angle_deg=row.flip_angle_deg,
+            reagent_batch=lal,
+        )
+
     def _build_request(
         self, row: _Row, before: Sequence[CapturedFrame], after: Sequence[CapturedFrame]
     ) -> RowAnalysisRequest:
@@ -1036,6 +1141,13 @@ class EngineRun:
         except Exception:
             logger.exception(
                 "保存 %s 第 %s 排原始算法输出失败", request.experiment_id, request.row_index
+            )
+        if result.output_dir is not None and result.output_dir.is_dir():
+            return collect_algorithm_media(
+                result.output_dir,
+                experiment_id=request.experiment_id,
+                row_index=request.row_index,
+                created_at=self._clock.now(),
             )
         return archive_masks(request, result, self._clock.now())
 
@@ -1110,6 +1222,18 @@ class EngineRun:
             if info.thresholds is None
             else Thresholds(info.thresholds.not_gelled_max, info.thresholds.fully_gelled_min)
         )
+        _algo_promoted_keys = (
+            "fill_ratio_t0",
+            "height_norm_t2",
+            "curvature_t2",
+            "fill_score",
+            "height_score",
+            "flatness_score",
+            "crop_paths",
+            "vis_path",
+            "result_json_path",
+            "correspondence_status",
+        )
         analyses: dict[int, list[TubeResult]] = {}
         for tube in result.tubes:
             terms = (
@@ -1117,6 +1241,18 @@ class EngineRun:
                 if tube.score_terms is None
                 else {k: (t.weight, t.normalized) for k, t in tube.score_terms.items()}
             )
+            extra_dict = tube.features.extra
+            promoted: dict[str, object] = {
+                k: extra_dict[k]
+                for k in _algo_promoted_keys
+                if k in extra_dict and extra_dict[k] is not None
+            }
+            merged_features: dict[str, Any] = {
+                **tube.features.model_dump(),
+                **promoted,
+                FLIP_ANGLE_KEY: row.flip_angle_deg,
+                **flatten_judgment(terms, thresholds if tube.score is not None else None),
+            }
             analyses.setdefault(tube.tube_no, []).append(
                 TubeResult.from_analysis(
                     tube_no=tube.tube_no,
@@ -1125,11 +1261,7 @@ class EngineRun:
                     mapping=self._deps.mapping,
                     score=tube.score,
                     confidence=tube.confidence,
-                    features={
-                        **tube.features.model_dump(),
-                        FLIP_ANGLE_KEY: row.flip_angle_deg,
-                        **flatten_judgment(terms, thresholds if tube.score is not None else None),
-                    },
+                    features=merged_features,
                     model_version=info.model_version,
                     config_version=info.config_version,
                     message=tube.message,
@@ -1540,8 +1672,19 @@ class EngineRun:
         self._pending.add(row.row_index)
         self._publish_wells(row, WellStatus.ANALYZING)
         files = list(row.files)
+        video_path = row.video_path
+        video_sha256 = row.video_sha256
 
         def build() -> RowAnalysisRequest:
+            if video_path is not None:
+                if not video_path.is_file():
+                    raise SnapshotError(f"原排录像不存在：{video_path}")
+                if video_sha256 is not None and sha256_file(video_path) != video_sha256:
+                    raise SnapshotError(
+                        f"原排录像 {video_path} 与入库的 SHA-256 不符，可能已被改动"
+                    )
+                row_dir = self._next_row_output_dir(row.row_index)
+                return self._build_video_request(row, video_path, row_dir)
             before, after = load_saved_frames(files)
             return self._build_request(row, before, after)
 

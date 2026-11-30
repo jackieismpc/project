@@ -144,7 +144,7 @@ def test_local_macos_mvs_sdk_probe_if_installed() -> None:
         pytest.skip("本机未安装海康 MVS framework")
     info = probe_hikvision_sdk()
     assert info["found"] is True
-    assert info["path"] == str(framework)
+    assert Path(str(info["path"])).resolve() == framework.resolve()
     assert isinstance(info["version"], str) and "." in info["version"]
 
 

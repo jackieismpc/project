@@ -209,3 +209,66 @@ def test_tube_images_post_flip_span_keeps_pre_flip_clean_and_overlays_t0(
     assert imgs.before is not None and imgs.before.tube == () and imgs.before.gel == ()
     assert imgs.after_initial is not None and imgs.after_initial.tube and imgs.after_initial.gel
     assert imgs.after is not None and imgs.after.tube and imgs.after.gel
+
+
+def test_tube_images_reads_algorithm_crops_and_copies_3_frame_sequence(
+    harness: HarnessFactory, tmp_path: Path
+) -> None:
+    import cv2
+
+    from gelinspect.interfaces.storage import MediaFile, MediaKind
+    from gelinspect.services.video.paths import sha256_file
+    from tests.services.conftest import NOW
+
+    h = harness(tubes_of_rows(1))
+    h.save_and_start()
+    h.incubating()
+    h.fire_rows()
+    h.finished()
+    media = MediaService(_Auth(), h.database)  # type: ignore[arg-type]
+
+    tube_dir = tmp_path / "algo_out" / "vis" / "originals" / "row_01_act1" / "tubes" / "tube_02"
+    tube_dir.mkdir(parents=True)
+    t_pre_path = tube_dir / "t_pre.jpg"
+    t0_path = tube_dir / "t0.jpg"
+    cv2.imwrite(str(t_pre_path), np.full((120, 40, 3), 80, dtype=np.uint8))
+    cv2.imwrite(str(t0_path), np.full((120, 40, 3), 160, dtype=np.uint8))
+    for path in (t_pre_path, t0_path):
+        h.database.media.add(
+            MediaFile(
+                file_id=path.stem,
+                experiment_id=EXP_ID,
+                kind=MediaKind.IMAGE,
+                path=str(path),
+                sha256=sha256_file(path),
+                created_at=NOW,
+                row_index=1,
+                size_bytes=path.stat().st_size,
+            )
+        )
+
+    imgs = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        2,
+        crop_paths={"t_pre": str(t_pre_path), "t0": str(t0_path)},
+    )
+    assert imgs.warnings == ()
+    assert imgs.before is not None and imgs.after is not None
+    assert imgs.before.source_name == "t_pre.jpg"
+    assert imgs.after.source_name == "t0.jpg"
+    assert len(imgs.sequence_before) == 3 and len(imgs.sequence_after) == 3
+    assert np.array_equal(imgs.sequence_before[0], imgs.sequence_before[1])
+    assert np.array_equal(imgs.sequence_before[1], imgs.sequence_before[2])
+    assert np.array_equal(imgs.sequence_after[0], imgs.sequence_after[1])
+    assert np.array_equal(imgs.sequence_after[1], imgs.sequence_after[2])
+
+    # 篡改裁剪图文件应触发 HASH_MISMATCH
+    cv2.imwrite(str(t0_path), np.full((120, 40, 3), 240, dtype=np.uint8))
+    tampered = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        2,
+        crop_paths={"t_pre": str(t_pre_path), "t0": str(t0_path)},
+    )
+    assert ImageWarning.HASH_MISMATCH in tampered.warnings

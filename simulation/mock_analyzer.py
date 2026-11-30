@@ -497,7 +497,10 @@ class MockAnalyzer:
             )
 
     def _analyze_tube(self, slot: TubeSlot, request: RowAnalysisRequest) -> TubeAnalysis:
-        height, width = request.image_size
+        image_size = request.image_size
+        if image_size is None:
+            raise AnalyzerError("MockAnalyzer 需要图像帧输入")
+        height, width = image_size
         config = SynthConfig(width=width, height=height)
         geometry = slot_geometry(config, slot.position_in_row)
         inverted = _is_inverted(request.flip_angle_deg)

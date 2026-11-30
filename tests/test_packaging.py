@@ -590,7 +590,7 @@ def test_build_install_data_bundles_inspection_config_and_samples(tmp_path: Path
     assert loaded.analysis.backend == "simulation.inspection_replay:InspectionReplayAnalyzer"
     assert loaded.video.source == "simulation.inspection_replay:InspectionVideoSource"
 
-    # 默认 gelinspect.yaml 保持模拟配置，同时生成可手动切换的 production.yaml / hikvision.yaml
+    # 默认 gelinspect.yaml 保持模拟配置，同时生成可手动切换的 production.yaml
     default_cfg = load_config(app_dir / "config" / "gelinspect.yaml", base_dir=app_dir)
     assert default_cfg.analysis.backend == "simulation.mock_analyzer:MockAnalyzer"
     assert default_cfg.video.snapshot.after_span_s == 2.0
@@ -602,12 +602,16 @@ def test_build_install_data_bundles_inspection_config_and_samples(tmp_path: Path
     assert (
         prod_cfg.analysis.backend == "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer"
     )
+    assert prod_cfg.analysis.timeout_ms == 15000
     assert prod_cfg.video.source == "hikvision"
-    assert prod_cfg.video.snapshot.trigger_mode == "auto_flip"
+    assert prod_cfg.video.snapshot.trigger_mode == "video_algorithm"
     assert prod_cfg.video.snapshot.after_span_s == 2.0
     assert prod_cfg.video.snapshot.settle_s == 0.0
-    assert prod_cfg.video.recorder.min_duration_s == 5.0
+    assert prod_cfg.video.recorder.pre_flip_s == 1.5
+    assert prod_cfg.video.recorder.post_flip_s == 3.0
+    assert prod_cfg.video.recorder.min_duration_s == 6.0
     assert (app_dir / "config" / "analyzer.yolo_onnx.yaml").is_file()
+    assert not (app_dir / "config" / "hikvision.yaml").exists()
 
 
 def test_diagnose_survives_missing_yolo_onnx_config_file(tmp_path: Path) -> None:
