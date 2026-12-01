@@ -1763,6 +1763,70 @@
         <translation>已請求停止，正在收尾</translation>
     </message>
     <message>
+        <source>{row} · 翻转前原始画面采集中，请保持静止（剩余 {rem}）</source>
+        <translation>{row} · 翻轉前原始畫面擷取中，請保持靜止（剩餘 {rem}）</translation>
+    </message>
+    <message>
+        <source>{row} · 翻转前原始画面采集中，请保持静止</source>
+        <translation>{row} · 翻轉前原始畫面擷取中，請保持靜止</translation>
+    </message>
+    <message>
+        <source>翻转前采集</source>
+        <translation>翻轉前擷取</translation>
+    </message>
+    <message>
+        <source>原始静止</source>
+        <translation>原始靜止</translation>
+    </message>
+    <message>
+        <source>请翻转</source>
+        <translation>請翻轉</translation>
+    </message>
+    <message>
+        <source>{row} · 请立即翻转 180°</source>
+        <translation>{row} · 請立即翻轉 180°</translation>
+    </message>
+    <message>
+        <source>{row} · 翻转后观察中，请保持静止（剩余 {rem}）</source>
+        <translation>{row} · 翻轉後觀察中，請保持靜止（剩餘 {rem}）</translation>
+    </message>
+    <message>
+        <source>{row} · 翻转后观察中，请保持静止</source>
+        <translation>{row} · 翻轉後觀察中，請保持靜止</translation>
+    </message>
+    <message>
+        <source>翻转后采集</source>
+        <translation>翻轉後擷取</translation>
+    </message>
+    <message>
+        <source>翻转后静止</source>
+        <translation>翻轉後靜止</translation>
+    </message>
+    <message>
+        <source>复位中</source>
+        <translation>復位中</translation>
+    </message>
+    <message>
+        <source>{row} · 正在复位，请稍候</source>
+        <translation>{row} · 正在復位，請稍候</translation>
+    </message>
+    <message>
+        <source>{row} 采集完成 · 请更换为 {next_row}（缓冲倒计时 {rem}）</source>
+        <translation>{row} 擷取完成 · 請更換為 {next_row}（緩衝倒數 {rem}）</translation>
+    </message>
+    <message>
+        <source>换排缓冲</source>
+        <translation>換排緩衝</translation>
+    </message>
+    <message>
+        <source>{row} 采集完成 · 排间缓冲（剩余 {rem}）</source>
+        <translation>{row} 擷取完成 · 排間緩衝（剩餘 {rem}）</translation>
+    </message>
+    <message>
+        <source>换排缓冲中</source>
+        <translation>換排緩衝中</translation>
+    </message>
+    <message>
         <source>恢复前请确认设备和温度已正常。读数失败的排会重新翻转，翻动过的凝胶状态可能已变；分析失败的排用保留的原图重试。确定要恢复吗？</source>
         <translation>恢復前請確認裝置和溫度已正常。讀數失敗的排會重新翻轉，翻動過的凝膠狀態可能已變；分析失敗的排用保留的原圖重試。確定要恢復嗎？</translation>
     </message>

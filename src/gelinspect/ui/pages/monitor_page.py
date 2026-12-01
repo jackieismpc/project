@@ -35,6 +35,8 @@ from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.engine_types import (
     AlertCode,
     AlertLevel,
+    CaptureStage,
+    CaptureStageChanged,
     EngineAlert,
     RowCaptured,
     RowCountdown,
@@ -149,6 +151,7 @@ class MonitorPage(QWidget):
         self._signature: object = None
         self._replay_dialog: ReplayDialog | None = None
         self._angle: float | None = None
+        self._capture_stage: CaptureStageChanged | None = None
         self._fps_mark = (time.monotonic(), 0)
         self._fps = 0.0
         self.refresh_count = 0
@@ -207,6 +210,7 @@ class MonitorPage(QWidget):
         bridge.videoEvent.connect(self._on_video_event)
         bridge.previewFrame.connect(self._on_preview)
         bridge.rowCaptured.connect(self._on_captured)
+        bridge.captureStageChanged.connect(self._on_capture_stage)
 
         self.retranslate()
         self._show_empty(True)
@@ -309,6 +313,10 @@ class MonitorPage(QWidget):
         captions.addWidget(self.video_right)
         dark.body.addLayout(captions)
         self.video_card.body.addWidget(dark)
+        self.video_prompt = Label("", "val")
+        self.video_prompt.setWordWrap(True)
+        self.video_prompt.setVisible(False)
+        self.video_card.body.addWidget(self.video_prompt)
         self.algo_info = Label("", "meta")
         self.algo_info.setTextFormat(Qt.TextFormat.RichText)
         self.video_card.body.addWidget(self.algo_info)
@@ -503,6 +511,7 @@ class MonitorPage(QWidget):
             view = None
         self.alerts.clear()
         self._angle = None
+        self._capture_stage = None
         self._signature = None
         self._view = view
         if view is None:
@@ -655,6 +664,12 @@ class MonitorPage(QWidget):
             self._fps = (shown - mark_frames) / (now - mark_time)
             self._fps_mark = (now, shown)
             self._render_video_meta()
+
+    def _on_capture_stage(self, event: CaptureStageChanged) -> None:
+        if self._closed or self._view is None or event.experiment_id != self._view.experiment_id:
+            return
+        self._capture_stage = None if event.stage is CaptureStage.IDLE else event
+        self._render_video_meta()
 
     # ------------------------------------------------------------------ 刷新
 
@@ -863,27 +878,81 @@ class MonitorPage(QWidget):
                 self.video.set_text(self.tr("等待视频画面…"))
         self._render_video_meta()
 
+    def _format_capture_stage(self, stage: CaptureStageChanged) -> tuple[str, str, str]:
+        row = row_label(stage.row_index)
+        rem = f"{stage.remaining_s:.1f}s"
+        if stage.stage is CaptureStage.PRE_FLIP:
+            prompt = (
+                self.tr("{row} · 翻转前原始画面采集中，请保持静止（剩余 {rem}）").format(
+                    row=row, rem=rem
+                )
+                if stage.remaining_s > 0
+                else self.tr("{row} · 翻转前原始画面采集中，请保持静止").format(row=row)
+            )
+            return self.tr("翻转前采集"), f"{row} · " + self.tr("原始静止"), prompt
+        if stage.stage is CaptureStage.FLIPPING:
+            return (
+                self.tr("请翻转"),
+                f"{row} · " + self.tr("翻转中"),
+                self.tr("{row} · 请立即翻转 180°").format(row=row),
+            )
+        if stage.stage is CaptureStage.POST_FLIP:
+            prompt = (
+                self.tr("{row} · 翻转后观察中，请保持静止（剩余 {rem}）").format(row=row, rem=rem)
+                if stage.remaining_s > 0
+                else self.tr("{row} · 翻转后观察中，请保持静止").format(row=row)
+            )
+            return self.tr("翻转后采集"), f"{row} · " + self.tr("翻转后静止"), prompt
+        if stage.stage is CaptureStage.RESTORING:
+            return (
+                self.tr("复位中"),
+                f"{row} · " + self.tr("复位中"),
+                self.tr("{row} · 正在复位，请稍候").format(row=row),
+            )
+        if stage.stage is CaptureStage.SWITCHING:
+            if stage.next_row_index is not None:
+                next_row = row_label(stage.next_row_index)
+                prompt = self.tr(
+                    "{row} 采集完成 · 请更换为 {next_row}（缓冲倒计时 {rem}）"
+                ).format(row=row, next_row=next_row, rem=rem)
+                left = f"{row} → {next_row} · " + self.tr("换排缓冲")
+            else:
+                prompt = self.tr("{row} 采集完成 · 排间缓冲（剩余 {rem}）").format(
+                    row=row, rem=rem
+                )
+                left = f"{row} · " + self.tr("换排缓冲")
+            return self.tr("换排缓冲中"), left, prompt
+        return self.tr("孵育中"), self.tr("待机"), ""
+
     def _render_video_meta(self) -> None:
         view = self._view
         if view is None or not view.live:
+            self.video_prompt.setVisible(False)
             return
-        active = next(
-            (r for r in view.rows if r.phase in (RowPhase.READING, RowPhase.ANALYZING)), None
-        )
-        if active is not None and active.phase is RowPhase.READING:
-            state, left = (
-                self.tr("翻转录制中"),
-                f"{row_label(active.row_index)} · " + self.tr("翻转中"),
-            )
-        elif active is not None:
-            state, left = (
-                self.tr("算法判读中"),
-                f"{row_label(active.row_index)} · " + self.tr("翻转后"),
-            )
+        prompt = ""
+        stage = self._capture_stage
+        if stage is not None and stage.experiment_id == view.experiment_id:
+            state, left, prompt = self._format_capture_stage(stage)
         else:
-            state, left = self.tr("孵育中"), self.tr("待机")
+            active = next(
+                (r for r in view.rows if r.phase in (RowPhase.READING, RowPhase.ANALYZING)), None
+            )
+            if active is not None and active.phase is RowPhase.READING:
+                state, left = (
+                    self.tr("翻转录制中"),
+                    f"{row_label(active.row_index)} · " + self.tr("翻转中"),
+                )
+            elif active is not None:
+                state, left = (
+                    self.tr("算法判读中"),
+                    f"{row_label(active.row_index)} · " + self.tr("翻转后"),
+                )
+            else:
+                state, left = self.tr("孵育中"), self.tr("待机")
         self.video_state.setText(state)
         self.video_left.setText(left)
+        self.video_prompt.setText(prompt)
+        self.video_prompt.setVisible(bool(prompt))
         info = self._services.monitor.video_info()
         if info is None:
             right = ""

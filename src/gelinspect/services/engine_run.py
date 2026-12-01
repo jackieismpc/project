@@ -71,6 +71,8 @@ from gelinspect.services.engine_recovery import RowRecovery
 from gelinspect.services.engine_types import (
     AlertCode,
     AlertLevel,
+    CaptureStage,
+    CaptureStageChanged,
     EngineAlert,
     EngineConfig,
     EngineEvent,
@@ -751,6 +753,47 @@ class EngineRun:
             row.phase = RowPhase.WAITING
             raise
         self._finish_capture(row, self._capture_row(row))
+        self._wait_inter_row_buffer(row)
+
+    def _emit_capture_stage(
+        self,
+        row_index: int,
+        stage: CaptureStage,
+        *,
+        remaining_s: float = 0.0,
+        next_row_index: int | None = None,
+    ) -> None:
+        self._events.emit(
+            CaptureStageChanged(
+                experiment_id=self.experiment_id,
+                at=self._clock.now(),
+                row_index=row_index,
+                stage=stage,
+                remaining_s=max(0.0, remaining_s),
+                next_row_index=next_row_index,
+            )
+        )
+
+    def _wait_inter_row_buffer(self, row: _Row) -> None:
+        buffer_s = self._cfg.inter_row_buffer_s
+        next_row = next(
+            (r.row_index for r in self._rows.values() if r.phase is RowPhase.WAITING),
+            None,
+        )
+        if (
+            buffer_s > 0
+            and next_row is not None
+            and not self._stop_event.is_set()
+            and self._exp.state in (ExperimentState.INCUBATING, ExperimentState.ANALYZING)
+        ):
+            self._wait_stage_window(
+                row.row_index,
+                CaptureStage.SWITCHING,
+                self._clock.monotonic() + buffer_s,
+                next_row_index=next_row,
+                check_recorder=False,
+            )
+        self._emit_capture_stage(row.row_index, CaptureStage.IDLE)
 
     def _capture_row(self, row: _Row) -> _Capture:
         """执行一排的硬件流程，无论结果如何都收拾干净：不留录制段、pin 和翻转状态。
@@ -788,15 +831,30 @@ class EngineRun:
             info = self._pipeline.info
             live_source = info is not None and info.is_live
             if live_source and rec_cfg.pre_flip_s > 0:
-                self._wait_recording_window(segment_started_mono + rec_cfg.pre_flip_s)
+                self._wait_stage_window(
+                    index,
+                    CaptureStage.PRE_FLIP,
+                    segment_started_mono + rec_cfg.pre_flip_s,
+                    check_recorder=True,
+                )
                 self._check_cancelled()
+            else:
+                self._emit_capture_stage(index, CaptureStage.PRE_FLIP)
             if video_algorithm:
                 self._check_cancelled()
                 row.maybe_flipped = True
+                self._emit_capture_stage(index, CaptureStage.FLIPPING)
                 capture.flip = self._device.flip_row(index)
                 self._check_cancelled()
                 if live_source and rec_cfg.post_flip_s > 0:
-                    self._wait_recording_window(self._clock.monotonic() + rec_cfg.post_flip_s)
+                    self._wait_stage_window(
+                        index,
+                        CaptureStage.POST_FLIP,
+                        self._clock.monotonic() + rec_cfg.post_flip_s,
+                        check_recorder=True,
+                    )
+                else:
+                    self._emit_capture_stage(index, CaptureStage.POST_FLIP)
             else:
                 if auto_flip:
                     grab_cancel = threading.Event()
@@ -813,8 +871,10 @@ class EngineRun:
                     marked = True
                 self._check_cancelled()
                 row.maybe_flipped = True
+                self._emit_capture_stage(index, CaptureStage.FLIPPING)
                 capture.flip = self._device.flip_row(index)
                 self._check_cancelled()
+                self._emit_capture_stage(index, CaptureStage.POST_FLIP)
                 if auto_future is not None:
                     capture.snapshot = self._await_snapshot_future(
                         auto_future, cancel_event=grab_cancel
@@ -845,7 +905,20 @@ class EngineRun:
                 wait([auto_future], 1.0)
             if marked:
                 self._pipeline.snapshots.cancel_mark(index)
+            if video_algorithm and segment_started:
+                if (
+                    live_source
+                    and rec_cfg.min_duration_s > 0
+                    and capture.failure is None
+                    and not self._stop_event.is_set()
+                    and self._pipeline.recorder.active
+                    and self._pipeline.state not in (PipelineState.FAILED, PipelineState.ENDED)
+                ):
+                    self._wait_recording_window(segment_started_mono + rec_cfg.min_duration_s)
+                self._stop_segment(capture)
+                segment_started = False
             if row.maybe_flipped:
+                self._emit_capture_stage(index, CaptureStage.RESTORING)
                 capture.restore_failure = self._restore(row)
             if (
                 segment_started
@@ -870,6 +943,33 @@ class EngineRun:
             remaining = deadline_mono - self._clock.monotonic()
             if remaining <= 0:
                 return
+            self._stop_event.wait(min(remaining, 0.05))
+
+    def _wait_stage_window(
+        self,
+        row_index: int,
+        stage: CaptureStage,
+        deadline_mono: float,
+        *,
+        next_row_index: int | None = None,
+        check_recorder: bool = False,
+    ) -> None:
+        last_emit = -1.0
+        while not self._stop_event.is_set():
+            if check_recorder:
+                if self._pipeline.state in (PipelineState.FAILED, PipelineState.ENDED):
+                    return
+                if not self._pipeline.recorder.active:
+                    return
+            now = self._clock.monotonic()
+            remaining = deadline_mono - now
+            if remaining <= 0:
+                return
+            if last_emit < 0 or (now - last_emit) >= 0.25:
+                self._emit_capture_stage(
+                    row_index, stage, remaining_s=remaining, next_row_index=next_row_index
+                )
+                last_emit = now
             self._stop_event.wait(min(remaining, 0.05))
 
     def _grab(self, row: _Row, flip: FlipResult) -> SnapshotResult:
@@ -1230,6 +1330,7 @@ class EngineRun:
             "height_score",
             "flatness_score",
             "crop_paths",
+            "tube_mask_paths",
             "vis_path",
             "result_json_path",
             "correspondence_status",

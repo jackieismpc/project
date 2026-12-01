@@ -54,16 +54,16 @@ uv run gelinspect --data-dir /absolute/data
 uv run python scripts/build.py
 ```
 
-自定义配置为完整配置，不与默认替代后端隐式合并。发行构建及产物测试仅在目标机执行，Mac开发环境本轮不构建。构建采用Nuitka目录模式：Windows输出EXE目录及ZIP，macOS输出APP及DMG（无hdiutil时为ZIP）；构建报告为`dist/build-report.json`。配置样例在`simulation/config.example.yaml`、`simulation/config.inspection.yaml`（本地`inspection/`真实算法样本回放）、`packaging/config/hikvision.yaml`（海康工业相机现场配置）、`packaging/config/production.yaml`（海康相机 + `yolo_onnx` 真实推理生产配置）、`packaging/config/analyzer.yolo_onnx.yaml` 和 `packaging/config/release.yaml`。生产权重文件需手动放置在运行目录的 `ckpt/gel-seg-v1.onnx`（仓库不跟踪 `ckpt/`；Windows GPU 环境如使用 CUDA 需自行安装 `onnxruntime-gpu`）。`--diagnose` 同时输出海康 MVS SDK 跨平台自动发现状态（`hikvision_sdk`）及 ONNX Runtime / 模型状态（`onnxruntime`、`analysis_backend`、`analysis_model`）。目标平台验证和正式签名状态以未完成任务文档为准。
+自定义配置为完整配置，不与默认替代后端隐式合并。发行构建及产物测试仅在目标机执行，Mac开发环境本轮不构建。构建采用Nuitka目录模式：Windows输出EXE目录及ZIP，macOS输出APP及DMG（无hdiutil时为ZIP）；构建报告为`dist/build-report.json`。配置样例在`simulation/config.example.yaml`、`simulation/config.inspection.yaml`（本地`inspection/`真实算法样本回放）、`packaging/config/production.yaml`（海康相机 + `yolo_onnx` 真实推理生产配置）、`packaging/config/manual_test.yaml`（开发/手动翻转联调配置）、`packaging/config/analyzer.yolo_onnx.yaml` 和 `packaging/config/release.yaml`。生产权重文件需手动放置在运行目录的 `ckpt/gel-seg-v1.onnx`（仓库不跟踪 `ckpt/`；Windows GPU 环境如使用 CUDA 需自行安装 `onnxruntime-gpu`）。`--diagnose` 同时输出海康 MVS SDK 跨平台自动发现状态（`hikvision_sdk`）及 ONNX Runtime / 模型状态（`onnxruntime`、`analysis_backend`、`analysis_model`）。目标平台验证和正式签名状态以未完成任务文档为准。
 
 默认后端的接入边界、正式算法／设备／试剂接口需求见[待接入文档](docs/internal-integration-checklist.md)，不能用合成测试证明真实检测准确率和整机节拍。
 
 ### 使用海康相机与 YOLOv8-Seg ONNX 算法运行与打包
 
-该模式使用海康威视 MVS 工业相机取流，默认启用 `video.snapshot.trigger_mode: "auto_flip"`（基于中心 ROI 帧差与一维滑动中值滤波抗频闪自动定位翻转结束帧 `t0` 及 `t2`，不再依赖固定翻转时长），并由 `YoloOnnxAnalyzer` 执行 ONNX 分割、按编号/孔位映射（`slot_mapping: position | grid | order`）与三特征判读。离线实拍视频切帧核验与 8 孔中心标定可使用 `uv run python scripts/verify_flip_split.py --video <录像路径>`。
+该模式使用海康威视 MVS 工业相机取流，默认启用 `video.snapshot.trigger_mode: "video_algorithm"`（每排先录完翻转前静止 → 翻转 → 翻转后静止整段 MP4 再进入复位，避免复位动作混入录像；排间支持 `engine.inter_row_buffer_s` 换排缓冲，并在右侧实时视频窗口显示分阶段操作引导与倒计时），由 `YoloOnnxAnalyzer` 调用 vendored `gel_inspection` 执行视频切帧（`t_pre`/`t0`/`t2`）、ONNX 实例分割（默认 `segment.conf: 0.7`）、按编号/孔位映射（`slot_mapping: position | grid | order`）与三特征判读。离线实拍视频切帧核验与 8 孔中心标定可使用 `uv run python scripts/verify_flip_split.py --video <录像路径>`。
 
 1. **前置准备（目标机 / 开发机）**：
-   - Windows 优先使用项目内 `sdk/Win64_x64/` 的海康 MVS 运行库，准备方法见 [SDK 说明](sdk/README.md)；Windows 构建自动将其带入发布包。macOS 使用本机 MVS framework；
+   - Windows 优先使用项目内 `sdk/Win64_x64/` 的海康 MVS 运行库，准备方法见 [SDK 说明](sdk/README.md)；Windows 构建自动将其带入发布包。macOS 使用本机 `/Library/Frameworks/MvCameraControl.framework`（已适配 LP64 64 位 `MvGvspPixelType` ABI）；
    - 将模型权重手动拷贝至仓库根目录 `ckpt/gel-seg-v1.onnx`（`ckpt/` 不纳入 Git 版本控制）；
    - 同步依赖 `uv sync --frozen`（默认锁定 CPU 版 `onnxruntime`；若 Windows 目标机具备 NVIDIA GPU 并需 CUDA 加速，可额外安装 `onnxruntime-gpu`）。
 
@@ -73,11 +73,14 @@ uv run python scripts/build.py
    # 先自检海康 SDK、ONNX Runtime 与权重路径（确认 found / available / exists 均为 true）
    uv run gelinspect --diagnose --config packaging/config/production.yaml
 
-   # 使用海康相机 + YOLOv8-Seg ONNX 算法启动
+   # 生产配置启动（孵育 60 分钟，排间缓冲 5 秒）
    uv run gelinspect --config packaging/config/production.yaml
+
+   # 开发/现场手动翻转快速联调配置（启动后 6 秒开录，翻转 2.5s / 观察 4.0s / 排间缓冲 8.0s）
+   uv run gelinspect --config packaging/config/manual_test.yaml --data-dir data
    ```
 
-   > 联调提示：`packaging/config/production.yaml` 按真实实验设了 `engine.incubation_minutes: 60` 与 `time_scale: 1`。若现场只为快速跑通相机与算法，可将该配置文件复制一份到仓库／安装目录外，临时将 `incubation_minutes` 改为 `0.1` 再通过 `--config` 指定启动（**不要**直接修改已打包安装目录下的配置文件，以免触发完整性校验）。
+   > 联调提示：`packaging/config/production.yaml` 按真实实验设了 `engine.incubation_minutes: 60` 与 `time_scale: 1`。开发/联调阶段可直接用 `packaging/config/manual_test.yaml`；若已打包为发行包，请勿直接修改安装目录下的配置文件，以免触发完整性校验。单管详情页的“三帧检测到试管数量不一致”调试提示仅在仓库开发模式（`RunMode.REPOSITORY`）下展示，正式发布包（`RunMode.PACKAGED`）中自动隐藏。
 
 3. **目标机打包与切换生产配置**：
    - 建议**先放置好 `ckpt/gel-seg-v1.onnx`** 再执行 `uv run python scripts/build.py`，构建脚本会自动把 `ckpt/*.onnx` 打入发行包并纳入完整性清单；

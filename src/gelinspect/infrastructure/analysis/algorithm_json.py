@@ -418,6 +418,7 @@ def _build_extra_features(
     result_json_path: str | None = None,
     correspondence_status: str | None = None,
     crop_paths: TubeCropPaths | None = None,
+    tube_mask_paths: dict[str, str] | None = None,
 ) -> dict[str, float | int | str | bool | None]:
     extra: dict[str, float | int | str | bool | None] = {
         "stem": image_result.stem if image_result is not None else None,
@@ -441,9 +442,12 @@ def _build_extra_features(
         "result_json_path": result_json_path,
         "correspondence_status": correspondence_status,
         "crop_paths": (
-            json.dumps(crop_paths.model_dump(), ensure_ascii=False)
+            json.dumps(crop_paths.model_dump(exclude_none=True), ensure_ascii=False)
             if crop_paths is not None
             else None
+        ),
+        "tube_mask_paths": (
+            json.dumps(tube_mask_paths, ensure_ascii=False) if tube_mask_paths else None
         ),
     }
     for k, v in (instance.model_extra or {}).items():
@@ -466,6 +470,8 @@ def convert_instance_to_tube_analysis(
     result_json_path: str | None = None,
     correspondence_status: str | None = None,
     crop_paths: TubeCropPaths | None = None,
+    tube_mask_paths: dict[str, str] | None = None,
+    frame_pair_mode: str | None = None,
 ) -> TubeAnalysis:
     """将算法实例转换为符合 ``GelInspect`` 契约的 ``TubeAnalysis``。"""
     stem = image_result.stem
@@ -563,8 +569,11 @@ def convert_instance_to_tube_analysis(
         result_json_path=result_json_path,
         correspondence_status=correspondence_status,
         crop_paths=crop_paths,
+        tube_mask_paths=tube_mask_paths,
     )
-    if is_dual_frame:
+    if frame_pair_mode is not None:
+        extra["frame_pair_mode"] = frame_pair_mode
+    elif is_dual_frame:
         extra["frame_pair_mode"] = "post_flip_span"
     score = min(1.0, max(0.0, float(instance.score))) if instance.score is not None else None
     pred = instance.prediction.strip().lower()

@@ -485,6 +485,7 @@ class MediaService:
         *,
         post_flip_span: bool = False,
         crop_paths: Mapping[str, str] | None = None,
+        tube_mask_paths: Mapping[str, str] | None = None,
     ) -> TubeImages:
         """单管详情的图像：翻转前后的代表帧裁剪、掩码轮廓和 3 帧序列。
 
@@ -495,6 +496,8 @@ class MediaService:
             post_flip_span: 为 True 时表示 ``before`` 槽位掩码对应翻转后首帧 ``t0``，
                 翻转前代表帧与序列改用孔位裁剪且不叠加 ``t0`` 掩码。
             crop_paths: 可选的算法单管裁剪路径映射（``t_pre``/``t0``）。
+            tube_mask_paths: 可选的算法单管掩码路径映射（``t_pre``/``t0``/``t2``），
+                当 ``count_mismatch`` 导致无单管裁剪图时，用于按真实试管掩码裁剪。
 
         Returns:
             图像集合；缺的图为 None，原因在 ``warnings``。
@@ -525,6 +528,7 @@ class MediaService:
             hole_index=position.hole_index,
             files=files,
             crop_paths=crop_paths,
+            tube_mask_paths=tube_mask_paths,
             reader=reader,
         )
         if algo_crops is not None:
@@ -637,30 +641,52 @@ class MediaService:
         hole_index: int,
         files: Sequence[MediaFile],
         crop_paths: Mapping[str, str] | None,
+        tube_mask_paths: Mapping[str, str] | None,
         reader: _Reader,
     ) -> TubeImages | None:
         by_resolved: dict[Path, MediaFile] = {}
+        by_name: dict[str, MediaFile] = {}
+        by_tail: dict[tuple[str, str], MediaFile] = {}
         for item in files:
+            p = Path(item.path)
+            by_name[p.name] = item
+            if p.parent.name:
+                by_tail[(p.parent.name.lower(), p.name.lower())] = item
             try:
-                by_resolved[Path(item.path).resolve()] = item
+                by_resolved[p.resolve()] = item
             except OSError:
                 continue
+
+        def _resolve_media(raw_path: str | None) -> tuple[Path, MediaFile | None] | None:
+            if not raw_path:
+                return None
+            path = Path(raw_path)
+            if path.is_file():
+                try:
+                    media_item = by_resolved.get(path.resolve())
+                except OSError:
+                    media_item = None
+                return path, media_item
+            tail_hit = by_tail.get((path.parent.name.lower(), path.name.lower()))
+            if tail_hit is not None:
+                return Path(tail_hit.path), tail_hit
+            name_hit = by_name.get(path.name)
+            if name_hit is not None:
+                return Path(name_hit.path), name_hit
+            return None
 
         selected: dict[str, tuple[Path, MediaFile | None]] = {}
         if crop_paths:
             for key in ("t_pre", "t0"):
-                raw_path = crop_paths.get(key)
-                if not raw_path:
-                    continue
-                path = Path(raw_path)
-                media_item = by_resolved.get(path.resolve()) if path.exists() else None
-                selected[key] = (path, media_item)
+                resolved = _resolve_media(crop_paths.get(key))
+                if resolved is not None:
+                    selected[key] = resolved
 
         if not selected:
             found_crops = latest_tube_crops(files, hole_index)
-            for key, media_item in found_crops.items():
+            for key, found_item in found_crops.items():
                 if key in ("t_pre", "t0"):
-                    selected[key] = (Path(media_item.path), media_item)
+                    selected[key] = (Path(found_item.path), found_item)
 
         if selected:
             sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
@@ -700,12 +726,34 @@ class MediaService:
                 warnings=tuple(reader.warnings),
             )
 
-        # 若无单管裁剪图但存在算法整排原图（例如 count_mismatch / 传统回退），按孔位切分。
+        # 若无单管裁剪图（如 count_mismatch 导致未生成 crop_paths）但存在算法整排原图：
+        # 优先使用该管在任一帧（t_pre / t0 / t2）的真实试管掩码外接框裁剪，避免 8 等分切到暗箱黑边。
         algo_frames = latest_algorithm_images(files)
         raw_frames = latest_raw_images(files)
         if not algo_frames or raw_frames["before"] or raw_frames["after"]:
             return None
-        reader.warn(ImageWarning.NO_MASKS)
+
+        mask_boxes: dict[str, tuple[int, int, int, int]] = {}
+        if tube_mask_paths:
+            for frame_key in ("t_pre", "t0", "t2"):
+                resolved_mask = _resolve_media(tube_mask_paths.get(frame_key))
+                if resolved_mask is None:
+                    continue
+                m_path, m_item = resolved_mask
+                mask_img = (
+                    reader.read(m_item, cv2.IMREAD_GRAYSCALE)
+                    if m_item is not None
+                    else reader.read_path(m_path, cv2.IMREAD_GRAYSCALE)
+                )
+                if mask_img is not None:
+                    found_box = _bounding_box(mask_img)
+                    if found_box is not None:
+                        mask_boxes[frame_key] = found_box
+
+        shared_box = mask_boxes.get("t0") or mask_boxes.get("t2") or mask_boxes.get("t_pre")
+        if shared_box is None:
+            reader.warn(ImageWarning.NO_MASKS)
+
         fallback_sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
         fallback_seq: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
         for side_key, frame_key in (("before", "t_pre"), ("after", "t0")):
@@ -715,7 +763,7 @@ class MediaService:
             full_img = reader.read(frame_item, cv2.IMREAD_COLOR)
             if full_img is None:
                 continue
-            box = _column_box(full_img.shape, hole_index)
+            box = mask_boxes.get(frame_key) or shared_box or _column_box(full_img.shape, hole_index)
             crop, _, _ = _crop(full_img, box, CROP_LONG_SIDE)
             thumb, _, _ = _crop(full_img, box, SEQUENCE_LONG_SIDE)
             fallback_sides[side_key] = TubeSideImage(

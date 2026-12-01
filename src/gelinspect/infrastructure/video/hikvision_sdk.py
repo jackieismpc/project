@@ -197,13 +197,18 @@ class _AligningPtrUnion(ctypes.Union):
     ]
 
 
+# MVS PixelType.h 中 enum MvGvspPixelType 同时包含 -1 和 >0x7FFFFFFF 的枚举值：
+# Windows MSVC 始终为 32 位，而 macOS/Linux 64 位 Clang/GCC (LP64) 会提升为 64 位。
+_MV_PIXEL_TYPE_C = ctypes.c_uint32 if sys.platform == "win32" else ctypes.c_int64
+
+
 class MV_FRAME_OUT_INFO_EX(ctypes.Structure):  # noqa: N801
     """输出帧头信息。"""
 
     _fields_ = [
         ("nWidth", ctypes.c_uint16),
         ("nHeight", ctypes.c_uint16),
-        ("enPixelType", ctypes.c_uint32),
+        ("enPixelType", _MV_PIXEL_TYPE_C),
         ("nFrameNum", ctypes.c_uint32),
         ("nDevTimeStampHigh", ctypes.c_uint32),
         ("nDevTimeStampLow", ctypes.c_uint32),
@@ -259,10 +264,10 @@ class MV_CC_PIXEL_CONVERT_PARAM_EX(ctypes.Structure):  # noqa: N801
     _fields_ = [
         ("nWidth", ctypes.c_uint32),
         ("nHeight", ctypes.c_uint32),
-        ("enSrcPixelType", ctypes.c_uint32),
+        ("enSrcPixelType", _MV_PIXEL_TYPE_C),
         ("pSrcData", ctypes.c_void_p),
         ("nSrcDataLen", ctypes.c_uint32),
-        ("enDstPixelType", ctypes.c_uint32),
+        ("enDstPixelType", _MV_PIXEL_TYPE_C),
         ("pDstBuffer", ctypes.c_void_p),
         ("nDstLen", ctypes.c_uint32),
         ("nDstBufferSize", ctypes.c_uint32),
@@ -276,10 +281,10 @@ class MV_CC_PIXEL_CONVERT_PARAM(ctypes.Structure):  # noqa: N801
     _fields_ = [
         ("nWidth", ctypes.c_uint16),
         ("nHeight", ctypes.c_uint16),
-        ("enSrcPixelType", ctypes.c_uint32),
+        ("enSrcPixelType", _MV_PIXEL_TYPE_C),
         ("pSrcData", ctypes.c_void_p),
         ("nSrcDataLen", ctypes.c_uint32),
-        ("enDstPixelType", ctypes.c_uint32),
+        ("enDstPixelType", _MV_PIXEL_TYPE_C),
         ("pDstBuffer", ctypes.c_void_p),
         ("nDstLen", ctypes.c_uint32),
         ("nDstBufferSize", ctypes.c_uint32),
@@ -701,6 +706,11 @@ class MvsLibrary:
         """打开相机设备。"""
         code = _u32(self._dll.MV_CC_OpenDevice(handle, access_mode, 0))
         if code != MV_OK:
+            if code == MV_E_ACCESS_DENIED:
+                raise HikvisionSdkError(
+                    "打开海康相机失败（错误码 0x80000203：相机已被其他程序或进行中的实验占用，"
+                    "请先断开 MVS 客户端或停止实验后重试）"
+                )
             raise HikvisionSdkError(f"打开海康相机失败（错误码 0x{code:08X}）")
 
     def close_device(self, handle: ctypes.c_void_p) -> None:

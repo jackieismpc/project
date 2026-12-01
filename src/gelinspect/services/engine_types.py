@@ -63,6 +63,7 @@ class EngineConfig(BaseModel):
     tray_out_on_finish: bool = True
     worker_stop_timeout_s: float = Field(default=5.0, gt=0)
     storage_busy_timeout_s: float = Field(default=60.0, ge=0)
+    inter_row_buffer_s: float = Field(default=0.0, ge=0)
 
     @property
     def incubation_s(self) -> float:
@@ -231,6 +232,40 @@ class WellUpdated(EngineEvent):
     tube_no: int
     status: WellStatus
     interpretation: Interpretation | None = None
+
+
+class CaptureStage(StrEnum):
+    """单排采集中及排间切换的细粒度阶段（供实时视频窗口提示操作员/下位机）。"""
+
+    PRE_FLIP = "pre_flip"
+    """翻转前静止采集（原始状态）。"""
+    FLIPPING = "flipping"
+    """翻转动作进行中（手动模式下提示操作员立即翻转）。"""
+    POST_FLIP = "post_flip"
+    """翻转后静止观察。"""
+    RESTORING = "restoring"
+    """翻转后复位中。"""
+    SWITCHING = "switching"
+    """本排采集结束，进入排间换排缓冲倒计时。"""
+    IDLE = "idle"
+    """采集结束或空闲。"""
+
+
+@dataclass(frozen=True, slots=True)
+class CaptureStageChanged(EngineEvent):
+    """采集子阶段与倒计时变化事件。
+
+    Attributes:
+        row_index: 当前或刚完成采集的排号。
+        stage: 当前采集子阶段。
+        remaining_s: 当前子阶段或换排缓冲的剩余真实时间（秒）。
+        next_row_index: ``SWITCHING`` 阶段下一排的排号，没有时为 None。
+    """
+
+    row_index: int
+    stage: CaptureStage
+    remaining_s: float = 0.0
+    next_row_index: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

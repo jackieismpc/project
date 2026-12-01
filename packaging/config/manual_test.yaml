@@ -1,0 +1,60 @@
+# 开发/现场手动翻转测试配置：海康威视 MVS 工业相机 + YOLOv8-Seg ONNX 真实算法。
+# 相比 production.yaml 放宽了手动翻转与排间换排时间窗口，并将孵育时长缩短为 6 秒以便快速验证。
+data_dir: "data"
+
+analysis:
+  backend: "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer"
+  config_path: "packaging/config/analyzer.yolo_onnx.yaml"
+  timeout_ms: 15000
+
+video:
+  source: "hikvision"        # 海康威视 MVS SDK（Mac/Windows 自动发现）
+  device: "auto"             # "auto" 自动连接首台在线相机，或填相机序列号 / IP / 自定义名称
+  fps: 15
+  exposure_auto: "off"       # off（手动）| once（单次自动）| continuous（连续自动）
+  exposure_us: 5000          # 手动曝光时间（微秒），可在设置页直接调整
+  snapshot:
+    trigger_mode: "video_algorithm" # 视频算法自动检测翻转并抓取 t_pre/t0/t2
+    settle_s: 0.0            # 翻转刚结束即抓第 1 帧 (t0)
+    after_span_s: 2.0        # 跨度 2 秒抓第 3 帧 (t2)，与 gel_inspection 一致
+    wait_timeout_s: 15.0
+    flip_detect:
+      roi_crop: [0.15, 0.85, 0.15, 0.85]
+      analysis_width: 320
+      spatial_median_ksize: 3
+      median_window_sec: 0.8
+      baseline_sec: 0.6
+      motion_start_ratio: 0.20
+      min_peak_delta: 2.0
+      min_motion_sec: 0.25
+      pre_stable_sec: 1.0
+      refine_t0_frames: 3
+      detect_timeout_s: 30.0
+  recorder:
+    pre_flip_s: 2.0          # 翻转前静止录制 2.0 秒，保证 t_pre 清晰稳定
+    post_flip_s: 4.0         # 翻转后静止观察 4.0 秒，确保 t0 → t2(+2s) 充足
+    min_duration_s: 8.5      # 每排录像至少 8.5 秒
+
+device:
+  backend: "simulation.sim_device:SimDevice"
+  options:
+    time_scale: 1.0
+    tray_duration_s: 1.0
+    flip_duration_s: 2.5     # 留给人工 2.5 秒平稳完成 180° 翻转
+    settle_duration_s: 2.0
+
+engine:
+  incubation_minutes: 0.1    # 开发测试用：启动后 6 秒进入第 1 排采集
+  time_scale: 1              # 真实相机必须为 1
+  inter_row_buffer_s: 8.0    # 两排之间留 8 秒缓冲倒计时，方便人工更换下一排
+
+bootstrap:
+  hook: "simulation.demo_accounts:DemoAccounts"
+
+traceability:
+  parser:
+    backend: "simulation.reagents:SimReagentCodeParser"
+  registry:
+    backend: "simulation.reagents:SimReagentRegistry"
+  government:
+    backend: "simulation.reagents:SimTraceabilityClient"

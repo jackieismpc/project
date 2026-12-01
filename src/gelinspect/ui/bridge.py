@@ -17,6 +17,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtGui import QImage
 
 from gelinspect.services.engine_types import (
+    CaptureStageChanged,
     EngineAlert,
     EngineEvent,
     EngineEventListener,
@@ -117,6 +118,7 @@ class EngineBridge(QObject):
     rowCountdown = Signal(object)  # noqa: N815
     instrumentChanged = Signal(object)  # noqa: N815
     rowCaptured = Signal(object)  # noqa: N815
+    captureStageChanged = Signal(object)  # noqa: N815
     previewFrame = Signal(QImage)  # noqa: N815
     videoEvent = Signal(object)  # noqa: N815
 
@@ -263,6 +265,8 @@ class EngineBridge(QObject):
             self.rowCountdown.emit(event)
         elif isinstance(event, RowCaptured):
             self.rowCaptured.emit(event)
+        elif isinstance(event, CaptureStageChanged):
+            self.captureStageChanged.emit(event)
 
     @Slot()
     def _deliver_preview(self) -> None:

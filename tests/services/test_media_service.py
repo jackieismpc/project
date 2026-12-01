@@ -272,3 +272,65 @@ def test_tube_images_reads_algorithm_crops_and_copies_3_frame_sequence(
         crop_paths={"t_pre": str(t_pre_path), "t0": str(t0_path)},
     )
     assert ImageWarning.HASH_MISMATCH in tampered.warnings
+
+
+def test_tube_images_count_mismatch_falls_back_to_tube_mask_not_black_column(
+    harness: HarnessFactory, tmp_path: Path
+) -> None:
+    """count_mismatch 缺少 crop_paths 时，借用 t0 试管掩码裁剪，不切到暗箱黑边也不报 NO_MASKS。"""
+    import cv2
+
+    from gelinspect.interfaces.storage import MediaFile, MediaKind
+    from gelinspect.services.video.paths import sha256_file
+    from tests.services.conftest import NOW
+    from tests.services.engine_helpers import ready_experiment
+
+    h = harness(tubes_of_rows(1))
+    h.database.experiments.save(ready_experiment(h.tubes, EXP_ID))
+    media = MediaService(_Auth(), h.database)  # type: ignore[arg-type]
+    originals = tmp_path / "algo_out" / "vis" / "originals" / "row_01_act1"
+    masks_dir = tmp_path / "algo_out" / "masks"
+    originals.mkdir(parents=True)
+    masks_dir.mkdir(parents=True)
+
+    # 整幅图两侧是纯黑暗箱（第 1 列 [0..50] 全黑），1 号试管位于中间 x=[160..200]
+    full_pre = np.zeros((200, 400, 3), dtype=np.uint8)
+    full_pre[30:170, 160:200] = 180
+    full_t0 = np.zeros((200, 400, 3), dtype=np.uint8)
+    full_t0[30:170, 160:200] = 210
+    t_pre_path = originals / "t_pre.jpg"
+    t0_path = originals / "t0.jpg"
+    cv2.imwrite(str(t_pre_path), full_pre)
+    cv2.imwrite(str(t0_path), full_t0)
+
+    t0_mask = np.zeros((200, 400), dtype=np.uint8)
+    t0_mask[30:170, 160:200] = 255
+    t0_mask_path = masks_dir / "row_01_act1_t0_tube_inst0.png"
+    cv2.imwrite(str(t0_mask_path), t0_mask)
+
+    for idx, path in enumerate((t_pre_path, t0_path, t0_mask_path)):
+        h.database.media.add(
+            MediaFile(
+                file_id=f"m-{idx}",
+                experiment_id=EXP_ID,
+                kind=MediaKind.IMAGE,
+                path=str(path),
+                sha256=sha256_file(path),
+                created_at=NOW,
+                row_index=1,
+                size_bytes=path.stat().st_size,
+            )
+        )
+
+    imgs = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        1,
+        crop_paths=None,
+        tube_mask_paths={"t0": str(t0_mask_path)},
+    )
+    assert ImageWarning.NO_MASKS not in imgs.warnings
+    assert imgs.before is not None and imgs.after is not None
+    # 裁剪结果包含明亮的试管像素，而非全黑边缘列
+    assert float(imgs.before.image.mean()) > 80.0
+    assert float(imgs.after.image.mean()) > 90.0

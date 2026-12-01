@@ -1691,6 +1691,70 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{row} · 翻转前原始画面采集中，请保持静止（剩余 {rem}）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{row} · 翻转前原始画面采集中，请保持静止</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>翻转前采集</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>原始静止</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请翻转</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{row} · 请立即翻转 180°</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{row} · 翻转后观察中，请保持静止（剩余 {rem}）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{row} · 翻转后观察中，请保持静止</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>翻转后采集</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>翻转后静止</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>复位中</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{row} · 正在复位，请稍候</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{row} 采集完成 · 请更换为 {next_row}（缓冲倒计时 {rem}）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>换排缓冲</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{row} 采集完成 · 排间缓冲（剩余 {rem}）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>换排缓冲中</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>翻转录制中</source>
         <translation type="unfinished"></translation>
     </message>

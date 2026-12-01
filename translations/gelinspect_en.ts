@@ -1691,6 +1691,70 @@
         <translation>Waiting for video…</translation>
     </message>
     <message>
+        <source>{row} · 翻转前原始画面采集中，请保持静止（剩余 {rem}）</source>
+        <translation>{row} · Capturing pre-flip frame, hold still ({rem} left)</translation>
+    </message>
+    <message>
+        <source>{row} · 翻转前原始画面采集中，请保持静止</source>
+        <translation>{row} · Capturing pre-flip frame, hold still</translation>
+    </message>
+    <message>
+        <source>翻转前采集</source>
+        <translation>Pre-flip capture</translation>
+    </message>
+    <message>
+        <source>原始静止</source>
+        <translation>Pre-flip still</translation>
+    </message>
+    <message>
+        <source>请翻转</source>
+        <translation>Flip now</translation>
+    </message>
+    <message>
+        <source>{row} · 请立即翻转 180°</source>
+        <translation>{row} · Flip 180° now</translation>
+    </message>
+    <message>
+        <source>{row} · 翻转后观察中，请保持静止（剩余 {rem}）</source>
+        <translation>{row} · Observing post-flip, hold still ({rem} left)</translation>
+    </message>
+    <message>
+        <source>{row} · 翻转后观察中，请保持静止</source>
+        <translation>{row} · Observing post-flip, hold still</translation>
+    </message>
+    <message>
+        <source>翻转后采集</source>
+        <translation>Post-flip capture</translation>
+    </message>
+    <message>
+        <source>翻转后静止</source>
+        <translation>Post-flip still</translation>
+    </message>
+    <message>
+        <source>复位中</source>
+        <translation>Restoring</translation>
+    </message>
+    <message>
+        <source>{row} · 正在复位，请稍候</source>
+        <translation>{row} · Restoring row, please wait</translation>
+    </message>
+    <message>
+        <source>{row} 采集完成 · 请更换为 {next_row}（缓冲倒计时 {rem}）</source>
+        <translation>{row} captured · Switch to {next_row} ({rem} buffer)</translation>
+    </message>
+    <message>
+        <source>换排缓冲</source>
+        <translation>Row switch buffer</translation>
+    </message>
+    <message>
+        <source>{row} 采集完成 · 排间缓冲（剩余 {rem}）</source>
+        <translation>{row} captured · Inter-row buffer ({rem} left)</translation>
+    </message>
+    <message>
+        <source>换排缓冲中</source>
+        <translation>Switching row</translation>
+    </message>
+    <message>
         <source>翻转录制中</source>
         <translation>Recording flip</translation>
     </message>

@@ -74,7 +74,7 @@ class SegmentConfig(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
-    conf: float = Field(default=0.65, gt=0.0, le=1.0)
+    conf: float = Field(default=0.7, gt=0.0, le=1.0)
     nms_iou: float = Field(default=0.7, gt=0.0, le=1.0)
     iou_dup_thres: float = Field(default=0.7, gt=0.0, le=1.0)
     min_area_ratio: float = Field(default=0.0005, ge=0.0, le=1.0)
@@ -271,6 +271,17 @@ def _load_tube_mask_or_zeros(
     ).apply_mask(raw)
 
 
+def _tube_mask_paths(tube: TubeCorrespondenceEntry | None) -> dict[str, str] | None:
+    if tube is None:
+        return None
+    out: dict[str, str] = {}
+    for frame_key in ("t_pre", "t0", "t2"):
+        match = getattr(tube, frame_key, None)
+        if match is not None and match.mask_path:
+            out[frame_key] = match.mask_path
+    return out or None
+
+
 def _build_gel_missing_tube(
     slot: TubeSlot,
     tube: TubeCorrespondenceEntry,
@@ -281,6 +292,7 @@ def _build_gel_missing_tube(
     result_json_path: str | None,
     target_shape: tuple[int, int],
     mapping_extra: dict[str, float | int | str | bool | None],
+    frame_pair_mode: str | None = None,
 ) -> TubeAnalysis:
     tube_before = _load_tube_mask_or_zeros(
         run_dir, tube.t0.mask_path if tube.t0 is not None else None, target_shape
@@ -304,11 +316,17 @@ def _build_gel_missing_tube(
         "vis_path": image_result.vis_path if image_result is not None else None,
         "result_json_path": result_json_path,
         "correspondence_status": sample_corr.status if sample_corr is not None else None,
+        "frame_pair_mode": frame_pair_mode,
     }
-    if tube.crop_paths is not None:
-        import json
+    import json
 
-        extra["crop_paths"] = json.dumps(tube.crop_paths.model_dump(), ensure_ascii=False)
+    if tube.crop_paths is not None:
+        extra["crop_paths"] = json.dumps(
+            tube.crop_paths.model_dump(exclude_none=True), ensure_ascii=False
+        )
+    mask_paths = _tube_mask_paths(tube)
+    if mask_paths:
+        extra["tube_mask_paths"] = json.dumps(mask_paths, ensure_ascii=False)
     cleaned_extra: dict[str, float | int | str | bool | None] = {
         k: v for k, v in extra.items() if v is not None
     }
@@ -532,6 +550,11 @@ class YoloOnnxAnalyzer:
 
         result_json_str = run_res.result_json_path if persist_paths else None
         corr_status = sample_corr.status if sample_corr is not None else None
+        effective_pair_mode: str | None = (
+            "gel_inspection"
+            if request.video_path is not None or cfg.frame_pair_mode == "gel_inspection"
+            else None
+        )
         tubes_out: list[TubeAnalysis] = []
         for slot in request.tubes:
             tube, inst, algo_pos = slot_map.get(slot.tube_no, (None, None, None))
@@ -560,6 +583,7 @@ class YoloOnnxAnalyzer:
                         result_json_path=result_json_str,
                         target_shape=target_shape,
                         mapping_extra=mapping_extra,
+                        frame_pair_mode=effective_pair_mode,
                     )
                 )
             else:
@@ -573,6 +597,8 @@ class YoloOnnxAnalyzer:
                     result_json_path=result_json_str,
                     correspondence_status=corr_status,
                     crop_paths=tube.crop_paths if tube is not None else None,
+                    tube_mask_paths=_tube_mask_paths(tube),
+                    frame_pair_mode=effective_pair_mode,
                 )
                 merged_extra = {**mapping_extra, **ta.features.extra}
                 tubes_out.append(

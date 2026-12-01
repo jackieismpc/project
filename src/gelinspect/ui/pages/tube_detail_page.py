@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
@@ -34,6 +35,7 @@ from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.errors import ServiceError
 from gelinspect.services.media_service import TubeImages
 from gelinspect.services.monitor_service import ExperimentView, TubeRow
+from gelinspect.services.runtime_paths import RunMode, run_mode
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.labels import (
     describe_auth_error,
@@ -233,23 +235,38 @@ def _is_post_flip_span(result: TubeResult | None) -> bool:
     return isinstance(extra, dict) and extra.get("frame_pair_mode") == "post_flip_span"
 
 
-def _tube_crop_paths(result: TubeResult | None) -> dict[str, str] | None:
+def _parse_path_mapping(result: TubeResult | None, key: str) -> dict[str, str] | None:
     if result is None:
         return None
-    raw = result.features.get("crop_paths")
-    if not isinstance(raw, dict):
+    raw = result.features.get(key)
+    if raw is None:
         extra = result.features.get("extra")
-        raw = extra.get("crop_paths") if isinstance(extra, dict) else None
+        raw = extra.get(key) if isinstance(extra, dict) else None
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
     if not isinstance(raw, dict):
         return None
     cleaned = {str(k): str(v) for k, v in raw.items() if isinstance(v, str) and v}
     return cleaned or None
 
 
+def _tube_crop_paths(result: TubeResult | None) -> dict[str, str] | None:
+    return _parse_path_mapping(result, "crop_paths")
+
+
+def _tube_mask_paths(result: TubeResult | None) -> dict[str, str] | None:
+    return _parse_path_mapping(result, "tube_mask_paths")
+
+
 def _is_gel_inspection_result(result: TubeResult | None) -> bool:
     if result is None:
         return False
-    if _tube_crop_paths(result) is not None:
+    if _tube_crop_paths(result) is not None or _tube_mask_paths(result) is not None:
+        return True
+    if _correspondence_status(result) is not None:
         return True
     extra = result.features.get("extra")
     return isinstance(extra, dict) and extra.get("frame_pair_mode") == "gel_inspection"
@@ -649,9 +666,15 @@ class TubeDetailPage(QWidget):
         self.after_view.set_text(self.tr("正在读取图像…"))
         post_flip = _is_post_flip_span(self._result())
         crop_paths = _tube_crop_paths(self._result())
+        tube_mask_paths = _tube_mask_paths(self._result())
         self._token = self._runner.submit(
             lambda: self._services.media.tube_images(
-                session, experiment_id, tube, post_flip_span=post_flip, crop_paths=crop_paths
+                session,
+                experiment_id,
+                tube,
+                post_flip_span=post_flip,
+                crop_paths=crop_paths,
+                tube_mask_paths=tube_mask_paths,
             ),
             self._on_images,
             self._on_images_failed,
@@ -689,7 +712,10 @@ class TubeDetailPage(QWidget):
         self._images = images
         self._apply_images_to_views()
         warning = warning_text(images.warnings)
-        if _correspondence_status(self._result()) == "count_mismatch":
+        if (
+            run_mode() is RunMode.REPOSITORY
+            and _correspondence_status(self._result()) == "count_mismatch"
+        ):
             mismatch = self.tr("三帧检测到试管数量不一致，请结合整排图像与录像复核")
             warning = f"{warning}；{mismatch}" if warning else mismatch
         self.image_warning.setText(warning)

@@ -208,3 +208,53 @@ def test_video_algorithm_mode_recovers_after_restart_from_mp4(tmp_path: Path) ->
         assert len(analyzer.requests) == 2
     finally:
         h.close()
+
+
+def test_inter_row_buffer_emits_capture_stages_between_rows(tmp_path: Path) -> None:
+    """多排读数配置 inter_row_buffer_s 后，排间发出 SWITCHING 换排缓冲与采集子阶段事件。"""
+    from gelinspect.services.engine_types import CaptureStage, CaptureStageChanged
+    from gelinspect.ui.pages.tube_detail_page import _is_gel_inspection_result, _tube_crop_paths
+
+    analyzer = _VideoAlgorithmAnalyzer()
+    h = make_harness(tmp_path, tubes_of_rows(1, 2))
+    assert h.engine.shutdown(WAIT_S)
+    cfg = fast_config().model_copy(update={"inter_row_buffer_s": 0.15})
+    h.engine = ExperimentEngine(
+        h.device,
+        h.pipeline,
+        analyzer,
+        h.database,
+        config=cfg,
+        schedule_clock=h.schedule,
+        on_event=h.log,
+    )
+    h.pipeline.reconfigure(
+        h.source,
+        _video_pipeline_cfg(h.pipeline.config.data_dir, h.pipeline.config.source),
+    )
+    try:
+        h.save_and_start()
+        h.incubating()
+        h.fire_rows()
+        h.finished()
+        stored = h.stored()
+        assert stored.state is S.COMPLETED
+        assert len(analyzer.requests) == 2
+
+        stage_events = h.log.of(CaptureStageChanged)
+        stages = [e.stage for e in stage_events]
+        assert CaptureStage.PRE_FLIP in stages
+        assert CaptureStage.FLIPPING in stages
+        assert CaptureStage.POST_FLIP in stages
+        switching = [e for e in stage_events if e.stage is CaptureStage.SWITCHING]
+        assert switching, "多排之间应发出 SWITCHING 换排缓冲事件"
+        assert switching[0].row_index == 1
+        assert switching[0].next_row_index == 2
+
+        # 验证单管页能正确解析 JSON 字符串形式的 crop_paths 并识别为 gel_inspection 结果
+        res1 = stored.results[1]
+        parsed_crops = _tube_crop_paths(res1)
+        assert parsed_crops is not None and "t_pre" in parsed_crops and "t0" in parsed_crops
+        assert _is_gel_inspection_result(res1) is True
+    finally:
+        h.close()
