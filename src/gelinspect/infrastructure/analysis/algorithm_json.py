@@ -372,21 +372,36 @@ def match_instances_to_tubes(
         return {inst.position: (None, inst) for inst in instances}
 
     tubes = sorted(sample_corr.tubes, key=lambda t: t.position)
+    used_tubes: set[int] = set()
+    used_insts: set[int] = set()
+    matched_inst_by_tube: dict[int, AlgorithmInstance] = {}
+
+    # 第一优先级：若算法实例已明确给出 tube_instance，直接按 t0 试管实例号精确绑定
+    tube_idx_by_t0_inst = {
+        tube.t0.instance: t_idx for t_idx, tube in enumerate(tubes) if tube.t0 is not None
+    }
+    for i_idx, inst in enumerate(instances):
+        if inst.tube_instance is None:
+            continue
+        t_idx = tube_idx_by_t0_inst.get(inst.tube_instance)
+        if t_idx is not None and t_idx not in used_tubes:
+            used_tubes.add(t_idx)
+            used_insts.add(i_idx)
+            matched_inst_by_tube[t_idx] = inst
+
+    # 第二优先级：对未带 tube_instance 的旧格式实例，按横向距离贪心匹配
     candidates: list[tuple[float, int, int]] = []
     for t_idx, tube in enumerate(tubes):
-        if tube.t0 is None:
+        if t_idx in used_tubes or tube.t0 is None:
             continue
         for i_idx, inst in enumerate(instances):
-            if inst.x_center is None:
+            if i_idx in used_insts or inst.x_center is None:
                 continue
             dist = abs(inst.x_center - tube.t0.x_center)
             if dist < max_x_dist:
                 candidates.append((dist, t_idx, i_idx))
     candidates.sort(key=lambda item: item[0])
 
-    used_tubes: set[int] = set()
-    used_insts: set[int] = set()
-    matched_inst_by_tube: dict[int, AlgorithmInstance] = {}
     for _, t_idx, i_idx in candidates:
         if t_idx in used_tubes or i_idx in used_insts:
             continue

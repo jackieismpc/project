@@ -398,3 +398,52 @@ def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(
     assert Path(crop_map["t_pre"]).is_file()
     assert Path(crop_map["t0"]).is_file()
     assert "tubes" in Path(crop_map["t0"]).parts
+
+
+def test_match_instances_to_tubes_prefers_explicit_tube_instance() -> None:
+    """算法给出 tube_instance 时优先按 t0 试管实例号精确匹配，不因 x_center 偏差被丢弃。"""
+    from gelinspect.infrastructure.analysis.algorithm_json import (
+        SampleTubeCorrespondence,
+        TubeCorrespondenceEntry,
+        TubeFrameMatch,
+        match_instances_to_tubes,
+    )
+
+    sample_corr = SampleTubeCorrespondence(
+        stem="row_01_act1",
+        status="count_mismatch",
+        tubes=[
+            TubeCorrespondenceEntry(
+                position=4,
+                t0=TubeFrameMatch(instance=7, x_center=755.3, mask_path="t0_7.png"),
+            ),
+            TubeCorrespondenceEntry(
+                position=5,
+                t0=TubeFrameMatch(instance=5, x_center=756.7, mask_path="t0_5.png"),
+            ),
+        ],
+    )
+    img_res = AlgorithmImageResult(
+        stem="row_01_act1",
+        instances=[
+            AlgorithmInstance(
+                position=4,
+                tube_instance=7,
+                orig_instance=3,
+                prediction="negative",
+                score=0.298,
+                x_center=1248.9,
+            ),
+            AlgorithmInstance(
+                position=5,
+                tube_instance=5,
+                orig_instance=7,
+                prediction="negative",
+                score=0.3796,
+                x_center=756.8,
+            ),
+        ],
+    )
+    matched = match_instances_to_tubes(img_res, sample_corr, max_x_dist=120.0)
+    assert matched[4][1] is not None and matched[4][1].prediction == "negative"
+    assert matched[5][1] is not None and matched[5][1].prediction == "negative"
