@@ -288,3 +288,113 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
     assert extra["correspondence_status"] == "matched"
     assert "0_1.jpg" in str(extra["crop_paths"])
     assert "t2_instance" not in extra  # None 被安全过滤
+
+
+def test_convert_empty_tube_without_gel_maps_to_gel_missing_negative(tmp_path: Path) -> None:
+    """空管 orig_instance=None、prediction=negative 应转为阴性而非未找到试管。"""
+    run_dir = tmp_path / "row_01"
+    _write_mask(run_dir / "masks" / "row_01_act1_t0_tube_inst2.png", (100, 160), (50, 10, 80, 90))
+    img_res = AlgorithmImageResult(
+        stem="row_01_act1",
+        t0_image_path=str(run_dir / "frames" / "row_01_act1" / "t0.jpg"),
+        image_path=str(run_dir / "frames" / "row_01_act1" / "t2.jpg"),
+        instances=[
+            AlgorithmInstance(
+                position=2,
+                tube_instance=2,
+                orig_instance=None,
+                t2_instance=None,
+                gel_area=0,
+                prediction="negative",
+                note="未检测到凝胶，判为阴性",
+                mask_path=None,
+                x_center=65.0,
+            )
+        ],
+    )
+    out = convert_instance_to_tube_analysis(
+        2,
+        img_res.instances[0],
+        run_dir=run_dir,
+        image_result=img_res,
+        target_shape=(100, 160),
+        frame_pair_mode="gel_inspection",
+    )
+    assert out.status is TubeAnalysisStatus.GEL_MISSING
+    assert out.state is GelState.NOT_GELLED
+    assert out.score is None
+    assert out.features.gel_missing_before is True
+    assert out.features.gel_missing_after is True
+    assert out.features.extra["tube_instance"] == 2
+    assert out.masks is not None
+    assert out.masks.tube_before.any()
+    assert out.masks.gel_before is None and out.masks.gel_after is None
+    assert out.message == "未检测到凝胶，判为阴性"
+
+
+def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(
+    tmp_path: Path,
+) -> None:
+    """验证同步后的 vendored judge_by_features + visualize 输出空管阴性与 vis/tubes/ 裁剪目录。"""
+    import cv2
+    import numpy as np
+
+    from gelinspect.infrastructure.analysis.gel_inspection.judge_by_features import run_judge
+    from gelinspect.infrastructure.analysis.gel_inspection.visualize import run_visualize
+
+    sample_dir = tmp_path / "frames" / "row_01"
+    sample_dir.mkdir(parents=True)
+    for name in ("t_pre", "t0", "t2"):
+        cv2.imwrite(str(sample_dir / f"{name}.jpg"), np.full((120, 200, 3), 180, dtype=np.uint8))
+
+    mask_dir = tmp_path / "masks"
+    _write_mask(mask_dir / "row_01_t_pre_tube_inst0.png", (120, 200), (40, 10, 70, 110))
+    _write_mask(mask_dir / "row_01_t0_tube_inst0.png", (120, 200), (40, 10, 70, 110))
+    _write_mask(mask_dir / "row_01_t2_tube_inst0.png", (120, 200), (40, 10, 70, 110))
+
+    csv_path = tmp_path / "judge_result.csv"
+    rows = run_judge(mask_dir, csv_path, ["row_01"])
+    assert len(rows) == 1
+    assert rows[0]["position"] == 1
+    assert rows[0]["tube_instance"] == 0
+    assert rows[0]["t0_instance"] == ""
+    assert rows[0]["prediction"] == "negative"
+    assert rows[0]["gel_area_t0"] == 0
+
+    corr = [
+        {
+            "stem": "row_01",
+            "matching_method": "left_to_right",
+            "status": "matched",
+            "t_pre_image_path": str(sample_dir / "t_pre.jpg"),
+            "tubes": [
+                {
+                    "position": 1,
+                    "t_pre": {
+                        "instance": 0,
+                        "x_center": 55.0,
+                        "mask_path": str(mask_dir / "row_01_t_pre_tube_inst0.png"),
+                    },
+                    "t0": {
+                        "instance": 0,
+                        "x_center": 55.0,
+                        "mask_path": str(mask_dir / "row_01_t0_tube_inst0.png"),
+                    },
+                    "t2": {
+                        "instance": 0,
+                        "x_center": 55.0,
+                        "mask_path": str(mask_dir / "row_01_t2_tube_inst0.png"),
+                    },
+                }
+            ],
+        }
+    ]
+    vis_dir = tmp_path / "vis"
+    vis_res = run_visualize(
+        mask_dir, csv_path, tmp_path / "frames", vis_dir, tmp_path / "sorted.csv", corr
+    )
+    assert not (vis_dir / "originals").exists()
+    crop_map = vis_res["tube_crop_paths"][("row_01", 1)]
+    assert Path(crop_map["t_pre"]).is_file()
+    assert Path(crop_map["t0"]).is_file()
+    assert "tubes" in Path(crop_map["t0"]).parts

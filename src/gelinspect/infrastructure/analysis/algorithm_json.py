@@ -53,7 +53,8 @@ class AlgorithmInstance(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     position: int
-    orig_instance: int
+    tube_instance: int | None = None
+    orig_instance: int | None = None
     gel_area: float | None = None
     fill_ratio_t0: float | None = None
     height_norm_t2: float | None = None
@@ -423,6 +424,7 @@ def _build_extra_features(
     extra: dict[str, float | int | str | bool | None] = {
         "stem": image_result.stem if image_result is not None else None,
         "position": instance.position,
+        "tube_instance": instance.tube_instance,
         "orig_instance": instance.orig_instance,
         "t2_instance": instance.t2_instance,
         "gel_area": instance.gel_area,
@@ -481,20 +483,23 @@ def convert_instance_to_tube_analysis(
     masks_dir = run_dir / "masks"
 
     gel_before_path: Path | None = None
-    if is_dual_frame:
-        candidate = masks_dir / f"{stem}_t0_gel_inst{instance.orig_instance}.png"
-        gel_before_path = (
-            candidate
-            if candidate.is_file()
-            else resolve_run_asset(run_dir, instance.mask_path, "masks")
-        )
-    else:
-        candidate = masks_dir / f"{stem}_gel_inst{instance.orig_instance}.png"
-        gel_before_path = (
-            candidate
-            if candidate.is_file()
-            else resolve_run_asset(run_dir, instance.mask_path, "masks")
-        )
+    if instance.orig_instance is not None:
+        if is_dual_frame:
+            candidate = masks_dir / f"{stem}_t0_gel_inst{instance.orig_instance}.png"
+            gel_before_path = (
+                candidate
+                if candidate.is_file()
+                else resolve_run_asset(run_dir, instance.mask_path, "masks")
+            )
+        else:
+            candidate = masks_dir / f"{stem}_gel_inst{instance.orig_instance}.png"
+            gel_before_path = (
+                candidate
+                if candidate.is_file()
+                else resolve_run_asset(run_dir, instance.mask_path, "masks")
+            )
+    elif instance.mask_path is not None:
+        gel_before_path = resolve_run_asset(run_dir, instance.mask_path, "masks")
     gel_before_raw = read_binary_mask(gel_before_path) if gel_before_path is not None else None
 
     gel_after_raw: Uint8Array | None = None
@@ -517,9 +522,17 @@ def convert_instance_to_tube_analysis(
         else (_load_phase_tube_masks(run_dir, stem, "t2") if is_dual_frame else tubes_before_pool)
     )
 
-    tube_before_raw = (
-        match_tube_mask(gel_before_raw, tubes_before_pool) if gel_before_raw is not None else None
-    )
+    tube_before_raw: Uint8Array | None = None
+    if instance.tube_instance is not None:
+        t0_tube_path = (
+            masks_dir / f"{stem}_t0_tube_inst{instance.tube_instance}.png"
+            if is_dual_frame
+            else masks_dir / f"{stem}_tube_inst{instance.tube_instance}.png"
+        )
+        if t0_tube_path.is_file():
+            tube_before_raw = read_binary_mask(t0_tube_path)
+    if tube_before_raw is None and gel_before_raw is not None:
+        tube_before_raw = match_tube_mask(gel_before_raw, tubes_before_pool)
     if tube_before_raw is None and gel_before_raw is not None:
         tube_before_raw = synthesize_fallback_tube_mask(gel_before_raw)
 
@@ -578,7 +591,8 @@ def convert_instance_to_tube_analysis(
     score = min(1.0, max(0.0, float(instance.score))) if instance.score is not None else None
     pred = instance.prediction.strip().lower()
 
-    if missing_before and missing_after:
+    has_tube_mask = tube_before_raw is not None or tube_after_raw is not None
+    if missing_before and missing_after and not has_tube_mask:
         return TubeAnalysis(
             tube_no=tube_no,
             status=TubeAnalysisStatus.TUBE_NOT_FOUND,

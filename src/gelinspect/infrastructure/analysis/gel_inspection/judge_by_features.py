@@ -125,8 +125,34 @@ def run_judge(mask_dir, output_csv, sample_stems):
         tubes_t0 = _load_instances(mask_dir, stem, 0, "tube")
         tubes_t2 = _load_instances(mask_dir, stem, 2, "tube")
         used_t2 = set()
+        tubes_with_gel = set()
+        gel_tube_matches = {}
+        tube_gel_distances = sorted(
+            (
+                abs(tube["x"] - gel["x"]),
+                gel_index,
+                tube_index,
+            )
+            for gel_index, gel in enumerate(gels_t0)
+            for tube_index, tube in enumerate(tubes_t0)
+        )
+        matched_gels, matched_tubes = set(), set()
+        for _, gel_index, tube_index in tube_gel_distances:
+            if gel_index not in matched_gels and tube_index not in matched_tubes:
+                gel_tube_matches[gel_index] = tube_index
+                matched_gels.add(gel_index)
+                matched_tubes.add(tube_index)
 
-        for position, gel_t0 in enumerate(gels_t0, start=1):
+        for gel_position, gel_t0 in enumerate(gels_t0, start=1):
+            tube_index = gel_tube_matches.get(gel_position - 1)
+            if tube_index is not None:
+                tube_t0 = tubes_t0[tube_index]
+                position = tube_index + 1
+                tubes_with_gel.add(tube_index)
+            else:
+                tube_t0 = None
+                position = len(tubes_t0) + gel_position
+
             best_j, best_dist = -1, float("inf")
             for j, gel_t2 in enumerate(gels_t2):
                 if j in used_t2:
@@ -139,7 +165,6 @@ def run_judge(mask_dir, output_csv, sample_stems):
             if gel_t2 is not None:
                 used_t2.add(best_j)
 
-            tube_t0 = min(tubes_t0, key=lambda tube: abs(tube["x"] - gel_t0["x"])) if tubes_t0 else None
             tube_t2 = (
                 min(tubes_t2, key=lambda tube: abs(tube["x"] - gel_t2["x"]))
                 if tubes_t2 and gel_t2 is not None
@@ -185,6 +210,7 @@ def run_judge(mask_dir, output_csv, sample_stems):
             rows.append({
                 "stem": stem,
                 "position": position,
+                "tube_instance": tube_t0["instance"] if tube_t0 is not None else "",
                 "t0_instance": gel_t0["instance"],
                 "t2_instance": gel_t2["instance"] if gel_t2 is not None else "",
                 "gel_area_t0": int(gel_t0["mask"].sum()),
@@ -199,8 +225,31 @@ def run_judge(mask_dir, output_csv, sample_stems):
                 "reason": reason,
             })
 
+        for tube_index, tube_t0 in enumerate(tubes_t0):
+            if tube_index in tubes_with_gel:
+                continue
+            rows.append({
+                "stem": stem,
+                "position": tube_index + 1,
+                "tube_instance": tube_t0["instance"],
+                "t0_instance": "",
+                "t2_instance": "",
+                "gel_area_t0": 0,
+                "fill_ratio_t0": "",
+                "height_norm_t2": "",
+                "curvature_t2": "",
+                "fill_score": "",
+                "height_score": "",
+                "flatness_score": "",
+                "score": "",
+                "prediction": "negative",
+                "reason": "未检测到凝胶，判为阴性",
+            })
+
+    rows.sort(key=lambda row: (row["stem"], row["position"]))
+
     fieldnames = [
-        "stem", "position", "t0_instance", "t2_instance", "gel_area_t0",
+        "stem", "position", "tube_instance", "t0_instance", "t2_instance", "gel_area_t0",
         "fill_ratio_t0", "height_norm_t2", "curvature_t2", "fill_score",
         "height_score", "flatness_score", "score", "prediction", "reason",
     ]

@@ -138,7 +138,7 @@ def latest_algorithm_images(files: Sequence[MediaFile]) -> dict[str, MediaFile]:
         match = ALGORITHM_FRAME_NAME.match(path.name)
         if match is None:
             continue
-        # 优先 vis/originals/<stem>/ 下的副本，其次 frames/<stem>/
+        # 兼容旧版 vis/originals/<stem>/ 与新版 frames/<stem>/
         by_dir.setdefault(path.parent, []).append((match["frame"].lower(), item))
     if not by_dir:
         return {}

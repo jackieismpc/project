@@ -285,7 +285,8 @@ class GelInspector:
             stem = row["stem"]
             grouped.setdefault(stem, []).append({
                 "position": int(row["position"]),
-                "orig_instance": int(row["t0_instance"]),
+                "tube_instance": int(row["tube_instance"]) if row["tube_instance"] != "" else None,
+                "orig_instance": int(row["t0_instance"]) if row["t0_instance"] != "" else None,
                 "gel_area": int(row["gel_area_t0"]),
                 "fill_ratio_t0": float(row["fill_ratio_t0"]) if row["fill_ratio_t0"] != "" and row["fill_ratio_t0"] is not None else None,
                 "height_norm_t2": float(row["height_norm_t2"]) if row["height_norm_t2"] != "" and row["height_norm_t2"] is not None else None,
@@ -299,18 +300,26 @@ class GelInspector:
                 "note": row["reason"],
                 "mask_path": str(
                     self.mask_dir / f"{stem}_t0_gel_inst{row['t0_instance']}.png"
-                ),
+                ) if row["t0_instance"] != "" else None,
                 "x_center": None,
             })
 
         vis_lookup = {
             (r["stem"], str(r["t0_instance"])): r["x_center"]
             for r in vis_result["sorted_rows"]
+            if r["t0_instance"] != ""
+        }
+        tube_x_lookup = {
+            (r["stem"], str(r["tube_instance"])): r["x_center"]
+            for r in vis_result["sorted_rows"]
+            if r["tube_instance"] != ""
         }
         for stem, insts in grouped.items():
             for inst in insts:
-                inst["x_center"] = vis_lookup.get(
-                    (stem, str(inst["orig_instance"]))
+                inst["x_center"] = (
+                    vis_lookup.get((stem, str(inst["orig_instance"])))
+                    if inst["orig_instance"] is not None
+                    else tube_x_lookup.get((stem, str(inst["tube_instance"])))
                 )
             insts.sort(key=lambda x: x["position"])
 

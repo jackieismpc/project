@@ -2,7 +2,6 @@
 
 from pathlib import Path
 import csv
-import shutil
 
 import cv2
 import numpy as np
@@ -59,21 +58,14 @@ def _crop_tube(image, mask):
     return image[:, x1:x2]
 
 
-def _save_tube_crops(source_dir, originals_dir, tube_correspondence):
+def _save_tube_crops(source_dir, tube_crops_dir, tube_correspondence):
     crop_paths = {}
     for sample in tube_correspondence:
         stem = sample["stem"]
         sample_dir = source_dir / stem
-        original_sample_dir = originals_dir / stem
-        original_sample_dir.mkdir(parents=True, exist_ok=True)
+        sample_crops_dir = tube_crops_dir / stem
         t_pre_path = Path(sample["t_pre_image_path"]) if sample["t_pre_image_path"] else None
         t0_path = resolve_frame_path(sample_dir, "t0")
-        for source_path in (t_pre_path, t0_path):
-            if source_path is None:
-                continue
-            original_path = original_sample_dir / source_path.name
-            if source_path.resolve() != original_path.resolve():
-                shutil.copy2(source_path, original_path)
 
         images = {
             "t_pre": read_image(t_pre_path) if t_pre_path else None,
@@ -90,7 +82,7 @@ def _save_tube_crops(source_dir, originals_dir, tube_correspondence):
             if pre_tube is None or t0_tube is None:
                 continue
 
-            tube_dir = original_sample_dir / "tubes" / f"tube_{tube['position']:02d}"
+            tube_dir = sample_crops_dir / f"tube_{tube['position']:02d}"
             tube_dir.mkdir(parents=True, exist_ok=True)
             tube_paths = {}
             for frame, tube_frame in (("t_pre", pre_tube), ("t0", t0_tube)):
@@ -107,13 +99,13 @@ def _save_tube_crops(source_dir, originals_dir, tube_correspondence):
 
 
 def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_correspondence):
-    """保存原图和逐管裁剪图，生成 t0/t2 判定可视化及排序 CSV。"""
+    """引用输入原图、保存逐管裁剪图，并生成 t0/t2 判定可视化及排序 CSV。"""
     mask_dir = Path(mask_dir)
     source_dir = Path(source_dir)
     vis_dir = Path(vis_dir)
     sorted_csv = Path(sorted_csv)
     vis_dir.mkdir(parents=True, exist_ok=True)
-    originals_dir = vis_dir / "originals"
+    tube_crops_dir = vis_dir / "tubes"
 
     grouped = {}
     with open(result_csv, newline="", encoding="utf-8-sig") as f:
@@ -131,29 +123,41 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
         if img_t0 is None or img_t2 is None:
             raise ValueError(f"无法读取样本图像：{t0_path} 或 {t2_path}")
 
-        original_sample_dir = originals_dir / stem
-        original_sample_dir.mkdir(parents=True, exist_ok=True)
-        original_t0_path = original_sample_dir / t0_path.name
-        original_t2_path = original_sample_dir / t2_path.name
-        shutil.copy2(t0_path, original_t0_path)
-        shutil.copy2(t2_path, original_t2_path)
-
         for row in rows:
             position = int(row["position"])
             t0_instance = row["t0_instance"]
-            mask_t0 = _load_mask(mask_dir / f"{stem}_t0_gel_inst{t0_instance}.png")
-            if mask_t0 is None:
-                raise ValueError(f"缺少 t0 凝胶掩码：{stem} 实例 {t0_instance}")
-            if mask_t0.shape != img_t0.shape[:2]:
-                mask_t0 = cv2.resize(
-                    mask_t0.astype(np.uint8), (img_t0.shape[1], img_t0.shape[0]),
-                    interpolation=cv2.INTER_NEAREST,
-                ).astype(bool)
-
             color = _COLOR.get(row["prediction"], (200, 200, 200))
-            img_t0 = _draw(img_t0, mask_t0, _MASK_COLOR, f"#{position} mask")
+            if t0_instance != "":
+                mask_t0 = _load_mask(mask_dir / f"{stem}_t0_gel_inst{t0_instance}.png")
+                if mask_t0 is None:
+                    raise ValueError(f"缺少 t0 凝胶掩码：{stem} 实例 {t0_instance}")
+                if mask_t0.shape != img_t0.shape[:2]:
+                    mask_t0 = cv2.resize(
+                        mask_t0.astype(np.uint8), (img_t0.shape[1], img_t0.shape[0]),
+                        interpolation=cv2.INTER_NEAREST,
+                    ).astype(bool)
+                x_center = _x_center(mask_t0)
+                img_t0 = _draw(img_t0, mask_t0, _MASK_COLOR, f"#{position} mask")
+            else:
+                tube_instance = row["tube_instance"]
+                tube_mask = _load_mask(mask_dir / f"{stem}_t0_tube_inst{tube_instance}.png")
+                if tube_mask is None:
+                    raise ValueError(f"缺少 t0 试管掩码：{stem} 实例 {tube_instance}")
+                x_center = _x_center(tube_mask)
+                label_x = max(min(int(x_center) - 48, img_t0.shape[1] - 100), 2)
+                cv2.putText(
+                    img_t0, f"#{position} negative", (label_x, 28),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, _COLOR["negative"], 2,
+                )
+                cv2.putText(
+                    img_t2,
+                    f"#{position} negative: no gel",
+                    (max(min(int(x_center) - 48, img_t2.shape[1] - 100), 2), 28),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, _COLOR["negative"], 2,
+                )
+
             t2_instance = row["t2_instance"]
-            if t2_instance:
+            if t2_instance != "":
                 mask_t2 = _load_mask(mask_dir / f"{stem}_t2_gel_inst{t2_instance}.png")
                 if mask_t2 is None:
                     raise ValueError(f"缺少 t2 凝胶掩码：{stem} 实例 {t2_instance}")
@@ -167,7 +171,7 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
 
             sorted_rows.append({
                 **row,
-                "x_center": round(_x_center(mask_t0), 1),
+                "x_center": round(x_center, 1),
             })
 
         height = max(img_t0.shape[0], img_t2.shape[0])
@@ -180,21 +184,22 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
         out = vis_dir / f"{stem}_judge.jpg"
         if not write_image(out, combined):
             raise OSError(f"无法保存可视化图像：{out}")
-        image_map[stem] = original_t2_path
+        image_map[stem] = t2_path
         vis_map[stem] = out
 
     sorted_csv.parent.mkdir(parents=True, exist_ok=True)
     with open(sorted_csv, "w", newline="", encoding="utf-8-sig") as f:
         fieldnames = [
-            "stem", "position", "t0_instance", "t2_instance", "x_center", "gel_area_t0",
-            "fill_ratio_t0", "height_norm_t2", "curvature_t2", "fill_score",
-            "height_score", "flatness_score", "score", "prediction", "reason",
+            "stem", "position", "tube_instance", "t0_instance", "t2_instance",
+            "x_center", "gel_area_t0", "fill_ratio_t0", "height_norm_t2",
+            "curvature_t2", "fill_score", "height_score", "flatness_score",
+            "score", "prediction", "reason",
         ]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(sorted_rows)
 
-    tube_crop_paths = _save_tube_crops(source_dir, originals_dir, tube_correspondence)
+    tube_crop_paths = _save_tube_crops(source_dir, tube_crops_dir, tube_correspondence)
     return {
         "sorted_rows": sorted_rows,
         "image_map": image_map,
