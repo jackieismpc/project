@@ -90,6 +90,26 @@ uv run python scripts/build.py
    & "C:\...\GelInspect.exe" --config "C:\...\config\production.yaml"
    ```
 
+### 导出本地真实实验记录到 Windows / 其他机器展示
+
+如需将本机（如 macOS 开发机）采集的指定真实实验记录迁移到已打包的 Windows 机器回放展示，可使用导出脚本打包成自包含 ZIP（自动裁剪掉其他实验记录、重置跨平台审计链，并附带基于相对路径的 `relocate_paths.py` / `relocate_paths.bat`）：
+
+```bash
+# 1. 在源机器导出指定实验记录为演示包（输出至 output/，不纳入 Git）
+uv run python scripts/export_demo_data.py \
+  --data-dir data \
+  --output output/demo-records.zip \
+  EXP-20261201-154702 EXP-20261201-100012
+```
+
+2. 将生成的 ZIP 拷贝到 Windows 目标机并解压至任意目录（如 `D:\GelInspect\demo_data`）；
+3. 在解压目录内双击运行 **`relocate_paths.bat`**（或在终端执行 `python relocate_paths.py`），脚本会自动按自身所在目录重写数据库中的图片/录像路径并校验全部文件存在（支持后续移动目录后重复执行）；
+4. 启动程序时通过 `--data-dir` 指向该目录，或在“设置 → 启动配置与数据目录”中选择该目录并重启：
+
+```powershell
+& "C:\...\GelInspect.exe" --data-dir "D:\GelInspect\demo_data"
+```
+
 ### 使用 `inspection/` 真实算法样本回放
 
 > 注意：设置页中的 **“视频输入 → 图片模式”**（`images`）仅用指定文件夹的图片替换摄像头视频帧，判读仍运行默认模拟算法 `MockAnalyzer`；若要同时使用 `inspection/` 中的真实算法结果 JSON、掩码和拼接图进行全流程联调，必须通过配置启用成对的 `InspectionVideoSource` 与 `InspectionReplayAnalyzer`。
