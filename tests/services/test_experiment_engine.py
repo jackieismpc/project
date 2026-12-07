@@ -75,7 +75,9 @@ def accelerated(**overrides: object) -> EngineConfig:
     return fast_config(time_scale=36000.0, **overrides)
 
 
-def test_sensitivity_18_tubes_runs_to_pending_review(harness: HarnessFactory) -> None:
+def test_sensitivity_18_tubes_runs_to_completed_with_partial_as_positive(
+    harness: HarnessFactory,
+) -> None:
     tubes = tuple(range(1, 19))
     h = harness(
         tubes, scenario=sensitivity_scenario(), config=accelerated(), use_scaled_schedule=True
@@ -84,11 +86,11 @@ def test_sensitivity_18_tubes_runs_to_pending_review(harness: HarnessFactory) ->
     h.finished()
 
     stored = h.stored()
-    assert stored.state is S.PENDING_REVIEW
-    assert stored.pending_review_tubes == (7,)
+    assert stored.state is S.COMPLETED
+    assert stored.pending_review_tubes == ()
     assert {no: r.auto_interpretation for no, r in stored.results.items()} == SENSITIVITY_EXPECTED
     assert {no: r.gel_state for no, r in stored.results.items()} == SENSITIVITY_STATES
-    assert stored.results[7].review_status is ReviewStatus.PENDING
+    assert stored.results[7].review_status is ReviewStatus.NOT_REQUIRED
     first = stored.results[1]
     assert first.model_version == "mock-1.0"
     assert first.elapsed_ms is not None and first.features["delta_s"] is not None
@@ -110,7 +112,7 @@ def test_sensitivity_18_tubes_runs_to_pending_review(harness: HarnessFactory) ->
 
     # 状态路径合法，审计与状态一一对应，哈希链完好。
     assert h.log.states()[0] is S.INCUBATING
-    assert h.log.states()[-1] is S.PENDING_REVIEW
+    assert h.log.states()[-1] is S.COMPLETED
     changes = h.audit_details(AuditAction.EXPERIMENT_STATE_CHANGED)
     assert len(changes) == len(h.log.states())
     assert len(h.audit_details(AuditAction.ROW_ANALYZED)) == 3
@@ -118,10 +120,10 @@ def test_sensitivity_18_tubes_runs_to_pending_review(harness: HarnessFactory) ->
     h.assert_clean()
     assert h.device.read_status().tray_position is TrayPosition.OUT
 
-    # 孔状态：18 支管都走完了，7 号待复核。
+    # 孔状态：18 支管都走完了，7 号部分凝固默认判为阳性。
     wells = [e for e in h.log.of(WellUpdated) if isinstance(e, WellUpdated)]
     final = {e.tube_no: e.status for e in wells}
-    assert final[7] is WellStatus.PENDING_REVIEW
+    assert final[7] is WellStatus.POSITIVE
     assert final[1] is WellStatus.POSITIVE and final[17] is WellStatus.NEGATIVE
     assert len(final) == 18
     assert h.log.of(RowCountdown) and h.log.of(TemperatureChanged)
@@ -314,13 +316,15 @@ def test_configured_mapping_is_applied(tmp_path: Path, thread_baseline: None) ->
         h.analyzer,
         h.database,
         config=accelerated(),
-        mapping=GelStateMapping(partially_gelled=Interpretation.POSITIVE),
+        mapping=GelStateMapping(partially_gelled=Interpretation.PENDING_REVIEW),
     )
     h.database.experiments.save(ready_experiment(h.tubes))
     engine.start(EXP_ID, OPERATOR)
     assert engine.wait(30.0)
-    assert h.stored().state is S.COMPLETED
-    assert {r.auto_interpretation for r in h.stored().results.values()} == {Interpretation.POSITIVE}
+    assert h.stored().state is S.PENDING_REVIEW
+    assert {r.auto_interpretation for r in h.stored().results.values()} == {
+        Interpretation.PENDING_REVIEW
+    }
     h.close()
 
 

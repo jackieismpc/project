@@ -290,8 +290,8 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
     assert "t2_instance" not in extra  # None 被安全过滤
 
 
-def test_convert_empty_tube_without_gel_maps_to_gel_missing_negative(tmp_path: Path) -> None:
-    """空管 orig_instance=None、prediction=negative 应转为阴性而非未找到试管。"""
+def test_convert_empty_tube_without_gel_maps_to_gel_missing_pending_review(tmp_path: Path) -> None:
+    """空管 orig_instance=None 应保留 GEL_MISSING 并置 state=None，交由软件判为待复核。"""
     run_dir = tmp_path / "row_01"
     _write_mask(run_dir / "masks" / "row_01_act1_t0_tube_inst2.png", (100, 160), (50, 10, 80, 90))
     img_res = AlgorithmImageResult(
@@ -321,7 +321,7 @@ def test_convert_empty_tube_without_gel_maps_to_gel_missing_negative(tmp_path: P
         frame_pair_mode="gel_inspection",
     )
     assert out.status is TubeAnalysisStatus.GEL_MISSING
-    assert out.state is GelState.NOT_GELLED
+    assert out.state is None
     assert out.score is None
     assert out.features.gel_missing_before is True
     assert out.features.gel_missing_after is True
@@ -329,7 +329,70 @@ def test_convert_empty_tube_without_gel_maps_to_gel_missing_negative(tmp_path: P
     assert out.masks is not None
     assert out.masks.tube_before.any()
     assert out.masks.gel_before is None and out.masks.gel_after is None
-    assert out.message == "未检测到凝胶，判为阴性"
+    assert out.message == "未检测到凝胶，需人工复核"
+
+
+def test_convert_review_distinguishes_scored_partial_from_unscored_anomaly(tmp_path: Path) -> None:
+    """pred=REVIEW：有得分时为部分凝固（默认阳性），无得分时为图像质量异常（待复核）。"""
+    from gelinspect.domain.enums import Interpretation
+    from gelinspect.domain.interpretation import GelStateMapping
+
+    run_dir = tmp_path / "row_01"
+    _write_mask(run_dir / "masks" / "s_t0_gel_inst0.png", (100, 160), (20, 20, 40, 40))
+    _write_mask(run_dir / "masks" / "s_t2_gel_inst0.png", (100, 160), (20, 25, 40, 45))
+    _write_mask(run_dir / "masks" / "s_t0_tube_inst0.png", (100, 160), (15, 10, 45, 90))
+    _write_mask(run_dir / "masks" / "s_t2_tube_inst0.png", (100, 160), (15, 10, 45, 90))
+
+    scored_inst = AlgorithmInstance(
+        position=1, orig_instance=0, t2_instance=0, prediction="REVIEW", score=0.5
+    )
+    unscored_inst = AlgorithmInstance(
+        position=1,
+        orig_instance=0,
+        t2_instance=0,
+        prediction="REVIEW",
+        score=None,
+        note="试管掩码缺失，无法计算判读得分",
+    )
+    img_res = AlgorithmImageResult(
+        stem="s",
+        t0_image_path=str(run_dir / "frames" / "s" / "t0.jpg"),
+        image_path=str(run_dir / "frames" / "s" / "t2.jpg"),
+        instances=[scored_inst, unscored_inst],
+    )
+    tr = LetterboxTransform.fit((100, 160), (100, 160))
+
+    scored_out = convert_instance_to_tube_analysis(
+        1,
+        scored_inst,
+        run_dir=run_dir,
+        image_result=img_res,
+        target_shape=(100, 160),
+        transform_before=tr,
+        transform_after=tr,
+        frame_pair_mode="gel_inspection",
+    )
+    unscored_out = convert_instance_to_tube_analysis(
+        1,
+        unscored_inst,
+        run_dir=run_dir,
+        image_result=img_res,
+        target_shape=(100, 160),
+        transform_before=tr,
+        transform_after=tr,
+        frame_pair_mode="gel_inspection",
+    )
+
+    mapping = GelStateMapping()
+    assert scored_out.status is TubeAnalysisStatus.OK
+    assert scored_out.state is GelState.PARTIALLY_GELLED
+    assert mapping.interpret(scored_out.status, scored_out.state) is Interpretation.POSITIVE
+
+    assert unscored_out.status is TubeAnalysisStatus.LOW_QUALITY
+    assert unscored_out.state is None
+    assert (
+        mapping.interpret(unscored_out.status, unscored_out.state) is Interpretation.PENDING_REVIEW
+    )
 
 
 def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(

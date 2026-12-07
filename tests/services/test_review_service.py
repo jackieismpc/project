@@ -26,13 +26,18 @@ from tests.services.engine_helpers import ready_experiment
 PARTIAL = (3, 5)
 
 
-def _result(tube_no: int, state: GelState) -> TubeResult:
+def _result(
+    tube_no: int,
+    state: GelState | None,
+    *,
+    status: TubeAnalysisStatus = TubeAnalysisStatus.OK,
+) -> TubeResult:
     return TubeResult.from_analysis(
         tube_no=tube_no,
-        status=TubeAnalysisStatus.OK,
+        status=status,
         state=state,
         mapping=GelStateMapping(),
-        score=0.4,
+        score=None if state is None else 0.4,
         model_version="m1",
         config_version="c1",
         elapsed_ms=12.0,
@@ -40,13 +45,15 @@ def _result(tube_no: int, state: GelState) -> TubeResult:
 
 
 def make_pending(stack: Stack, *, finish: bool = True) -> Experiment:
-    """八管试验：3、5 号部分凝固（待复核），其余明确。"""
+    """八管试验：3、5 号凝胶缺失（待复核），其余明确。"""
     experiment = ready_experiment(range(1, 9), "EXP-REV-1")
     for event in (ExperimentEvent.START, ExperimentEvent.ROW_DUE, ExperimentEvent.ROW_CAPTURED):
         experiment.apply(event)
     for no in range(1, 9):
-        state = GelState.PARTIALLY_GELLED if no in PARTIAL else GelState.FULLY_GELLED
-        experiment.record_result(_result(no, state))
+        if no in PARTIAL:
+            experiment.record_result(_result(no, None, status=TubeAnalysisStatus.GEL_MISSING))
+        else:
+            experiment.record_result(_result(no, GelState.FULLY_GELLED))
     if finish:
         experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
     stack.database.experiments.save(experiment)
@@ -76,7 +83,7 @@ def test_analyst_reviews_and_the_last_review_makes_the_experiment_signable(stack
     assert result.review_note == "凝胶完整"  # 去掉首尾空白
     assert result.review_status is ReviewStatus.REVIEWED
     # 算法的原始结果保留
-    assert result.gel_state is GelState.PARTIALLY_GELLED
+    assert result.gel_state is None
     assert result.auto_interpretation is Interpretation.PENDING_REVIEW
     assert result.final_interpretation is Interpretation.POSITIVE
     assert stored(stack).state is ExperimentState.PENDING_REVIEW
@@ -85,8 +92,8 @@ def test_analyst_reviews_and_the_last_review_makes_the_experiment_signable(stack
     assert last.remaining == () and last.state is ExperimentState.COMPLETED
     assert stored(stack).state is ExperimentState.COMPLETED
     details = stack.audit(AuditAction.TUBE_REVIEWED)
-    assert len(details) == 2 and "部分凝固" not in details[0]
-    assert "partially_gelled" in details[0] and "人工 positive" in details[0]
+    assert len(details) == 2
+    assert "人工 positive" in details[0]
     assert any("review_completed" in d for d in stack.audit(AuditAction.EXPERIMENT_STATE_CHANGED))
 
 

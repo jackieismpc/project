@@ -1,7 +1,7 @@
 """示例试验数据：灵敏度复核（2λ:1）。
 
 18 支试管，λ=0.5 时外加内毒素列为 1 / 0.5 / 0.25 / 0.125 各 4 管加 2 支 0（阴性对照）。
-状态：1–6 号完全凝固（阳性），7 号部分凝固（待复核），8 号及 9–18 号未凝固（阴性）。
+状态：1–6 号完全凝固（阳性），7 号部分凝固（默认判为阳性），8 号及 9–18 号未凝固（阴性）。
 7 号复核为阳性时，4 个系列的终点是 0.5、0.5、0.5、1，λc≈0.59。
 """
 
@@ -31,7 +31,7 @@ SENSITIVITY_STATES: Mapping[int, GelState] = MappingProxyType(
 SENSITIVITY_EXPECTED: Mapping[int, Interpretation] = MappingProxyType(
     {no: GelStateMapping().for_state(state) for no, state in SENSITIVITY_STATES.items()}
 )
-"""按默认映射得到的预期判读：1–6 阳性，7 待复核，其余阴性。"""
+"""按默认映射得到的预期判读：1–7 阳性（7 号部分凝固默认判为阳性），其余阴性。"""
 
 SAMPLE_LAMBDA = 0.5
 """示例试验的标示灵敏度，取参考视频里的 0.5（模拟白名单的 ``LAL2606A`` 是 0.25）。"""

@@ -88,11 +88,21 @@ def make_completed(
     ):
         experiment.apply(event)
     for no, state in (states or dict(SENSITIVITY_STATES)).items():
-        experiment.record_result(
-            TubeResult.from_analysis(
-                tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+        if states is None and no == 7:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no,
+                    status=TubeAnalysisStatus.GEL_MISSING,
+                    state=None,
+                    mapping=GelStateMapping(),
+                )
             )
-        )
+        else:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+                )
+            )
     if experiment.pending_review_tubes:
         experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
         stack.database.experiments.save(experiment)

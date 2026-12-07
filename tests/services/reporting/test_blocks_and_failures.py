@@ -56,11 +56,21 @@ def test_pending_review_cannot_be_signed(signing_stack: Stack, tmp_path: Path) -
     ):
         experiment.apply(event)
     for no, state in SENSITIVITY_STATES.items():
-        experiment.record_result(
-            TubeResult.from_analysis(
-                tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+        if no == 7:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no,
+                    status=TubeAnalysisStatus.GEL_MISSING,
+                    state=None,
+                    mapping=GelStateMapping(),
+                )
             )
-        )
+        else:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+                )
+            )
     experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
     stack.database.experiments.save(experiment)
     error = sign_blocked(stack, tmp_path, "EXP-SAMPLE-0001")
@@ -89,15 +99,24 @@ def test_sparse_ten_tube_experiment_needs_review_then_can_be_signed(
     for event in (ExperimentEvent.START, ExperimentEvent.ROW_DUE, ExperimentEvent.ROW_CAPTURED):
         experiment.apply(event)
     for tube_no in tube_nos:
-        state = GelState.PARTIALLY_GELLED if tube_no == 42 else GelState.FULLY_GELLED
-        experiment.record_result(
-            TubeResult.from_analysis(
-                tube_no=tube_no,
-                status=TubeAnalysisStatus.OK,
-                state=state,
-                mapping=GelStateMapping(),
+        if tube_no == 42:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=tube_no,
+                    status=TubeAnalysisStatus.GEL_MISSING,
+                    state=None,
+                    mapping=GelStateMapping(),
+                )
             )
-        )
+        else:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=tube_no,
+                    status=TubeAnalysisStatus.OK,
+                    state=GelState.FULLY_GELLED,
+                    mapping=GelStateMapping(),
+                )
+            )
     experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
     stack.database.experiments.save(experiment)
 
