@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from gelinspect.domain.permissions import Permission
-from gelinspect.interfaces.storage import StorageBusyError
+from gelinspect.interfaces.storage import StorageBusyError, StorageError
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.appearance_service import (
     AppearancePreferences,
@@ -553,7 +553,12 @@ class SettingsPage(QWidget):
         self._update_dirty_buttons()
 
     def _refresh_signature_status(self, session: Session) -> None:
-        has_sig = self._services.users.get_own_signature(session) is not None
+        if not session.valid or session.locked:
+            return
+        try:
+            has_sig = self._services.users.get_own_signature(session) is not None
+        except (AuthError, StorageError):
+            return
         self.signature_status.setText(
             self.tr("已配置电子签名") if has_sig else self.tr("尚未设置电子签名")
         )
