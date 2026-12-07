@@ -463,6 +463,15 @@ class SqlExperimentRepository(ExperimentRepository):
             row.signed_by = signed_by
             row.signed_at = signed_at
 
+    def clear_signature(self, experiment_id: str) -> None:
+        """清空试验的当前签署人和签署时间（取消签署时使用）。"""
+        with translate_lock_errors(), self._sessions() as session:
+            row = session.get(ExperimentRow, experiment_id)
+            if row is None:
+                raise NotFoundError(f"试验不存在：{experiment_id}")
+            row.signed_by = None
+            row.signed_at = None
+
     def update_limits(
         self, experiment_id: str, *, mvd: float | None, endotoxin_limit: float | None
     ) -> None:

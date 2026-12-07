@@ -183,6 +183,7 @@ class AuditAction(StrEnum):
     TUBE_REVIEWED = "tube_reviewed"
     CONCLUSION_RECORDED = "conclusion_recorded"
     EXPERIMENT_SIGNED = "experiment_signed"
+    EXPERIMENT_UNSIGNED = "experiment_unsigned"
     REPORT_EXPORTED = "report_exported"
     REPORT_SIGNED = "report_signed"
     REPORT_VERIFIED = "report_verified"

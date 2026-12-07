@@ -561,6 +561,21 @@ class Experiment:
         self.signed_by = signed_by
         self.signed_at = signed_at
 
+    def unsign(self) -> ExperimentState:
+        """取消签署，退回已完成状态以便二次调整。
+
+        Returns:
+            转换后的状态，即已完成。
+
+        Raises:
+            IllegalTransitionError: 当前状态不是已签署。
+        """
+        target = next_state(self.state, ExperimentEvent.UNSIGN)
+        self.signed_by = None
+        self.signed_at = None
+        self.state = target
+        return target
+
 
 @dataclass(frozen=True, slots=True)
 class User:

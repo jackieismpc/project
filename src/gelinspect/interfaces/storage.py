@@ -338,6 +338,9 @@ class ReportRecord:
     content_sha256: str | None = None
     revision: int = 1
     supersedes_report_id: str | None = None
+    revoked_at: datetime | None = None
+    revoked_by: str | None = None
+    revocation_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -635,6 +638,10 @@ class ExperimentRepository(Protocol):
         """
         ...
 
+    def clear_signature(self, experiment_id: str) -> None:
+        """清空试验的当前签署人和签署时间（取消签署时使用）。"""
+        ...
+
     def update_limits(
         self, experiment_id: str, *, mvd: float | None, endotoxin_limit: float | None
     ) -> None:
@@ -765,6 +772,17 @@ class ReportRepository(Protocol):
         limit: int = 200,
     ) -> list[ReportRecord]:
         """最近生成的报告，新的在前。"""
+        ...
+
+    def revoke_for_experiment(
+        self,
+        experiment_id: str,
+        *,
+        revoked_by: str,
+        revoked_at: datetime,
+        reason: str,
+    ) -> list[ReportRecord]:
+        """将试验当前有效已签署报告标记为已取消签署，保留原记录与文件。"""
         ...
 
 

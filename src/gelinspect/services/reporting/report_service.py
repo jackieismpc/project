@@ -661,8 +661,13 @@ class ReportService:
             )
             texts = ReportTexts(language)
             directory = experiment_dir(self._data_dir, "reports", experiment_id)
-            revision = (latest.revision + 1) if is_revision and latest is not None else 1
-            name = f"{experiment_id}_rev{revision}.pdf" if is_revision else f"{experiment_id}.pdf"
+            all_reports = self._storage.reports.list_for_experiment(experiment_id)
+            max_rev = max((item.revision for item in all_reports), default=0)
+            revision = max_rev + 1
+            prior_report = max(all_reports, key=lambda item: item.revision, default=None)
+            name = (
+                f"{experiment_id}_rev{revision}.pdf" if revision > 1 else f"{experiment_id}.pdf"
+            )
             signed, pages, identity = self._render_and_sign(
                 document,
                 texts,
@@ -696,7 +701,7 @@ class ReportService:
             certificate_sha256=identity.fingerprint,
             content_sha256=document.content_digest(),
             revision=revision,
-            supersedes_report_id=latest.report_id if is_revision and latest is not None else None,
+            supersedes_report_id=prior_report.report_id if prior_report is not None else None,
         )
         events = [
             audit_event(
@@ -729,7 +734,9 @@ class ReportService:
                 # 状态和复核历史都可能不变（例如同一签署状态下的双语修订），
                 # 因此还要确认最新签署版本没有在本次渲染期间被其他操作推进。
                 current_signed = [
-                    item for item in uow.reports.list_for_experiment(experiment_id) if item.signed
+                    item
+                    for item in uow.reports.list_for_experiment(experiment_id)
+                    if item.signed and item.revoked_at is None
                 ]
                 current_latest = max(current_signed, key=lambda item: item.revision, default=None)
                 expected_version = None if latest is None else (latest.report_id, latest.revision)
@@ -778,6 +785,88 @@ class ReportService:
             raise
         verification = verify_pdf_bytes(signed, identity.certificate, expected_sha256=record.sha256)
         return SignedReport(record=record, path=final, pages=pages, verification=verification)
+
+    def unsign(
+        self,
+        session: Session | None,
+        experiment_id: str,
+        password: str,
+        *,
+        reason: str,
+    ) -> Experiment:
+        """验证登录密码后取消签署，将试验退回已完成状态并完整记入审计。
+
+        历史已签署 PDF 与报告记录均保留不删除，并标记取消签署元数据。
+
+        Args:
+            session: 当前会话，需要 ``experiment_sign`` 权限。
+            experiment_id: 试验标识。
+            password: 当前操作员登录密码。
+            reason: 取消签署原因（必填）。
+
+        Returns:
+            状态已回退为 ``COMPLETED`` 的试验对象。
+
+        Raises:
+            PermissionDeniedError: 没有签署权限。
+            InvalidCredentialsError: 密码错误。
+            ServiceError: 原因未填、试验不存在、未处于已签署状态或状态冲突。
+            StorageBusyError: 数据库正忙。
+        """
+        user = self._auth.authorize(session, Permission.EXPERIMENT_SIGN)
+        assert session is not None
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise ServiceError("取消签署原因必填", ServiceErrorCode.REVIEW_NOTE_REQUIRED)
+        if len(clean_reason) > 1000:
+            raise ServiceError("取消签署原因过长", ServiceErrorCode.REVIEW_NOTE_REQUIRED, max=1000)
+        experiment = self._load(experiment_id)
+        if experiment.state is not ExperimentState.SIGNED:
+            raise ServiceError(
+                "试验当前未处于已签署状态，无法取消签署",
+                ServiceErrorCode.SIGN_CONFLICT,
+            )
+        self._auth.confirm_password(session, password, purpose="取消签署")
+        before = experiment.state
+        previous_signer = experiment.signed_by or "-"
+        now = self._clock()
+        experiment.unsign()
+        try:
+            with self._storage.unit_of_work() as uow:
+                uow.experiments.update_state(experiment_id, experiment.state, expected=before)
+                uow.experiments.clear_signature(experiment_id)
+                revoked = uow.reports.revoke_for_experiment(
+                    experiment_id,
+                    revoked_by=user.username,
+                    revoked_at=now,
+                    reason=clean_reason,
+                )
+                revoked_ids = "、".join(f"{r.report_id}(v{r.revision})" for r in revoked) or "-"
+                uow.audit.append_many(
+                    [
+                        audit_event(
+                            user,
+                            AuditAction.EXPERIMENT_UNSIGNED,
+                            f"取消签署 {experiment_id}：原签署人 {previous_signer}，"
+                            f"撤销报告 {revoked_ids}；原因：{clean_reason}",
+                            experiment_id,
+                            now,
+                        ),
+                        audit_event(
+                            user,
+                            AuditAction.EXPERIMENT_STATE_CHANGED,
+                            f"{before.value} → {experiment.state.value}（unsign）："
+                            f"操作人 {user.username}；原因：{clean_reason}",
+                            experiment_id,
+                            now,
+                        ),
+                    ]
+                )
+        except StateConflictError as exc:
+            raise ServiceError(
+                "试验状态已被其他操作改变，请刷新后重试", ServiceErrorCode.SIGN_CONFLICT
+            ) from exc
+        return experiment
 
     # ------------------------------------------------------------------ 验签
 
@@ -852,7 +941,15 @@ class ReportService:
                 else:
                     trusted = self._keystore.trusted_certificate()
                     local = verify_pdf_bytes(pdf, trusted)
-                    if local.ok:
+                    if local.ok and record.revoked_at is not None:
+                        status = "invalid"
+                        reason = (
+                            f"PDF数字签名完整，但对应报告（第 {record.revision} 版）已于 "
+                            f"{record.revoked_at.astimezone().strftime('%Y-%m-%d %H:%M')} "
+                            f"由 {record.revoked_by or '-'} 取消签署"
+                            f"（原因：{record.revocation_reason or '-'}）"
+                        )
+                    elif local.ok:
                         status = "valid"
                         reason = (
                             f"数字签名有效，对应实验 {record.experiment_id} 的报告"
@@ -1135,7 +1232,7 @@ class ReportService:
         signed = [
             record
             for record in self._storage.reports.list_for_experiment(experiment_id)
-            if record.signed
+            if record.signed and record.revoked_at is None
         ]
         return max(signed, key=lambda item: item.revision, default=None)
 

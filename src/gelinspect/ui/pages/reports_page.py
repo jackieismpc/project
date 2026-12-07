@@ -57,7 +57,7 @@ from gelinspect.ui.labels import (
     experiment_type_label,
 )
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
-from gelinspect.ui.pages.report_dialogs import BatchExportDialog, SignDialog
+from gelinspect.ui.pages.report_dialogs import BatchExportDialog, SignDialog, UnsignDialog
 from gelinspect.ui.punctuation import join_items
 from gelinspect.ui.report_labels import (
     describe_signing_blocks,
@@ -342,6 +342,7 @@ class ReportsPage(QWidget):
         # 签署和导出
         self.actions_card = Card(" ")
         self.sign_button = Button("", ButtonVariant.PRIMARY, icon="key-round")
+        self.unsign_button = Button("", ButtonVariant.DANGER)
         self.sign_hint = Label("", "meta")
         self.sign_hint.setWordWrap(True)
         self.print_button = Button("", ButtonVariant.SECONDARY, icon="printer")
@@ -350,6 +351,7 @@ class ReportsPage(QWidget):
         self.experiment_data_button = Button("", ButtonVariant.SECONDARY)
         for action_widget in (
             self.sign_button,
+            self.unsign_button,
             self.sign_hint,
             self.print_button,
             self.export_button,
@@ -366,6 +368,7 @@ class ReportsPage(QWidget):
                 # 自动换行的文字要按宽度算高度，不能被“只取需要的高度”截断。
                 wrapped.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.sign_button.clicked.connect(self.request_sign)
+        self.unsign_button.clicked.connect(self.request_unsign)
         self.verify_button.clicked.connect(self.verify_current)
         self.print_button.clicked.connect(self.request_print)
         self.export_button.clicked.connect(self.export_current)
@@ -821,14 +824,16 @@ class ReportsPage(QWidget):
         can_sign_role = self._can(Permission.EXPERIMENT_SIGN)
         signed = self._record is not None
         self.sign_button.setEnabled(preview.can_sign and can_sign_role and not signed)
+        self.unsign_button.setVisible(signed)
+        self.unsign_button.setEnabled(signed and can_sign_role)
         if not can_sign_role:
             self.sign_hint.setText(self.tr("当前账号没有报告签署权限，请联系管理员授权。"))
         elif signed:
-            self.sign_hint.setText(self.tr("已经签署，可以重新验签或导出同一份文件。"))
-        else:
             self.sign_hint.setText(
-                self.tr("签署需要再次输入密码；后续复核将生成需重新签署的修订版。")
+                self.tr("已经签署，可以重新验签或导出；如需调整结果，请先取消签署。")
             )
+        else:
+            self.sign_hint.setText(self.tr("签署需要再次输入密码；签署后结果和复核将被锁定。"))
         self.print_button.setEnabled(
             self._session is not None and self._session.can(Permission.REPORT_PRINT)
         )
@@ -874,6 +879,27 @@ class ReportsPage(QWidget):
         if record.experiment_id is not None:
             self.open_experiment(record.experiment_id)
             self.signedExperiment.emit(record.experiment_id)
+
+    def request_unsign(self) -> None:
+        """取消签署：填写原因并验证登录密码，将报告退回未签署状态。"""
+        preview = self._preview
+        session = self._session
+        if preview is None or session is None or self._record is None:
+            return
+        subject = str(preview.experiment_id)
+
+        def apply(password: str, reason: str) -> None:
+            self._services.reports.unsign(session, subject, password, reason=reason)
+
+        dialog = UnsignDialog(
+            apply, subject=subject, operator=session.user.display_name, parent=self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        self._toast(self.tr("已取消签署，报告退回未签署状态"), ToastKind.SUCCESS)
+        self.refresh()
+        self.open_experiment(subject)
+        self.signedExperiment.emit(subject)
 
     def verify_current(self) -> None:
         """重新验签当前报告：签名、证书、是否覆盖整个文件、文件哈希。"""
@@ -1098,6 +1124,7 @@ class ReportsPage(QWidget):
         self.verify_button.setText(self.tr("重新验签"))
         self.actions_card.set_title(self.tr("签署和导出"))
         self.sign_button.setText(self.tr("签署并生成 PDF"))
+        self.unsign_button.setText(self.tr("取消签署"))
         self.print_button.setText(self.tr("打印"))
         self.export_button.setText(self.tr("导出已签名 PDF"))
         self.excel_button.setText(self.tr("导出 Excel 数据…"))

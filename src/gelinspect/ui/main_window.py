@@ -677,6 +677,9 @@ class MainWindow(QMainWindow):
         history = self._pages.get("history")
         if isinstance(history, HistoryPage):
             history.refresh()
+        tube = self._pages.get("tube")
+        if isinstance(tube, TubeDetailPage) and tube.experiment_id == experiment_id:
+            tube.reload()
 
     def _on_experiment_started(self, experiment_id: str) -> None:
         """向导启动了试验：留在向导页的用户跳到试验监控页。"""

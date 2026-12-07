@@ -3308,10 +3308,6 @@
         <translation>目前帳號沒有報告簽署權限，請聯絡管理員授權。</translation>
     </message>
     <message>
-        <source>已经签署，可以重新验签或导出同一份文件。</source>
-        <translation>已經簽署，可以重新驗章或匯出同一份檔案。</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation>目前角色無此權限</translation>
     </message>
@@ -3380,10 +3376,6 @@
         <translation>可以簽署：全部待複核已處理，實驗已完成</translation>
     </message>
     <message>
-        <source>签署需要再次输入密码；后续复核将生成需重新签署的修订版。</source>
-        <translation>簽署需要再次輸入密碼；後續複核將產生需重新簽署的修訂版。</translation>
-    </message>
-    <message>
         <source>已发送到打印机（{pages} 页）</source>
         <translation>已傳送到印表機（{pages} 頁）</translation>
     </message>
@@ -3434,6 +3426,18 @@
     <message>
         <source>验证外部 PDF</source>
         <translation>驗證外部 PDF</translation>
+    </message>
+    <message>
+        <source>已经签署，可以重新验签或导出；如需调整结果，请先取消签署。</source>
+        <translation>已經簽署，可以重新驗簽或匯出；如需調整結果，請先取消簽署。</translation>
+    </message>
+    <message>
+        <source>签署需要再次输入密码；签署后结果和复核将被锁定。</source>
+        <translation>簽署需要再次輸入密碼；簽署後結果和覆核將被鎖定。</translation>
+    </message>
+    <message>
+        <source>已取消签署，报告退回未签署状态</source>
+        <translation>已取消簽署，報告退回未簽署狀態</translation>
     </message>
     <message>
         <source>时间</source>
@@ -3502,6 +3506,10 @@
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
         <translation>實驗完成並複核後，在這裡預覽、列印和簽署報告。可以先到歷史紀錄裡查看已有的實驗。</translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation>取消簽署</translation>
     </message>
     <message>
         <source>打印</source>
@@ -4410,8 +4418,8 @@
         <translation>登入密碼</translation>
     </message>
     <message>
-        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF，不能撤销。</source>
-        <translation>簽署後試驗的結果和複核將被鎖定，產生帶數位簽章的 PDF，不能撤銷。</translation>
+        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。</source>
+        <translation>簽署後試驗的結果和覆核將被鎖定，產生帶數位簽章的 PDF；如需修改需驗證密碼取消簽署。</translation>
     </message>
     <message>
         <source>取消</source>
@@ -5177,6 +5185,49 @@
     <message>
         <source>当前一排 8 支试管的实时画面</source>
         <translation>目前一排 8 支試管的即時畫面</translation>
+    </message>
+</context>
+<context>
+    <name>UnsignDialog</name>
+    <message>
+        <source>请填写取消签署的原因</source>
+        <translation>請填寫取消簽署的原因</translation>
+    </message>
+    <message>
+        <source>请输入当前登录密码</source>
+        <translation>請輸入目前登入密碼</translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation>取消簽署</translation>
+    </message>
+    <message>
+        <source>{operator} 即将取消 {subject} 的已签署状态。请填写原因并输入登录密码确认。</source>
+        <translation>{operator} 即將取消 {subject} 的已簽署狀態。請填寫原因並輸入登入密碼確認。</translation>
+    </message>
+    <message>
+        <source>取消签署原因（必填）</source>
+        <translation>取消簽署原因（必填）</translation>
+    </message>
+    <message>
+        <source>例如：发现单管人工复核有误，需要退回修改</source>
+        <translation>例如：發現單管人工覆核有誤，需要退回修改</translation>
+    </message>
+    <message>
+        <source>登录密码</source>
+        <translation>登入密碼</translation>
+    </message>
+    <message>
+        <source>原签署 PDF 与审计记录将完整保留；取消后试验退回已完成状态，可重新复核并签署新版本。</source>
+        <translation>原簽署 PDF 與稽核紀錄將完整保留；取消後試驗退回已完成狀態，可重新覆核並簽署新版本。</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>确认取消签署</source>
+        <translation>確認取消簽署</translation>
     </message>
 </context>
 <context>

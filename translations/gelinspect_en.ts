@@ -3308,10 +3308,6 @@
         <translation>This account cannot sign reports. Ask an administrator for access.</translation>
     </message>
     <message>
-        <source>已经签署，可以重新验签或导出同一份文件。</source>
-        <translation>Already signed. You can verify again or export the same file.</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation>Your role does not have this permission</translation>
     </message>
@@ -3380,10 +3376,6 @@
         <translation>Ready to sign: all tubes pending review have been handled and the experiment is complete</translation>
     </message>
     <message>
-        <source>签署需要再次输入密码；后续复核将生成需重新签署的修订版。</source>
-        <translation>Signing requires your password again. Later reviews create a revision that must be signed again.</translation>
-    </message>
-    <message>
         <source>已发送到打印机（{pages} 页）</source>
         <translation>Sent to the printer ({pages} page(s))</translation>
     </message>
@@ -3434,6 +3426,18 @@
     <message>
         <source>验证外部 PDF</source>
         <translation>Verify External PDF</translation>
+    </message>
+    <message>
+        <source>已经签署，可以重新验签或导出；如需调整结果，请先取消签署。</source>
+        <translation>Signed. You can re-verify or export; unsign first if results need adjustment.</translation>
+    </message>
+    <message>
+        <source>签署需要再次输入密码；签署后结果和复核将被锁定。</source>
+        <translation>Password confirmation required; results and manual reviews are locked after signing.</translation>
+    </message>
+    <message>
+        <source>已取消签署，报告退回未签署状态</source>
+        <translation>Signature cancelled; report reverted to unsigned state</translation>
     </message>
     <message>
         <source>时间</source>
@@ -3502,6 +3506,10 @@
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
         <translation>After an experiment is completed and reviewed, preview, print and sign its report here. You can look at existing experiments in History first.</translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation>Unsign</translation>
     </message>
     <message>
         <source>打印</source>
@@ -4410,8 +4418,8 @@
         <translation>Login password</translation>
     </message>
     <message>
-        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF，不能撤销。</source>
-        <translation>After signing, the experiment&apos;s results and review are locked and a digitally signed PDF is produced. This cannot be undone.</translation>
+        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。</source>
+        <translation>Results and manual reviews are locked after signing and a digitally signed PDF is generated. Unsigning requires password verification.</translation>
     </message>
     <message>
         <source>取消</source>
@@ -5177,6 +5185,49 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>当前一排 8 支试管的实时画面</source>
         <translation>Live view of the 8 tubes in the current row</translation>
+    </message>
+</context>
+<context>
+    <name>UnsignDialog</name>
+    <message>
+        <source>请填写取消签署的原因</source>
+        <translation>Please enter a reason for unsigning</translation>
+    </message>
+    <message>
+        <source>请输入当前登录密码</source>
+        <translation>Please enter your current login password</translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation>Unsign Report</translation>
+    </message>
+    <message>
+        <source>{operator} 即将取消 {subject} 的已签署状态。请填写原因并输入登录密码确认。</source>
+        <translation>{operator} is about to unsign {subject}. Enter a reason and your password to confirm.</translation>
+    </message>
+    <message>
+        <source>取消签署原因（必填）</source>
+        <translation>Reason for unsigning (required)</translation>
+    </message>
+    <message>
+        <source>例如：发现单管人工复核有误，需要退回修改</source>
+        <translation>e.g. Manual review error found, needs revision</translation>
+    </message>
+    <message>
+        <source>登录密码</source>
+        <translation>Login password</translation>
+    </message>
+    <message>
+        <source>原签署 PDF 与审计记录将完整保留；取消后试验退回已完成状态，可重新复核并签署新版本。</source>
+        <translation>Original signed PDF and audit records remain intact. Experiment reverts to completed for re-review and re-signing.</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>确认取消签署</source>
+        <translation>Confirm Unsign</translation>
     </message>
 </context>
 <context>

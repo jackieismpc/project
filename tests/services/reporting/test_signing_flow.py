@@ -653,3 +653,52 @@ def test_review_after_signature_is_a_revision_even_when_its_timestamp_ties_or_re
             "签署后复核被禁止",
         )
     assert caught.value.code is ServiceErrorCode.EXPERIMENT_SIGNED
+
+
+def test_unsign_requires_password_and_reason_audits_and_allows_review_then_resign(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    from gelinspect.domain.enums import Interpretation
+    from gelinspect.services.auth import InvalidCredentialsError
+    from gelinspect.services.review_service import ReviewService
+
+    stack = signing_stack
+    make_completed(stack)
+    service, _ = make_service(stack, tmp_path)
+    analyst = stack.login("analyst")
+    first = service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
+    assert first.record.revision == 1
+    assert first.path.name == "EXP-SAMPLE-0001.pdf"
+
+    # 空原因与错误密码均被拒绝
+    with pytest.raises(ServiceError) as bad_reason:
+        service.unsign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"], reason="   ")
+    assert bad_reason.value.code is ServiceErrorCode.REVIEW_NOTE_REQUIRED
+
+    with pytest.raises(InvalidCredentialsError):
+        service.unsign(analyst, "EXP-SAMPLE-0001", "wrong-pw", reason="需要修改")
+
+    # 正确密码与原因取消签署
+    unsigned = service.unsign(
+        analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"], reason="复核结论需调整"
+    )
+    assert unsigned.state is ExperimentState.COMPLETED
+    assert unsigned.signed_by is None and unsigned.signed_at is None
+    assert first.path.exists()  # 原 PDF 保留在磁盘
+    assert stack.audit(AuditAction.EXPERIMENT_UNSIGNED)
+
+    # 取消签署后允许重新复核，并重新签署为 _rev2.pdf
+    ReviewService(
+        stack.auth, stack.database, clock=lambda: SIGN_TIME + timedelta(hours=1)
+    ).review_tube(analyst, "EXP-SAMPLE-0001", 7, Interpretation.NEGATIVE, "取消签署后重新复核")
+    resigner, _ = make_service(stack, tmp_path, clock=lambda: SIGN_TIME + timedelta(hours=2))
+    second = resigner.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
+    assert second.record.revision == 2
+    assert second.record.supersedes_report_id == first.record.report_id
+    assert second.path.name == "EXP-SAMPLE-0001_rev2.pdf"
+    assert first.path.exists() and second.path.exists()
+
+    # 导入旧版已撤销 PDF 验签时，明确提示该版本已取消签署
+    imported = resigner.verify_imported_file(analyst, first.path)
+    assert imported.signature_status == "invalid"
+    assert "取消签署" in imported.message
