@@ -1,4 +1,5 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="zh_CN">
 <context>
     <name>AboutPage</name>
@@ -299,7 +300,7 @@
     </message>
     <message>
         <source>这条记录的内容与它的哈希不符，内容可能被改动。</source>
-        <translation>This record's content does not match its hash; it may have been altered.</translation>
+        <translation>This record&apos;s content does not match its hash; it may have been altered.</translation>
     </message>
     <message>
         <source>这条记录与上一条的哈希衔接不上，前一条可能被改动。</source>
@@ -1090,6 +1091,10 @@
         <translation>Review note</translation>
     </message>
     <message>
+        <source>（人工）</source>
+        <translation> (Manual)</translation>
+    </message>
+    <message>
         <source>评分</source>
         <translation>Score</translation>
     </message>
@@ -1539,8 +1544,8 @@
         <translation>Gel state: a score at or above the fully-gelled threshold means fully gelled, at or below the not-gelled threshold means not gelled, and anything in between means partially gelled.</translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；图像质量差、找不到试管、分析失败的试管一律待人工复核，不会默认判为阴性。</source>
-        <translation>Result: converted with the table below. Tubes with poor images, no tube found or a failed analysis always go to manual review and are never assumed negative.</translation>
+        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
+        <translation>Result: converted using the table below. Tubes with missing gel, poor image quality, tube not found, or analysis failure always require manual review and are never defaulted to negative.</translation>
     </message>
     <message>
         <source>凝固状态与阴阳性（当前配置）</source>
@@ -2304,7 +2309,7 @@
     </message>
     <message>
         <source>修改本次配置？</source>
-        <translation>Change this run's configuration?</translation>
+        <translation>Change this run&apos;s configuration?</translation>
     </message>
     <message>
         <source>修改试管配置会清空已录入的样品和管位，试剂校验结果会保留。</source>
@@ -2320,7 +2325,7 @@
     </message>
     <message>
         <source>本次实验配置</source>
-        <translation>This run's configuration</translation>
+        <translation>This run&apos;s configuration</translation>
     </message>
     <message>
         <source>模板已另存；当前实验草稿保留</source>
@@ -2420,7 +2425,7 @@
     </message>
     <message>
         <source>“{names}”必须是大于 0 的数字，或者留空</source>
-        <translation>"{names}" must be a number greater than 0, or empty</translation>
+        <translation>&quot;{names}&quot; must be a number greater than 0, or empty</translation>
     </message>
     <message>
         <source>、</source>
@@ -2428,7 +2433,7 @@
     </message>
     <message>
         <source>缺少鲎试剂标示灵敏度 λ，外加内毒素无法计算；请完成有效试剂校验。</source>
-        <translation>The LAL reagent's labeled sensitivity λ is missing, so the endotoxin spike cannot be calculated. Complete a valid reagent check.</translation>
+        <translation>The LAL reagent&apos;s labeled sensitivity λ is missing, so the endotoxin spike cannot be calculated. Complete a valid reagent check.</translation>
     </message>
     <message>
         <source>试管</source>
@@ -3119,7 +3124,7 @@
     </message>
     <message>
         <source>点击上方“新建录入”通过扫码或手动添加耗材</source>
-        <translation>Click "Add Consumable" above to scan or enter manually</translation>
+        <translation>Click &quot;Add Consumable&quot; above to scan or enter manually</translation>
     </message>
     <message>
         <source>已过期，锁定</source>
@@ -3338,8 +3343,8 @@
         <translation>No result</translation>
     </message>
     <message>
-        <source>（已复核）</source>
-        <translation> (reviewed)</translation>
+        <source>（人工）</source>
+        <translation> (Manual)</translation>
     </message>
     <message>
         <source>标示灵敏度 λ</source>
@@ -3692,7 +3697,7 @@
     </message>
     <message>
         <source>改动立即生效：对方已登录的会话马上按新角色的权限工作。</source>
-        <translation>Takes effect immediately: the user's signed-in session switches to the new role's permissions right away.</translation>
+        <translation>Takes effect immediately: the user&apos;s signed-in session switches to the new role&apos;s permissions right away.</translation>
     </message>
     <message>
         <source>取消</source>
@@ -3982,7 +3987,7 @@
     </message>
     <message>
         <source>“{field}”必须是大于 0 的数字</source>
-        <translation>"{field}" must be a number greater than 0</translation>
+        <translation>&quot;{field}&quot; must be a number greater than 0</translation>
     </message>
     <message>
         <source>起始时间必须早于结束时间</source>
@@ -4818,7 +4823,7 @@ Correct the configuration file and restart the application.</translation>
     </message>
     <message>
         <source>编辑本次试管配置</source>
-        <translation>Edit this run's tube configuration</translation>
+        <translation>Edit this run&apos;s tube configuration</translation>
     </message>
     <message>
         <source>编辑模板</source>
@@ -5161,10 +5166,6 @@ Correct the configuration file and restart the application.</translation>
         <translation>This tube has no analysis result yet</translation>
     </message>
     <message>
-        <source>已人工复核，以人工结论为准；算法原始结果保留</source>
-        <translation>Manually reviewed; the manual conclusion applies and the algorithm result is kept</translation>
-    </message>
-    <message>
         <source>未凝固 ≤ {low} · 部分凝固 · 完全凝固 ≥ {high}</source>
         <translation>Not gelled ≤ {low} · Partially gelled · Fully gelled ≥ {high}</translation>
     </message>
@@ -5257,18 +5258,6 @@ Correct the configuration file and restart the application.</translation>
         <translation>Experiment {id}</translation>
     </message>
     <message>
-        <source>检测结果：{algo} · 复核结论：{human}</source>
-        <translation>Detection result: {algo} · Review conclusion: {human}</translation>
-    </message>
-    <message>
-        <source>检测结果 · 需要人工复核后才能签署</source>
-        <translation>Detection result · Requires manual review before signing</translation>
-    </message>
-    <message>
-        <source>检测结果 · {v}</source>
-        <translation>Detection result · {v}</translation>
-    </message>
-    <message>
         <source>已由 {who} 于 {when} 复核为{v}。原因：{note}</source>
         <translation>Reviewed as {v} by {who} at {when}. Reason: {note}</translation>
     </message>
@@ -5311,6 +5300,22 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
         <translation>Detected tube count differs across frames; review the full-row image and video.</translation>
+    </message>
+    <message>
+        <source>{human}（人工）</source>
+        <translation>{human} (Manual)</translation>
+    </message>
+    <message>
+        <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
+        <translation>Machine result: {algo} ({auto}) · Manually reviewed; manual verdict applies</translation>
+    </message>
+    <message>
+        <source>机器判读：{algo} · 需要人工复核后才能签署</source>
+        <translation>Machine result: {algo} · Manual review required before signing</translation>
+    </message>
+    <message>
+        <source>机器判读 · {algo}</source>
+        <translation>Machine result · {algo}</translation>
     </message>
     <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
@@ -5645,7 +5650,7 @@ Correct the configuration file and restart the application.</translation>
     </message>
     <message>
         <source>文件的 SHA-256 与库里记录的不一致：文件被替换或改动过。</source>
-        <translation>The file's SHA-256 differs from the stored record: the file was replaced or modified.</translation>
+        <translation>The file&apos;s SHA-256 differs from the stored record: the file was replaced or modified.</translation>
     </message>
     <message>
         <source>文件无法解析：不是合法的 PDF，或内容已被破坏。</source>
@@ -5721,6 +5726,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>异常</source>
         <translation>Fault</translation>
+    </message>
+    <message>
+        <source>（人工）</source>
+        <translation> (Manual)</translation>
     </message>
 </context>
 <context>

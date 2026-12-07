@@ -60,6 +60,7 @@ _SOURCES: tuple[str, ...] = (
     str(QT_TRANSLATE_NOOP("Export", "复核人")),
     str(QT_TRANSLATE_NOOP("Export", "复核时间")),
     str(QT_TRANSLATE_NOOP("Export", "复核备注")),
+    str(QT_TRANSLATE_NOOP("Export", "（人工）")),
     str(QT_TRANSLATE_NOOP("Export", "评分")),
     str(QT_TRANSLATE_NOOP("Export", "置信度")),
     str(QT_TRANSLATE_NOOP("Export", "面积变化率 ΔA（%）")),

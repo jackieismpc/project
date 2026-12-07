@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from gelinspect.app_context import AppContext
 from gelinspect.ui.main_window import MainWindow
 from gelinspect.ui.pages.monitor_page import MonitorPage
-from gelinspect.ui.widgets.marks import WellState
+from gelinspect.ui.widgets.marks import StateCell, WellState
 from tests.ui.conftest import sign_in
 from tests.ui.test_report_center import finish_experiment, reports_of
 
@@ -63,7 +63,7 @@ def test_monitor_history_and_reports_keep_per_tube_review_and_signing_without_ru
     assert "lambda_c" not in monitor._fact_values  # noqa: SLF001
     rows = monitor.table.model.rows
     assert len(rows) == 18
-    assert any(isinstance(value, WellState) for row in rows for value in row.values())
+    assert any(isinstance(value, (WellState, StateCell)) for row in rows for value in row.values())
     assert any(column.key == "result" for column in monitor.table.model.columns)
     _assert_no_fixed_rule_text(monitor)
 

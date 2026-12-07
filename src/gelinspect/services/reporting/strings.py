@@ -90,7 +90,7 @@ SOURCES: dict[S, str] = {
     S.NEGATIVE: str(QT_TRANSLATE_NOOP("Report", "阴性")),
     S.PENDING: str(QT_TRANSLATE_NOOP("Report", "待复核")),
     S.NO_RESULT: str(QT_TRANSLATE_NOOP("Report", "无结果")),
-    S.REVIEWED: str(QT_TRANSLATE_NOOP("Report", "（已复核）")),
+    S.REVIEWED: str(QT_TRANSLATE_NOOP("Report", "（人工）")),
     S.LABELED_LAMBDA: str(QT_TRANSLATE_NOOP("Report", "标示灵敏度 λ")),
     S.IMAGES_TITLE: str(QT_TRANSLATE_NOOP("Report", "8 连图（每排翻转前、翻转后代表帧）")),
     S.ROW_N: str(QT_TRANSLATE_NOOP("Report", "第 {row} 排")),

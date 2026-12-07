@@ -117,7 +117,7 @@ def test_pdf_has_chinese_text_key_fields_and_embedded_bundled_font(
         "样品批号",
         "稀释倍数",
         "外加内毒素",
-        "阳性（已复核）",
+        "阳性（人工）",
         "本报告已使用数字签名，任何修改都会导致验签失败。",
         "© 厦门鲎试剂生物科技股份有限公司，未经许可不得复制。",
         "SHA-256",

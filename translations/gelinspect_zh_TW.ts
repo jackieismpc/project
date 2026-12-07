@@ -1,4 +1,5 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
 <TS version="2.1" language="zh_TW" sourcelanguage="zh_CN">
 <context>
     <name>AboutPage</name>
@@ -1090,6 +1091,10 @@
         <translation>複核備註</translation>
     </message>
     <message>
+        <source>（人工）</source>
+        <translation>（人工）</translation>
+    </message>
+    <message>
         <source>评分</source>
         <translation>評分</translation>
     </message>
@@ -1539,8 +1544,8 @@
         <translation>三態：Score 不低於完全凝固閾值為完全凝固，不高於未凝固閾值為未凝固，其餘為部分凝固。</translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；图像质量差、找不到试管、分析失败的试管一律待人工复核，不会默认判为阴性。</source>
-        <translation>陰陽性：按下表換算；影像品質差、找不到試管、分析失敗的試管一律待人工複核，不會預設判為陰性。</translation>
+        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
+        <translation>陰陽性：按下表換算；未檢測到凝膠、影像品質差、找不到試管、分析失敗等異常試管一律待人工覆核，不會預設判為陰性。</translation>
     </message>
     <message>
         <source>凝固状态与阴阳性（当前配置）</source>
@@ -3338,8 +3343,8 @@
         <translation>無結果</translation>
     </message>
     <message>
-        <source>（已复核）</source>
-        <translation>（已複核）</translation>
+        <source>（人工）</source>
+        <translation>（人工）</translation>
     </message>
     <message>
         <source>标示灵敏度 λ</source>
@@ -5161,10 +5166,6 @@
         <translation>這支試管還沒有分析結果</translation>
     </message>
     <message>
-        <source>已人工复核，以人工结论为准；算法原始结果保留</source>
-        <translation>已人工複核，以人工結論為準；演算法原始結果保留</translation>
-    </message>
-    <message>
         <source>未凝固 ≤ {low} · 部分凝固 · 完全凝固 ≥ {high}</source>
         <translation>未凝固 ≤ {low} · 部分凝固 · 完全凝固 ≥ {high}</translation>
     </message>
@@ -5257,18 +5258,6 @@
         <translation>實驗 {id}</translation>
     </message>
     <message>
-        <source>检测结果：{algo} · 复核结论：{human}</source>
-        <translation>檢測結果：{algo} · 複核結論：{human}</translation>
-    </message>
-    <message>
-        <source>检测结果 · 需要人工复核后才能签署</source>
-        <translation>檢測結果 · 需經人工複核後才能簽署</translation>
-    </message>
-    <message>
-        <source>检测结果 · {v}</source>
-        <translation>檢測結果 · {v}</translation>
-    </message>
-    <message>
         <source>已由 {who} 于 {when} 复核为{v}。原因：{note}</source>
         <translation>已由 {who} 於 {when} 複核為{v}。原因：{note}</translation>
     </message>
@@ -5311,6 +5300,22 @@
     <message>
         <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
         <translation>三幀偵測到試管數量不一致，請結合整排影像與錄影覆核</translation>
+    </message>
+    <message>
+        <source>{human}（人工）</source>
+        <translation>{human}（人工）</translation>
+    </message>
+    <message>
+        <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
+        <translation>機器原判：{algo}（{auto}） · 已人工覆核，以人工結論為準</translation>
+    </message>
+    <message>
+        <source>机器判读：{algo} · 需要人工复核后才能签署</source>
+        <translation>機器判讀：{algo} · 需要人工覆核後才能簽署</translation>
+    </message>
+    <message>
+        <source>机器判读 · {algo}</source>
+        <translation>機器判讀 · {algo}</translation>
     </message>
     <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
@@ -5721,6 +5726,10 @@
     <message>
         <source>异常</source>
         <translation>異常</translation>
+    </message>
+    <message>
+        <source>（人工）</source>
+        <translation>（人工）</translation>
     </message>
 </context>
 <context>

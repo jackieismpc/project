@@ -803,20 +803,21 @@ class TubeDetailPage(QWidget):
         if reviewed is not None:
             self.mark.set_state(interpretation_state(reviewed))
             self.verdict_title.setText(
-                self.tr("检测结果：{algo} · 复核结论：{human}").format(
-                    algo=algorithm, human=interpretation_label(reviewed)
+                self.tr("{human}（人工）").format(human=interpretation_label(reviewed))
+            )
+            self.verdict_sub.setText(
+                self.tr("机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准").format(
+                    algo=algorithm,
+                    auto=interpretation_label(result.auto_interpretation),
                 )
             )
-            self.verdict_sub.setText(self.tr("已人工复核，以人工结论为准；算法原始结果保留"))
         else:
             self.mark.set_state(interpretation_state(result.auto_interpretation))
-            self.verdict_title.setText(algorithm)
+            self.verdict_title.setText(interpretation_label(result.auto_interpretation))
             if result.needs_review:
-                sub = self.tr("检测结果 · 需要人工复核后才能签署")
+                sub = self.tr("机器判读：{algo} · 需要人工复核后才能签署").format(algo=algorithm)
             else:
-                sub = self.tr("检测结果 · {v}").format(
-                    v=interpretation_label(result.auto_interpretation)
-                )
+                sub = self.tr("机器判读 · {algo}").format(algo=algorithm)
             self.verdict_sub.setText(sub)
         basis = read_judgment(result.features)
         self.score_bar.set_value(result.score)

@@ -75,14 +75,14 @@ def _stamp(value: datetime | None, zone: tzinfo | None, fmt: str = "%Y-%m-%d %H:
 
 
 def result_text(texts: ReportTexts, row: ReportRowData) -> str:
-    """结果表“阴阳性”一列的文字，复核过的标注“已复核”。
+    """结果表“阴阳性”一列的文字，人工复核过的标注“（人工）”。
 
     Args:
         texts: 报告文字。
         row: 结果表的一行。
 
     Returns:
-        例如“阳性（已复核）”；没有结果时为“无结果”。
+        例如“阳性（人工）”；没有结果时为“无结果”。
     """
     if row.interpretation is Interpretation.POSITIVE:
         text = texts.s(S.POSITIVE)

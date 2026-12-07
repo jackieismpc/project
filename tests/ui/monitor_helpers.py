@@ -49,6 +49,7 @@ def open_context(tmp_path: Path, engine: dict[str, object] = FAST_ENGINE) -> App
         video=FAST_VIDEO,
         device={"backend": "simulation.sim_device:SimDevice"},
         engine=engine,
+        interpretation={"partially_gelled": "pending_review"},
     )
     return build_app_context(parse_config(config), clock=lambda: FIXED_NOW)
 

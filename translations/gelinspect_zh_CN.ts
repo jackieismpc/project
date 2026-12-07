@@ -1091,6 +1091,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>（人工）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>评分</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1540,7 +1544,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；图像质量差、找不到试管、分析失败的试管一律待人工复核，不会默认判为阴性。</source>
+        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3339,7 +3343,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>（已复核）</source>
+        <source>（人工）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5160,10 +5164,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>已人工复核，以人工结论为准；算法原始结果保留</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>未凝固 ≤ {low} · 部分凝固 · 完全凝固 ≥ {high}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5256,18 +5256,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>检测结果：{algo} · 复核结论：{human}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>检测结果 · 需要人工复核后才能签署</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>检测结果 · {v}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>已由 {who} 于 {when} 复核为{v}。原因：{note}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5309,6 +5297,22 @@
     </message>
     <message>
         <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{human}（人工）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器判读：{algo} · 需要人工复核后才能签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器判读 · {algo}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5719,6 +5723,10 @@
     </message>
     <message>
         <source>异常</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>（人工）</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

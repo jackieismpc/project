@@ -182,6 +182,7 @@ EXPORT_TEXTS: tuple[str, ...] = (
     "复核人",
     "复核时间",
     "复核备注",
+    "（人工）",
     "评分",
     "置信度",
     "面积变化率 ΔA（%）",
@@ -409,7 +410,11 @@ def write_results(
                     "" if result.gel_state is None else lab.gel_state(result.gel_state),
                     lab.interpretation(result.auto_interpretation),
                     lab.review_status(result.review_status),
-                    lab.interpretation(result.final_interpretation),
+                    (
+                        lab.interpretation(result.final_interpretation) + lab.text("（人工）")
+                        if result.review_status is ReviewStatus.REVIEWED
+                        else lab.interpretation(result.final_interpretation)
+                    ),
                     result.reviewed_by or "",
                     _stamp(result.reviewed_at),
                     result.review_note or "",

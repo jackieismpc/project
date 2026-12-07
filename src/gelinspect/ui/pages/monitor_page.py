@@ -79,7 +79,7 @@ from gelinspect.ui.widgets.data_table import Column, DataTable
 from gelinspect.ui.widgets.dialog import ConfirmDialog
 from gelinspect.ui.widgets.icons import IconLoader
 from gelinspect.ui.widgets.label import Label
-from gelinspect.ui.widgets.marks import WellState
+from gelinspect.ui.widgets.marks import StateCell, WellState
 from gelinspect.ui.widgets.plate_grid import PlateGrid, PlateLegend, plate_title
 from gelinspect.ui.widgets.replay_player import ReplayPlayer
 from gelinspect.ui.widgets.tabs import Tabs
@@ -690,6 +690,7 @@ class MonitorPage(QWidget):
             t.tube_no: well_state(self._status.get(t.tube_no)) for t in view.tubes
         }
         self.plate.set_states(states)
+        self.plate.set_reviewed(t.tube_no for t in view.tubes if t.reviewed)
         for index in range(1, ROW_COUNT + 1):
             if index not in self._rows:
                 self.plate.set_countdown(index, "")
@@ -706,7 +707,7 @@ class MonitorPage(QWidget):
                 "batch": t.batch_no or "",
                 "dilution": _plain(t.dilution_factor),
                 "spike": _plain(t.spiked_endotoxin),
-                "result": states[t.tube_no],
+                "result": StateCell(states[t.tube_no], manual=t.reviewed),
             }
             for t in view.tubes
         ]

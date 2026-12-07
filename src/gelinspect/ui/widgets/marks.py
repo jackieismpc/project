@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QPointF, QRectF, Qt
@@ -46,16 +47,41 @@ STATE_LABELS: dict[WellState, str] = {
 """状态的源文本（简体中文），翻译用 :func:`state_label`。"""
 
 
-def state_label(state: WellState) -> str:
+_MANUAL_SUFFIX = str(QT_TRANSLATE_NOOP("WellState", "（人工）"))
+
+
+def state_label(state: WellState, *, manual: bool = False) -> str:
     """状态的当前语言名称，用于无障碍名称、图例和表格。
 
     Args:
         state: 孔状态。
+        manual: 是否来自人工复核（仅阳性和阴性追加人工标记）。
 
     Returns:
         翻译后的名称。
     """
-    return QCoreApplication.translate("WellState", STATE_LABELS[state])
+    text = QCoreApplication.translate("WellState", STATE_LABELS[state])
+    if manual and state in (WellState.POSITIVE, WellState.NEGATIVE):
+        text += QCoreApplication.translate("WellState", _MANUAL_SUFFIX)
+    return text
+
+
+@dataclass(frozen=True, slots=True)
+class StateCell:
+    """表格状态列单元格值：孔状态加是否人工复核标记。
+
+    Attributes:
+        state: 孔状态。
+        manual: 是否来自人工复核。
+    """
+
+    state: WellState
+    manual: bool = False
+
+    @property
+    def label(self) -> str:
+        """单元格显示文字。"""
+        return state_label(self.state, manual=self.manual)
 
 
 def well_state_from_interpretation(value: Interpretation) -> WellState:
@@ -85,6 +111,7 @@ def paint_well(
     selected: bool = False,
     selectable: bool = False,
     hovered: bool = False,
+    manual: bool = False,
 ) -> None:
     """绘制一个孔。
 
@@ -98,6 +125,7 @@ def paint_well(
         selected: 选择模式下是否已选中。
         selectable: 是否处于选择模式（空孔使用选择样式）。
         hovered: 鼠标是否悬停。
+        manual: 是否为人工复核结果；仅在大孔位且为阳性或阴性时绘制右上角标。
     """
     c = tokens.colors
     painter.save()
@@ -164,6 +192,17 @@ def paint_well(
             painter.setFont(font)
         painter.setPen(text_color)
         painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), text)
+    if (
+        manual
+        and not selected
+        and rect.width() >= 20
+        and state in (WellState.POSITIVE, WellState.NEGATIVE)
+    ):
+        badge_r = max(3.5, min(5.0, rect.width() * 0.12))
+        badge_center = QPointF(rect.right() - badge_r * 0.65, rect.top() + badge_r * 0.65)
+        painter.setPen(QPen(QColor(c.surface), 1.5))
+        painter.setBrush(QColor(c.review))
+        painter.drawEllipse(badge_center, badge_r, badge_r)
     painter.restore()
 
 

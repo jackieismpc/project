@@ -64,4 +64,5 @@ def test_excel_headers_and_values_are_traditional_chinese(
     assert not {c for t in texts for c in t if not font.supportsCharacter(ord(c))}
     column = header.index("最終判讀")
     values = {row[column].value for row in results["單管結果"].iter_rows(min_row=2)}
-    assert values and values <= {"陽性", "陰性", "待複核"}
+    assert values and values <= {"陽性", "陰性", "待複核", "陽性（人工）", "陰性（人工）"}
+    assert "陽性（人工）" in values
