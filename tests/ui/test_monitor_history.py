@@ -125,7 +125,11 @@ def test_history_opens_a_finished_experiment_read_only(
     # 侧栏历史记录入口统一进入实验历史
     fast_window.shell.navigationRequested.emit("history")
     assert fast_window.current_route == "history"
-    history = fast_window.page("history")
+    from gelinspect.ui.pages.records_page import RecordsPage
+
+    records = fast_window.page("history")
+    assert isinstance(records, RecordsPage)
+    history = records.history_page
     assert isinstance(history, HistoryPage)
     assert history.table.row_count() == 1
     history.table.rowActivated.emit(0)

@@ -47,8 +47,12 @@ def test_history_and_audit_pages_with_data_fit(
     seed_audit(app_context, 130)
     use(window, language, lang, size)
     sign_in(qapp, window, "admin")
+    from gelinspect.ui.pages.records_page import RecordsPage
+
     window.navigate("history")
-    history = window.page("history")
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    history = records.history_page
     assert isinstance(history, HistoryPage)
     select_rows(history.table, [0, 1])
     assert overflow_report(window) == [], "历史（有数据，选中两行）"

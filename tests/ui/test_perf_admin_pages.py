@@ -229,7 +229,11 @@ def test_switching_pages_is_under_a_second_and_data_appears_in_time(
     for key in ("history", "audit", "users", "settings", "dashboard"):
         elapsed = timed(f"切页 {key}（首次，返回）", lambda key=key: window.navigate(key))  # type: ignore[misc]
         assert elapsed < LIMIT_SECONDS
-    history = window.page("history")
+    from gelinspect.ui.pages.records_page import RecordsPage
+
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    history = records.history_page
     audit = window.page("audit")
     users = window.page("users")
     settings = window.page("settings")
@@ -237,7 +241,7 @@ def test_switching_pages_is_under_a_second_and_data_appears_in_time(
     assert isinstance(users, UsersPage) and isinstance(settings, SettingsPage)
     # 再次切回：数据在 1 秒内显示出来（审计和设置的数据在后台线程里读）
     for key, page, ready in (
-        ("history", history, lambda: history.total == EXPERIMENT_COUNT),
+        ("history", records, lambda: history.total == EXPERIMENT_COUNT),
         ("audit", audit, lambda: not audit.loading and audit.total >= AUDIT_COUNT),
         ("users", users, lambda: bool(users.records())),
         ("settings", settings, lambda: not settings.previewing),

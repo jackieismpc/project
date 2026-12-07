@@ -51,6 +51,10 @@ def test_monitor_history_and_reports_keep_per_tube_review_and_signing_without_ru
 ) -> None:
     experiment_id = finish_experiment(qapp, fast_window, fast_context)
     sign_in(qapp, fast_window, "analyst")
+    from tests.signature_helper import provision_test_signature
+
+    assert fast_context.config is not None
+    provision_test_signature(fast_context.database, fast_context.config.data_dir, "analyst")
 
     assert fast_window.open_experiment(experiment_id)
     monitor = fast_window.page("monitor")

@@ -79,7 +79,7 @@ class SignaturePad(QWidget):
         scale = min(sx, sy)
         for width, points in self._strokes:
             pen = QPen(
-                QColor("#111111"),
+                QColor(17, 17, 17),
                 max(2.0, width * scale),
                 Qt.PenStyle.SolidLine,
                 Qt.PenCapStyle.RoundCap,
@@ -122,17 +122,17 @@ class SignaturePad(QWidget):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.fillRect(self.rect(), QColor("#FFFFFF"))
-        painter.setPen(QPen(QColor("#D0D7DE"), 1))
+        painter.fillRect(self.rect(), Qt.GlobalColor.white)
+        painter.setPen(QPen(QColor(208, 215, 222), 1))
         painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 6, 6)
         baseline_y = round(self.height() * 0.72)
-        painter.setPen(QPen(QColor("#E5E7EB"), 1, Qt.PenStyle.DashLine))
+        painter.setPen(QPen(QColor(229, 231, 235), 1, Qt.PenStyle.DashLine))
         painter.drawLine(16, baseline_y, max(16, self.width() - 16), baseline_y)
 
         for width, points in self._strokes:
             painter.setPen(
                 QPen(
-                    QColor("#111111"),
+                    QColor(17, 17, 17),
                     width,
                     Qt.PenStyle.SolidLine,
                     Qt.PenCapStyle.RoundCap,
@@ -143,7 +143,7 @@ class SignaturePad(QWidget):
         if self._active_points:
             painter.setPen(
                 QPen(
-                    QColor("#111111"),
+                    QColor(17, 17, 17),
                     self._pen_width,
                     Qt.PenStyle.SolidLine,
                     Qt.PenCapStyle.RoundCap,

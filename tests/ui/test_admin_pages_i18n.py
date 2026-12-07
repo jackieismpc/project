@@ -74,7 +74,11 @@ def test_the_four_pages_are_fully_english_in_english(
         settle(qapp)
         # 审计的操作记录是库里存的原文（数据），不算界面文字；数据在表格里，不在这里的标签里
         assert chinese_left(page) == [], key
-    history = window.page("history")
+    from gelinspect.ui.pages.records_page import RecordsPage
+
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    history = records.history_page
     assert isinstance(history, HistoryPage)
     assert not history.table.is_empty_state_visible()  # 有数据，没有空状态
     history.batch_edit.setText("nothing")
