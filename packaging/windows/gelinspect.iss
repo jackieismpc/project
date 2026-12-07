@@ -1,14 +1,14 @@
 ; GelInspect 的 Windows 安装程序（Inno Setup 6，可选）。
 ;
 ; 先构建正式包：  uv run python scripts/build.py
-; 再编译安装程序："C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 packaging\windows\gelinspect.iss
+; 再编译安装程序："C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.2.0 packaging\windows\gelinspect.iss
 ; 输出：dist\GelInspect-<版本>-windows-setup.exe
 ;
 ; 默认按当前用户安装到 %LOCALAPPDATA%\Programs\GelInspect，安装向导允许选择目录；
 ; Windows业务数据位于程序目录下的 data\，卸载时**不删除**数据。
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 
 [Setup]

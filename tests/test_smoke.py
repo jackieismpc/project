@@ -6,9 +6,9 @@ from gelinspect import __version__
 from gelinspect.__main__ import main
 
 
-def test_version_is_0_1_0() -> None:
-    """包版本号应为 0.1.0。"""
-    assert __version__ == "0.1.0"
+def test_version_is_0_2_0() -> None:
+    """包版本号应为 0.2.0。"""
+    assert __version__ == "0.2.0"
 
 
 def test_main_version_flag_prints_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -16,4 +16,4 @@ def test_main_version_flag_prints_version(capsys: pytest.CaptureFixture[str]) ->
     with pytest.raises(SystemExit) as exc_info:
         main(["--version"])
     assert exc_info.value.code == 0
-    assert "0.1.0" in capsys.readouterr().out
+    assert "0.2.0" in capsys.readouterr().out

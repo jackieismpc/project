@@ -36,14 +36,14 @@
 
 针对算法端实际产出的 `result.json`（含 `20261125_094748` 等双帧综合评分格式与早期单帧面积格式），`src/gelinspect/infrastructure/analysis/algorithm_json.py` 已提供通用 Pydantic 解析与契约转换器：
 
-- `prediction` 映射：`positive` → `OK + FULLY_GELLED`；`negative` → `OK + NOT_GELLED`；`REVIEW`（复核区间）→ `OK + PARTIALLY_GELLED`；`REVIEW` 且 `t2_instance is None`（缺帧/未匹配）→ `GEL_MISSING + state=None`（严格将缺失侧特征置 `None`）。
+- `prediction` 映射：`positive` → `OK + FULLY_GELLED`；`negative` → `OK + NOT_GELLED`；`REVIEW`（有融合评分）→ `OK + PARTIALLY_GELLED`（软件默认判为阳性）；`REVIEW` 且无融合评分（如掩码缺失无法算分）→ `LOW_QUALITY + state=None`（待复核）；凝胶缺失（如 `orig_instance is None` 或 `t2_instance is None`）→ `GEL_MISSING + state=None`（严格将缺失侧特征置 `None`，软件侧一律判为待复核）。
 - 掩码匹配：算法端 YOLO 独立检出的 `tube_inst` 与 `gel_inst` 序号不一定一致，适配器按空间包含率与 x 质心距离为每个凝胶掩码匹配对应的试管掩码。
 - 扩展特征保留：`fill_ratio_t0`、`height_norm_t2`、`curvature_t2`、`fill_score`、`height_score`、`flatness_score`、`x_center`、`raw_prediction` 等写入 `GelFeatures.extra` 随结果入库和诊断包归档。
 - 本地 `inspection/`（当前临时纳入仓库并随 `scripts/build.py` 一起打包，正式版本发布前统一清理）可通过 `uv run gelinspect --config simulation/config.inspection.yaml` 回放，编译打包后可在设置页选择安装目录下的 `config/config.inspection.yaml` 切换，支持 `best_fit` / `sequential` 排号映射与 `tube_not_found` / `cycle` 缺失策略。
 
 ## 3. 检测方法与验收输入
 
-当前内置灵敏度复核为18管；干扰28管；限度8管并支持10管复试；半定量20管；通用96管。这些都是可调整的起始配置，不构成强制管数、布局或合规判定规则。实际规则由使用人员确定；软件保留逐管阳性／阴性和人工复核，部分凝固、质量异常或识别失败保留待复核等处理状态，不默认判阴性。
+当前内置灵敏度复核为18管；干扰28管；限度8管并支持10管复试；半定量20管；通用96管。这些都是可调整的起始配置，不构成强制管数、布局或合规判定规则。实际规则由使用人员确定；软件保留逐管阳性／阴性和人工复核，部分凝固默认判为阳性，未检测到凝胶、质量异常或识别失败保留待复核等处理状态，不默认判阴性；人工复核后的结果在界面与报告中标注 `阳性（人工）` / `阴性（人工）`。
 
 需甲方提供：各实验实际操作规程、浓度与平行数、对照和无效／待定条件、不连续阴阳系列处理、MVD／限值口径、异常恢复后是否允许重复翻转，以及数据保留与归档要求。已批准的软件权限、菜单和修订报告行为不再作为待决定问题。
 
@@ -145,7 +145,7 @@ class GelAnalyzer(Protocol):
 | `status` | 含义 | `state` | `score`、`confidence` | `masks` | `message` | 软件的处理 |
 |---|---|---|---|---|---|---|
 | `ok` | 分析成功 | **必填** | 可选 | **必填** | 可选 | 按映射规则判读 |
-| `gel_missing` | 翻转前或翻转后凝胶缺失 | 可选 | 可选 | 可选 | 可选 | 有 `state` 时按映射规则判读，否则待复核 |
+| `gel_missing` | 翻转前或翻转后凝胶缺失 | 可选 | 可选 | 可选 | 可选 | 一律待复核（软件不采信 `state`） |
 | `low_quality` | 图像质量不足 | 可选，软件不采信 | 可选 | 可选 | **必填** | 待复核 |
 | `tube_not_found` | 未找到试管 | 必须为 `None` | 必须为 `None` | 必须为 `None` | **必填** | 待复核 |
 | `failed` | 该支分析失败 | 必须为 `None` | 必须为 `None` | 必须为 `None` | **必填** | 待复核 |
@@ -170,7 +170,7 @@ class GelAnalyzer(Protocol):
 - 缺失的一侧：`area_*`、`centroid_*`、`axial_*` 和 `masks.gel_*` 都必须为 `None`。
 - 任意一侧缺失：`delta_area_pct` 和 `delta_s` 都必须为 `None`。
 - `sigma_area`、`sigma_axial` 由算法决定是否给出。
-- 未凝固样本常见的凝胶缺失是正常结果，不是失败。请用 `gel_missing` 加 `state=not_gelled` 表达。
+- 算法输出 `gel_missing` 时，软件适配器层统一将 `state` 置为 `None` 并转入待复核（不要求修改算法端本身，不默认判为阴性）。
 
 ### `TubeMasks`
 
