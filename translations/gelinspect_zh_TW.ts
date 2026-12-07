@@ -3990,6 +3990,14 @@
         <translation>已取消產生診斷套件；未留下不完整的 ZIP 檔案。</translation>
     </message>
     <message>
+        <source>保存设置</source>
+        <translation>儲存設定</translation>
+    </message>
+    <message>
+        <source>放弃修改</source>
+        <translation>放棄修改</translation>
+    </message>
+    <message>
         <source>个人外观</source>
         <translation>個人外觀</translation>
     </message>
@@ -4000,6 +4008,10 @@
     <message>
         <source>孵育</source>
         <translation>孵育</translation>
+    </message>
+    <message>
+        <source>点击“保存设置”后校验并保存；重启后生效。</source>
+        <translation>點擊「儲存設定」後校驗並儲存；重啟後生效。</translation>
     </message>
     <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
@@ -4028,6 +4040,30 @@
     <message>
         <source>仪器与数据</source>
         <translation>儀器與資料</translation>
+    </message>
+    <message>
+        <source>放弃未保存的设置？</source>
+        <translation>放棄未儲存的設定？</translation>
+    </message>
+    <message>
+        <source>当前有未保存的设置修改，离开将丢失这些改动。</source>
+        <translation>目前有未儲存的設定修改，離開將遺失這些變動。</translation>
+    </message>
+    <message>
+        <source>放弃并离开</source>
+        <translation>放棄並離開</translation>
+    </message>
+    <message>
+        <source>外观设置保存失败。</source>
+        <translation>外觀設定儲存失敗。</translation>
+    </message>
+    <message>
+        <source>设置已保存。</source>
+        <translation>設定已儲存。</translation>
+    </message>
+    <message>
+        <source>设置已保存</source>
+        <translation>設定已儲存</translation>
     </message>
     <message>
         <source>设置未保存，请修正标出的内容。</source>
@@ -4072,10 +4108,6 @@
     <message>
         <source>导入…</source>
         <translation>匯入…</translation>
-    </message>
-    <message>
-        <source>选择后自动校验并保存；重启后生效。</source>
-        <translation>選擇後自動驗證並儲存；重新啟動後生效。</translation>
     </message>
     <message>
         <source>诊断包</source>
@@ -4148,10 +4180,6 @@
     <message>
         <source>无法读取外观设置。</source>
         <translation>無法讀取外觀設定。</translation>
-    </message>
-    <message>
-        <source>外观设置保存失败，已恢复上次设置。</source>
-        <translation>外觀設定無法儲存，已還原為上次設定。</translation>
     </message>
     <message>
         <source>当前账号只能查看设置，修改需要仪器与维护权限。</source>

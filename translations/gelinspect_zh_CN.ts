@@ -3990,6 +3990,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>保存设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃修改</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>个人外观</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4000,6 +4008,10 @@
     <message>
         <source>孵育</source>
         <translation>孵育</translation>
+    </message>
+    <message>
+        <source>点击“保存设置”后校验并保存；重启后生效。</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
@@ -4027,6 +4039,30 @@
     </message>
     <message>
         <source>仪器与数据</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃未保存的设置？</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前有未保存的设置修改，离开将丢失这些改动。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃并离开</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>外观设置保存失败。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>设置已保存。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>设置已保存</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4071,10 +4107,6 @@
     </message>
     <message>
         <source>导入…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>选择后自动校验并保存；重启后生效。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4148,10 +4180,6 @@
     <message>
         <source>无法读取外观设置。</source>
         <translation>无法读取外观设置。</translation>
-    </message>
-    <message>
-        <source>外观设置保存失败，已恢复上次设置。</source>
-        <translation>外观设置保存失败，已恢复上次设置。</translation>
     </message>
     <message>
         <source>当前账号只能查看设置，修改需要仪器与维护权限。</source>

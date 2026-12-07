@@ -68,6 +68,7 @@ from gelinspect.ui.widgets.badge import BadgeTone, StatusBadge
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
 from gelinspect.ui.widgets.date_edit import OptionalDateEdit
+from gelinspect.ui.widgets.dialog import ConfirmDialog
 from gelinspect.ui.widgets.imaging import bgr_to_qimage
 from gelinspect.ui.widgets.label import Label
 from gelinspect.ui.widgets.toast import Toast, ToastKind
@@ -161,6 +162,7 @@ class SettingsPage(QWidget):
         self._saved_draft: SettingsDraft | None = None
         self._loading_appearance = False
         self._appearance_preferences = AppearancePreferences()
+        self._saved_runtime: tuple[str, str, str] = ("simulation", "", "")
         self._preview_token: int | None = None
         self._previewing = False
         self._runner = BackgroundRunner(self)
@@ -183,9 +185,13 @@ class SettingsPage(QWidget):
         top.setSpacing(12)
         self.title = Label("", "h1")
         self.readonly_badge = StatusBadge("", BadgeTone.NEUTRAL)
+        self.reset_button = Button("", ButtonVariant.SECONDARY, icon="rotate-ccw")
+        self.save_button = Button("", ButtonVariant.PRIMARY, icon="check")
         top.addWidget(self.title)
         top.addWidget(self.readonly_badge)
         top.addStretch(1)
+        top.addWidget(self.reset_button)
+        top.addWidget(self.save_button)
         column.addLayout(top)
 
         self.banner = Banner()
@@ -204,8 +210,10 @@ class SettingsPage(QWidget):
             self.font_scale_box.addItem("", scale)
         self.appearance_message = Label("", "meta")
         self.appearance_message.setWordWrap(True)
-        self.palette_box.currentIndexChanged.connect(self._on_appearance_changed)
-        self.font_scale_box.currentIndexChanged.connect(self._on_appearance_changed)
+        self.palette_box.currentIndexChanged.connect(self._on_dirty_changed)
+        self.font_scale_box.currentIndexChanged.connect(self._on_dirty_changed)
+        self.save_button.clicked.connect(self.save)
+        self.reset_button.clicked.connect(self.discard_changes)
         self.personal_card.body.addWidget(self.palette_label)
         self.personal_card.body.addWidget(self.palette_box)
         self.personal_card.body.addWidget(self.font_scale_label)
@@ -345,7 +353,7 @@ class SettingsPage(QWidget):
         config_button.clicked.connect(
             lambda _checked=False: self.browse_runtime_path("config_path")
         )
-        config_edit.editingFinished.connect(self.save_runtime_selection)
+        config_edit.textChanged.connect(self._on_dirty_changed)
         self.runtime_custom_row.setVisible(False)
 
         self.runtime_data_label = Label("", "lab")
@@ -360,7 +368,7 @@ class SettingsPage(QWidget):
         self.runtime_paths["data_dir"] = data_edit
         self.runtime_browse["data_dir"] = data_button
         data_button.clicked.connect(lambda _checked=False: self.browse_runtime_path("data_dir"))
-        data_edit.editingFinished.connect(self.save_runtime_selection)
+        data_edit.textChanged.connect(self._on_dirty_changed)
 
         self.runtime_hint = Label("", "meta")
         self.runtime_hint.setWordWrap(True)
@@ -406,18 +414,12 @@ class SettingsPage(QWidget):
         column.addStretch(1)
 
         for name in _TEXT_FIELDS:
-            self.fields[name].edit.editingFinished.connect(
-                lambda field=name: self._save_fields({field})
-            )
-        self.encrypt_box.toggled.connect(lambda _checked: self._save_fields({"encrypt_exports"}))
+            self.fields[name].edit.textChanged.connect(self._on_dirty_changed)
+        self.encrypt_box.toggled.connect(self._on_dirty_changed)
         self.type_box.currentIndexChanged.connect(self._on_video_type_changed)
-        self.path_edit.editingFinished.connect(
-            lambda: self._save_fields({"video_input", "video_path"})
-        )
+        self.path_edit.textChanged.connect(self._on_dirty_changed)
         self.exposure_mode_box.currentIndexChanged.connect(self._on_exposure_mode_changed)
-        self.exposure_us_edit.editingFinished.connect(
-            lambda: self._save_fields({"camera_exposure_auto", "camera_exposure_us"})
-        )
+        self.exposure_us_edit.textChanged.connect(self._on_dirty_changed)
         self.browse_button.clicked.connect(self.browse)
         self.preview_button.clicked.connect(self.preview)
         for name in ("temperature_target_c", "temperature_tolerance_c"):
@@ -484,8 +486,11 @@ class SettingsPage(QWidget):
             self._view = None
             self._editable = False
             self._locked = False
+            self._saved_draft = None
+            self._saved_runtime = ("simulation", "", "")
             self.banner.clear()
             self.readonly_badge.hide()
+            self._update_dirty_buttons()
             return
         try:
             self._view = self._services.settings.current(session)
@@ -511,6 +516,7 @@ class SettingsPage(QWidget):
         self.save_message.setText("")
         self._fill_runtime_selection()
         self._apply_enabled()
+        self._update_dirty_buttons()
         self.preview_current()
 
     def _load_appearance(self, session: Session) -> None:
@@ -532,41 +538,144 @@ class SettingsPage(QWidget):
             )
         finally:
             self._loading_appearance = False
+        self._update_dirty_buttons()
 
-    def _on_appearance_changed(self, _index: int = -1) -> None:
-        """选择配色或字号后立即保存并应用；失败时恢复上次保存值。"""
-        if self._loading_appearance:
+    def _current_appearance(self) -> AppearancePreferences:
+        return AppearancePreferences(
+            palette=str(self.palette_box.currentData() or "teal"),
+            font_scale=str(self.font_scale_box.currentData() or "system"),
+        )
+
+    def _current_runtime(self) -> tuple[str, str, str]:
+        profile = str(self.runtime_profile_box.currentData() or "simulation")
+        config_path = self.runtime_paths["config_path"].text() if profile == "custom" else ""
+        data_dir = self.runtime_paths["data_dir"].text()
+        return (profile, config_path, data_dir)
+
+    def is_dirty(self) -> bool:
+        """当前界面是否有尚未保存的设置修改。"""
+        if self._session is None:
+            return False
+        if self._current_appearance() != self._appearance_preferences:
+            return True
+        if self._editable and self._saved_draft is not None:
+            if self.draft() != self._saved_draft:
+                return True
+            if self._current_runtime() != self._saved_runtime:
+                return True
+        return False
+
+    def _on_dirty_changed(self, *_args: object) -> None:
+        if self._loading_appearance or self._loading_settings:
             return
+        self._update_dirty_buttons()
+
+    def _update_dirty_buttons(self) -> None:
+        dirty = self.is_dirty()
+        self.save_button.setVisible(self._session is not None)
+        self.reset_button.setVisible(self._session is not None)
+        self.save_button.setEnabled(dirty)
+        self.reset_button.setEnabled(dirty)
+
+    def discard_changes(self) -> None:
+        """放弃未保存修改，恢复到最近一次保存的设置。"""
         session = self._session
         if session is None:
             return
-        preferences = AppearancePreferences(
-            palette=str(self.palette_box.currentData()),
-            font_scale=str(self.font_scale_box.currentData()),
-        )
-        if preferences == self._appearance_preferences:
-            return
+        self._loading_appearance = True
         try:
-            self._services.appearance.save(session.user.username, preferences)
-        except (OSError, AppearanceSettingsError):
-            _log.exception("APPEARANCE_SAVE_FAILED")
-            self._loading_appearance = True
+            self.palette_box.setCurrentIndex(
+                self.palette_box.findData(self._appearance_preferences.palette)
+            )
+            self.font_scale_box.setCurrentIndex(
+                self.font_scale_box.findData(self._appearance_preferences.font_scale)
+            )
+            self.appearance_message.setText("")
+        finally:
+            self._loading_appearance = False
+        if self._saved_draft is not None:
+            self._loading_settings = True
             try:
-                self.palette_box.setCurrentIndex(
-                    self.palette_box.findData(self._appearance_preferences.palette)
-                )
-                self.font_scale_box.setCurrentIndex(
-                    self.font_scale_box.findData(self._appearance_preferences.font_scale)
-                )
+                self._fill(self._saved_draft)
+                profile, config_path, data_dir = self._saved_runtime
+                idx = self.runtime_profile_box.findData(profile)
+                self.runtime_profile_box.setCurrentIndex(idx if idx >= 0 else 1)
+                self.runtime_custom_row.setVisible(profile == "custom")
+                self.runtime_paths["config_path"].setText(config_path)
+                self.runtime_paths["data_dir"].setText(data_dir)
             finally:
-                self._loading_appearance = False
-            self.appearance_message.setText(self.tr("外观设置保存失败，已恢复上次设置。"))
-            return
-        self._appearance_preferences = preferences
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
-            apply_appearance(app, preferences)
-        self.appearance_message.setText("")
+                self._loading_settings = False
+            self._clear_errors()
+            self.save_message.setText("")
+        self._apply_enabled()
+        self._update_dirty_buttons()
+
+    def confirm_leave(self) -> bool:
+        """离开设置页前若有未保存修改，弹出确认。"""
+        if not self.is_dirty():
+            return True
+        if not ConfirmDialog.ask(
+            self,
+            self.tr("放弃未保存的设置？"),
+            self.tr("当前有未保存的设置修改，离开将丢失这些改动。"),
+            confirm_text=self.tr("放弃并离开"),
+        ):
+            return False
+        self.discard_changes()
+        return True
+
+    def save(self) -> bool:
+        """显式保存当前所有有权限且已修改的设置项。"""
+        session = self._session
+        if session is None:
+            return False
+        saved_any = False
+        appearance_target = self._current_appearance()
+        if appearance_target != self._appearance_preferences:
+            try:
+                self._services.appearance.save(session.user.username, appearance_target)
+            except (OSError, AppearanceSettingsError):
+                _log.exception("APPEARANCE_SAVE_FAILED")
+                self.appearance_message.setText(self.tr("外观设置保存失败。"))
+                return False
+            self._appearance_preferences = appearance_target
+            app = QApplication.instance()
+            if isinstance(app, QApplication):
+                apply_appearance(app, appearance_target)
+            self.appearance_message.setText("")
+            saved_any = True
+
+        if self._editable and self._saved_draft is not None:
+            self._clear_errors()
+            entered = self.draft()
+            if entered != self._saved_draft:
+                try:
+                    result = self._services.settings.save(session, entered)
+                except SettingsError as error:
+                    self._show_problems(list(error.problems))
+                    return False
+                except (AuthError, ServiceError, StorageBusyError) as error:
+                    self._fail(error)
+                    self.save_message.setText(self._error_text(error))
+                    return False
+                idle_changed = entered.idle_lock_minutes != self._saved_draft.idle_lock_minutes
+                self._saved_draft = SettingsDraft.from_settings(result.settings)
+                self._update_diagnostic_dates(result.settings.retention_days)
+                if idle_changed:
+                    self.idleLockChanged.emit(float(result.settings.idle_lock_minutes))
+                saved_any = True
+
+            if self._current_runtime() != self._saved_runtime:
+                if not self.save_runtime_selection():
+                    return False
+                saved_any = True
+
+        self._apply_enabled()
+        self._update_dirty_buttons()
+        if saved_any:
+            self.save_message.setText(self.tr("设置已保存。"))
+            Toast.show_message(self.window(), self.tr("设置已保存"), ToastKind.SUCCESS)
+        return True
 
     def draft(self) -> SettingsDraft:
         """按输入框当前内容生成草稿（保存前由服务层校验）。
@@ -600,7 +709,7 @@ class SettingsPage(QWidget):
         return VideoInput(self.type_box.currentData())
 
     def set_video_input(self, kind: VideoInput, path: str = "") -> None:
-        """更新视频输入控件；完整有效的选择会立即自动保存。
+        """更新视频输入控件（需点击保存设置才持久化）。
 
         Args:
             kind: 类型。
@@ -611,8 +720,7 @@ class SettingsPage(QWidget):
         self.type_box.blockSignals(False)
         self.path_edit.setText(path)
         self._on_type_changed()
-        if kind is VideoInput.CONFIG or path.strip():
-            self._save_fields({"video_input", "video_path"})
+        self._update_dirty_buttons()
 
     def _fill(self, draft: SettingsDraft) -> None:
         for name, field in self.fields.items():
@@ -633,19 +741,21 @@ class SettingsPage(QWidget):
     def _fill_runtime_selection(self) -> None:
         selection = self._services.settings.runtime_selection()
         profile = selection.get("profile", "simulation")
-        index = self.runtime_profile_box.findData(profile)
-        self.runtime_profile_box.setCurrentIndex(index if index >= 0 else 1)
-        self.runtime_custom_row.setVisible(self.runtime_profile_box.currentData() == "custom")
-        self.runtime_paths["config_path"].setText(selection.get("config_path", ""))
-        self.runtime_paths["data_dir"].setText(selection.get("data_dir", ""))
+        self._loading_settings = True
+        try:
+            index = self.runtime_profile_box.findData(profile)
+            self.runtime_profile_box.setCurrentIndex(index if index >= 0 else 1)
+            self.runtime_custom_row.setVisible(self.runtime_profile_box.currentData() == "custom")
+            self.runtime_paths["config_path"].setText(selection.get("config_path", ""))
+            self.runtime_paths["data_dir"].setText(selection.get("data_dir", ""))
+        finally:
+            self._loading_settings = False
+        self._saved_runtime = self._current_runtime()
 
     def _on_runtime_profile_changed(self) -> None:
         is_custom = self.runtime_profile_box.currentData() == "custom"
         self.runtime_custom_row.setVisible(is_custom)
-        if self._loading_settings:
-            return
-        if not is_custom or self.runtime_paths["config_path"].text().strip():
-            self.save_runtime_selection()
+        self._on_dirty_changed()
 
     def _apply_enabled(self) -> None:
         editable = self._editable
@@ -738,17 +848,13 @@ class SettingsPage(QWidget):
 
     def _on_video_type_changed(self) -> None:
         self._on_type_changed()
-        if not self._loading_settings and (
-            self.video_input() is VideoInput.CONFIG or self.path_edit.text().strip()
-        ):
-            self._save_fields({"video_input", "video_path"})
+        self._on_dirty_changed()
 
     def _on_exposure_mode_changed(self) -> None:
         video_enabled = self._editable and not self._locked
         manual_exposure = self.exposure_mode_box.currentData() in ("", "off")
         self.exposure_us_edit.setEnabled(video_enabled and manual_exposure)
-        if not self._loading_settings:
-            self._save_fields({"camera_exposure_auto", "camera_exposure_us"})
+        self._on_dirty_changed()
 
     # ------------------------------------------------------------------ 保存
 
@@ -850,8 +956,7 @@ class SettingsPage(QWidget):
             self.save_runtime_selection()
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
-        """离开设置页时保存已经完成编辑的有效值。"""
-        self._save_pending_fields()
+        """离开设置页时停止后台容量统计刷新。"""
         self._capacity_timer.stop()
         super().hideEvent(event)
 
@@ -872,7 +977,7 @@ class SettingsPage(QWidget):
             )
         if chosen:
             self.path_edit.setText(chosen)
-            self._save_fields({"video_input", "video_path"})
+            self._update_dirty_buttons()
             self.preview()
 
     def browse_runtime_path(self, key: str) -> None:
@@ -889,13 +994,13 @@ class SettingsPage(QWidget):
             )
         if chosen:
             self.runtime_paths[key].setText(chosen)
-            self.save_runtime_selection()
+            self._update_dirty_buttons()
 
-    def save_runtime_selection(self) -> None:
-        """校验并自动暂存启动路径。"""
+    def save_runtime_selection(self) -> bool:
+        """校验并暂存启动路径（重启后生效）。"""
         session = self._session
         if self._loading_settings or session is None or not self._editable or self._locked:
-            return
+            return False
         profile = str(self.runtime_profile_box.currentData() or "simulation")
         config_path = self.runtime_paths["config_path"].text() if profile == "custom" else ""
         data_dir = self.runtime_paths["data_dir"].text()
@@ -906,7 +1011,8 @@ class SettingsPage(QWidget):
             and (profile != "custom" or config_path == current.get("config_path"))
             and self._services.settings.runtime_selection_is_saved(current)
         ):
-            return
+            self._saved_runtime = self._current_runtime()
+            return True
         try:
             self._services.settings.save_runtime_selection(
                 session,
@@ -917,7 +1023,9 @@ class SettingsPage(QWidget):
         except (AuthError, ServiceError, StorageBusyError) as error:
             detail = str(error) if isinstance(error, ServiceError) else self._error_text(error)
             self.save_message.setText(self.tr("启动配置无法保存：{reason}").format(reason=detail))
-            return
+            return False
+        self._saved_runtime = self._current_runtime()
+        return True
         saved = self._services.settings.runtime_selection()
         self.runtime_paths["config_path"].setText(saved.get("config_path", ""))
         self.save_message.setText(
@@ -1136,6 +1244,8 @@ class SettingsPage(QWidget):
     def retranslate(self) -> None:
         """按当前语言刷新全部文字。"""
         self.title.setText(self.tr("设置"))
+        self.save_button.setText(self.tr("保存设置"))
+        self.reset_button.setText(self.tr("放弃修改"))
         self.personal_card.set_title(self.tr("个人外观"))
         self.palette_label.setText(self.tr("配色"))
         self.palette_box.setItemText(0, self.tr("石青"))
@@ -1165,7 +1275,7 @@ class SettingsPage(QWidget):
         self.runtime_data_label.setText(self.tr("数据目录"))
         self.runtime_paths["data_dir"].setPlaceholderText(self.tr("数据目录"))
         self.runtime_browse["data_dir"].setText(self.tr("浏览…"))
-        self.runtime_hint.setText(self.tr("选择后自动校验并保存；重启后生效。"))
+        self.runtime_hint.setText(self.tr("点击“保存设置”后校验并保存；重启后生效。"))
         self.runtime_hint.setToolTip(
             self.tr(
                 "只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。"

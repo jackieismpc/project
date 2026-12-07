@@ -3990,6 +3990,14 @@
         <translation>Diagnostic package creation was cancelled; no partial ZIP file was left behind.</translation>
     </message>
     <message>
+        <source>保存设置</source>
+        <translation>Save Settings</translation>
+    </message>
+    <message>
+        <source>放弃修改</source>
+        <translation>Discard Changes</translation>
+    </message>
+    <message>
         <source>个人外观</source>
         <translation>Personal appearance</translation>
     </message>
@@ -4000,6 +4008,10 @@
     <message>
         <source>孵育</source>
         <translation>Incubation</translation>
+    </message>
+    <message>
+        <source>点击“保存设置”后校验并保存；重启后生效。</source>
+        <translation>Validated and saved after clicking Save Settings; takes effect on restart.</translation>
     </message>
     <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
@@ -4028,6 +4040,30 @@
     <message>
         <source>仪器与数据</source>
         <translation>Instrument and data</translation>
+    </message>
+    <message>
+        <source>放弃未保存的设置？</source>
+        <translation>Discard unsaved settings?</translation>
+    </message>
+    <message>
+        <source>当前有未保存的设置修改，离开将丢失这些改动。</source>
+        <translation>You have unsaved settings changes that will be lost if you leave.</translation>
+    </message>
+    <message>
+        <source>放弃并离开</source>
+        <translation>Discard and Leave</translation>
+    </message>
+    <message>
+        <source>外观设置保存失败。</source>
+        <translation>Failed to save appearance settings.</translation>
+    </message>
+    <message>
+        <source>设置已保存。</source>
+        <translation>Settings saved.</translation>
+    </message>
+    <message>
+        <source>设置已保存</source>
+        <translation>Settings saved</translation>
     </message>
     <message>
         <source>设置未保存，请修正标出的内容。</source>
@@ -4072,10 +4108,6 @@
     <message>
         <source>导入…</source>
         <translation>Import…</translation>
-    </message>
-    <message>
-        <source>选择后自动校验并保存；重启后生效。</source>
-        <translation>Validated and saved automatically after selection; takes effect after restart.</translation>
     </message>
     <message>
         <source>诊断包</source>
@@ -4148,10 +4180,6 @@
     <message>
         <source>无法读取外观设置。</source>
         <translation>Appearance settings could not be read.</translation>
-    </message>
-    <message>
-        <source>外观设置保存失败，已恢复上次设置。</source>
-        <translation>Appearance settings could not be saved; the previous settings were restored.</translation>
     </message>
     <message>
         <source>当前账号只能查看设置，修改需要仪器与维护权限。</source>
