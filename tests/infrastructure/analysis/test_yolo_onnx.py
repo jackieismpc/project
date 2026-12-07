@@ -454,7 +454,7 @@ def test_end_to_end_pipeline_engine_yolo_onnx_and_media_service(
     ctx = build_app_context(cfg)
     try:
         assert isinstance(ctx.analyzer, YoloOnnxAnalyzer)
-        session = ctx.auth.login("analyst", "12345678")
+        session = ctx.auth.login("analyst", "Gel@1234")
         tpl = ctx.templates.get_template(session, "builtin.limit").template
         draft = ExperimentDraft()
         draft.choose_template(tpl)

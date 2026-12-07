@@ -430,6 +430,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>密码至少需包含数字、字母、特殊符号中的两种</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>请先登录</source>
         <translation type="unfinished"></translation>
     </message>
@@ -564,7 +568,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>新密码（至少 8 个字符）</source>
+        <source>新密码（至少 8 位，含数字/字母/特殊符号至少两种）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2420,7 +2424,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>留空则自动生成临时密码</source>
+        <source>留空自动生成；手填至少 8 位且含数字/字母/符号至少两种</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4268,7 +4272,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>密码（至少 8 个字符）</source>
+        <source>密码（至少 8 位，含数字/字母/特殊符号至少两种）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

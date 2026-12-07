@@ -16,7 +16,7 @@ from tests.services.conftest import Stack
 
 
 def developer(stack: Stack) -> Session:
-    return stack.auth.login("developer", "12345678")
+    return stack.auth.login("developer", "Gel@1234")
 
 
 @pytest.mark.parametrize("group", list(G))
@@ -108,14 +108,14 @@ def test_revocation_disable_reset_logout_and_lock_remove_effective_permissions(
     session = stack.login("experimenter")
     stack.auth.lock(session)
     assert not session.permissions()
-    stack.auth.unlock(session, "12345678")
+    stack.auth.unlock(session, "Gel@1234")
     assert session.permissions()
     users.set_active(admin, session.user.user_id, False)
     assert not session.permissions() and not stack.auth.sync_session(session)
     users.set_active(admin, session.user.user_id, True)
     with pytest.raises(PermissionDeniedError):
         stack.auth.authorize(session, Permission.EXPERIMENT_RUN)
-    session = stack.auth.login("experimenter", "12345678")
+    session = stack.auth.login("experimenter", "Gel@1234")
     issued = users.reset_password(admin, session.user.user_id)
     assert not session.permissions()
     session = stack.auth.login("experimenter", issued.temporary_password)
@@ -165,7 +165,7 @@ def test_password_reset_and_change_invalidate_other_auth_instances(stack: Stack)
     from gelinspect.services.auth import AuthService
 
     other_auth = AuthService(stack.database, Argon2Hasher())
-    other_session = other_auth.login("experimenter", "12345678")
+    other_session = other_auth.login("experimenter", "Gel@1234")
     users = UserService(stack.auth, stack.database)
     issued = users.reset_password(stack.login("admin"), other_session.user.user_id)
     with pytest.raises(PermissionDeniedError):
@@ -212,7 +212,7 @@ def test_revoking_operator_does_not_stop_an_already_running_experiment(
 
     experiment = ready_experiment(range(1, 9))
     real_app.database.experiments.save(experiment)
-    session = real_app.auth.login("experimenter", "12345678")
+    session = real_app.auth.login("experimenter", "Gel@1234")
     operator = real_app.auth.authorize(session, Permission.EXPERIMENT_RUN)
     real_app.engine.start(experiment.experiment_id, operator)
     assert real_app.engine.active_experiment_id == experiment.experiment_id
@@ -222,7 +222,7 @@ def test_revoking_operator_does_not_stop_an_already_running_experiment(
         return current is not None and current.state is ExperimentState.INCUBATING
 
     assert eventually(started)
-    admin = real_app.auth.login("admin", "12345678")
+    admin = real_app.auth.login("admin", "Gel@1234")
     real_app.users.set_permission_groups(admin, operator.user_id, frozenset({G.VIEW}))
     assert real_app.engine.active_experiment_id == experiment.experiment_id
     with pytest.raises(PermissionDeniedError):
@@ -246,7 +246,7 @@ def test_login_during_password_reset_does_not_adopt_new_version_using_old_passwo
 
     monkeypatch.setattr(stack.auth._hasher, "verify", verify_then_reset)
     with pytest.raises(PermissionDeniedError):
-        stack.auth.login("experimenter", "12345678")
+        stack.auth.login("experimenter", "Gel@1234")
 
 
 def test_password_change_does_not_overwrite_concurrent_admin_reset(
@@ -277,7 +277,7 @@ def test_password_change_does_not_overwrite_concurrent_admin_reset(
 
     monkeypatch.setattr(SqlUserRepository, "set_password_hash", concurrent_reset)
     with pytest.raises(PermissionDeniedError):
-        stack.auth.change_password(session, "12345678", "Should-Not-Replace1")
+        stack.auth.change_password(session, "Gel@1234", "Should-Not-Replace1")
     assert not session.permissions()
     credentials = stack.database.users.get_credentials("experimenter")
     assert credentials is not None and credentials.password_hash == reset_hash

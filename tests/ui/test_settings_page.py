@@ -316,7 +316,7 @@ def test_a_bad_video_path_is_explained_next_to_the_path(
 def test_save_persists_audits_and_applies_to_the_runtime(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
-    window._on_login_submitted("developer", "12345678")
+    window._on_login_submitted("developer", "Gel@1234")
     assert window.navigate("settings")
     page = window.page("settings")
     assert isinstance(page, SettingsPage)

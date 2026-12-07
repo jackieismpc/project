@@ -111,6 +111,9 @@ _AUTH_MESSAGES: dict[AuthErrorCode, str] = {
     AuthErrorCode.PASSWORD_SAME_AS_USERNAME: str(
         QT_TRANSLATE_NOOP("AuthError", "新密码不能与登录名相同")
     ),
+    AuthErrorCode.PASSWORD_TOO_WEAK: str(
+        QT_TRANSLATE_NOOP("AuthError", "密码至少需包含数字、字母、特殊符号中的两种")
+    ),
     AuthErrorCode.NOT_LOGGED_IN: str(QT_TRANSLATE_NOOP("AuthError", "请先登录")),
     AuthErrorCode.SESSION_INVALID: str(QT_TRANSLATE_NOOP("AuthError", "会话已失效，请重新登录")),
     AuthErrorCode.SCREEN_LOCKED: str(QT_TRANSLATE_NOOP("AuthError", "屏幕已锁定，请先解锁")),

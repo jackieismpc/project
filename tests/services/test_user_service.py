@@ -172,7 +172,7 @@ def test_cannot_disable_yourself(stack: Stack, users: UserService) -> None:
 def test_the_last_admin_cannot_be_disabled_or_demoted_but_a_second_one_allows_it(
     stack: Stack, users: UserService
 ) -> None:
-    dev = stack.auth.login("developer", "12345678")
+    dev = stack.auth.login("developer", "Gel@1234")
     admin = stack.database.users.get_by_username("admin")
     assert admin is not None
     assert (

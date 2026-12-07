@@ -96,7 +96,7 @@ def test_developer_menu_and_company_permission_are_available(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
     assert any(u.role is Role.DEVELOPER for u in app_context.database.users.list_all())
-    window._on_login_submitted("developer", "12345678")
+    window._on_login_submitted("developer", "Gel@1234")
     settle(qapp)
     assert window.navigate("users") and window.navigate("settings")
     item = next(i for i in window.shell.nav.items() if i.entry.key == "users")

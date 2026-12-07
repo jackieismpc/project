@@ -21,6 +21,10 @@ from typing import NoReturn, Protocol
 
 from gelinspect.domain.entities import AuditEvent, User
 from gelinspect.domain.enums import AuditAction, Role
+from gelinspect.domain.passwords import (
+    PasswordViolation,
+    validate_password_policy,
+)
 from gelinspect.domain.permissions import Permission, has_permission, permissions_of
 from gelinspect.interfaces.storage import (
     AuditRepository,
@@ -70,6 +74,7 @@ class AuthErrorCode(StrEnum):
     PASSWORD_TOO_SHORT = "password_too_short"
     PASSWORD_SAME_AS_OLD = "password_same_as_old"
     PASSWORD_SAME_AS_USERNAME = "password_same_as_username"
+    PASSWORD_TOO_WEAK = "password_too_weak"
     NOT_LOGGED_IN = "not_logged_in"
     SESSION_INVALID = "session_invalid"
     SCREEN_LOCKED = "screen_locked"
@@ -610,12 +615,7 @@ class AuthService:
                 "当前配置不允许在界面创建管理员", AuthErrorCode.SETUP_DISABLED
             )
         name = validate_username(username)
-        if len(password) < self._policy.min_password_length:
-            raise PasswordPolicyError(
-                f"密码不能少于 {self._policy.min_password_length} 个字符",
-                AuthErrorCode.PASSWORD_TOO_SHORT,
-                min=self._policy.min_password_length,
-            )
+        self._enforce_password_policy(password, name)
         with self._lock:
             if not self.needs_first_admin():
                 raise SetupNotAllowedError(
@@ -630,17 +630,27 @@ class AuthService:
 
     # ------------------------------------------------------------------ 内部
 
-    def _check_new_password(self, new: str, old: str, username: str) -> None:
-        if len(new) < self._policy.min_password_length:
+    def _enforce_password_policy(self, password: str, username: str) -> None:
+        violation = validate_password_policy(
+            password, username, min_length=self._policy.min_password_length
+        )
+        if violation is PasswordViolation.TOO_SHORT:
             raise PasswordPolicyError(
                 f"密码不能少于 {self._policy.min_password_length} 个字符",
                 AuthErrorCode.PASSWORD_TOO_SHORT,
                 min=self._policy.min_password_length,
             )
-        if new.casefold() == username.casefold():
+        if violation is PasswordViolation.SAME_AS_USERNAME:
             raise PasswordPolicyError(
                 "新密码不能与登录名相同", AuthErrorCode.PASSWORD_SAME_AS_USERNAME
             )
+        if violation is PasswordViolation.TOO_WEAK:
+            raise PasswordPolicyError(
+                "密码至少需包含数字、字母、特殊符号中的两种", AuthErrorCode.PASSWORD_TOO_WEAK
+            )
+
+    def _check_new_password(self, new: str, old: str, username: str) -> None:
+        self._enforce_password_policy(new, username)
 
     def _verify(self, name: str, password: str, *, purpose: str) -> tuple[User, bool]:
         """校验用户名和密码，处理失败计数与锁定。成功时清除计数。"""

@@ -592,7 +592,7 @@ class SetupPage(_AuthFrame):
         )
         self._user_label.setText(self.tr("登录名"))
         self._name_label.setText(self.tr("显示名称"))
-        self._pw_label.setText(self.tr("密码（至少 8 个字符）"))
+        self._pw_label.setText(self.tr("密码（至少 8 位，含数字/字母/特殊符号至少两种）"))
         self._confirm_label.setText(self.tr("确认密码"))
         self.submit_button.setText(self.tr("创建管理员"))
         self.submit_button.setAccessibleName(self.submit_button.text())
@@ -702,7 +702,7 @@ class ChangePasswordDialog(QDialog):
             self._intro.setText(self.tr("请输入当前密码和新密码。"))
             self.cancel_button.setText(self.tr("取消"))
         self._old_label.setText(self.tr("当前密码"))
-        self._new_label.setText(self.tr("新密码（至少 8 个字符）"))
+        self._new_label.setText(self.tr("新密码（至少 8 位，含数字/字母/特殊符号至少两种）"))
         self._confirm_label.setText(self.tr("确认新密码"))
         self.ok_button.setText(self.tr("修改密码"))
         for button in (self.cancel_button, self.ok_button):

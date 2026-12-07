@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 from gelinspect.domain.entities import AuditEvent, User
 from gelinspect.domain.enums import AuditAction, Role
+from gelinspect.domain.passwords import PasswordViolation, validate_password_policy
 from gelinspect.domain.templates import ALL_BUILTIN_TEMPLATES
 from gelinspect.infrastructure.db.database import Database
 from gelinspect.infrastructure.db.passwords import hash_password
@@ -96,8 +97,15 @@ def seed_defaults(
     Raises:
         ValueError: 密码过短或登录名为空。
     """
-    if len(admin_password) < MIN_PASSWORD_LENGTH:
+    violation = validate_password_policy(
+        admin_password, admin_username, min_length=MIN_PASSWORD_LENGTH
+    )
+    if violation is PasswordViolation.TOO_SHORT:
         raise ValueError(f"管理员密码不能少于 {MIN_PASSWORD_LENGTH} 个字符")
+    if violation is PasswordViolation.SAME_AS_USERNAME:
+        raise ValueError("管理员密码不能与登录名相同")
+    if violation is PasswordViolation.TOO_WEAK:
+        raise ValueError("管理员密码至少需包含数字、字母、特殊符号中的两种")
     if not admin_username.strip():
         raise ValueError("管理员登录名不能为空")
 

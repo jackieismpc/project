@@ -163,7 +163,9 @@ class NewUserDialog(QDialog):
         for index in range(self.role_box.count()):
             self.role_box.setItemText(index, role_label(Role(self.role_box.itemData(index))))
         self.password_label.setText(self.tr("初始密码（可选）"))
-        self.password.setPlaceholderText(self.tr("留空则自动生成临时密码"))
+        self.password.setPlaceholderText(
+            self.tr("留空自动生成；手填至少 8 位且含数字/字母/符号至少两种")
+        )
         self.note.setText(self.tr("新账号可使用初始密码直接登录。"))
         self.cancel_button.setText(self.tr("取消"))
         self.create_button.setText(self.tr("创建"))

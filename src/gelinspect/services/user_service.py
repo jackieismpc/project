@@ -22,6 +22,11 @@ from typing import Protocol
 
 from gelinspect.domain.entities import AuditEvent, User
 from gelinspect.domain.enums import AuditAction, Role
+from gelinspect.domain.passwords import (
+    PasswordViolation,
+    meets_password_complexity,
+    validate_password_policy,
+)
 from gelinspect.domain.permissions import Permission, PermissionGroup
 from gelinspect.interfaces.storage import (
     DuplicateError,
@@ -104,7 +109,7 @@ def generate_temporary_password() -> str:
         password = "".join(
             secrets.choice(_PASSWORD_ALPHABET) for _ in range(TEMPORARY_PASSWORD_LENGTH)
         )
-        if any(c.isdigit() for c in password) and any(c.isalpha() for c in password):
+        if meets_password_complexity(password):
             return password
 
 
@@ -432,13 +437,18 @@ class UserService:
         if password is None:
             return generate_temporary_password()
         minimum = self._auth.policy.min_password_length
-        if len(password) < minimum:
+        violation = validate_password_policy(password, username, min_length=minimum)
+        if violation is PasswordViolation.TOO_SHORT:
             raise PasswordPolicyError(
                 f"密码不能少于 {minimum} 个字符", AuthErrorCode.PASSWORD_TOO_SHORT, min=minimum
             )
-        if password.casefold() == username.casefold():
+        if violation is PasswordViolation.SAME_AS_USERNAME:
             raise PasswordPolicyError(
                 "密码不能与登录名相同", AuthErrorCode.PASSWORD_SAME_AS_USERNAME
+            )
+        if violation is PasswordViolation.TOO_WEAK:
+            raise PasswordPolicyError(
+                "密码至少需包含数字、字母、特殊符号中的两种", AuthErrorCode.PASSWORD_TOO_WEAK
             )
         return password
 
