@@ -2793,11 +2793,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>报告中心</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>历史记录</source>
+        <source>实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3212,6 +3208,21 @@
     </message>
     <message>
         <source>校验记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RecordsPage</name>
+    <message>
+        <source>实验记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>历史记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告中心</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3736,10 +3747,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3749,6 +3756,10 @@
     </message>
     <message>
         <source>实验监控</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4538,10 +4549,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4558,7 +4565,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>报告中心</source>
+        <source>实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

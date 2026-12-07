@@ -82,6 +82,15 @@ class Tabs(QFrame):
         """
         self._bar.setTabText(index, label)
 
+    def set_tab_enabled(self, index: int, enabled: bool) -> None:
+        """启用或禁用某个标签。
+
+        Args:
+            index: 标签序号。
+            enabled: 是否可点击切换。
+        """
+        self._bar.setTabEnabled(index, enabled)
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         """键盘聚焦时给选中标签加底色，鼠标点击不触发。
 

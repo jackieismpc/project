@@ -17,7 +17,6 @@ CTRL = Qt.KeyboardModifier.ControlModifier
 SHORTCUT_KEYS = {
     "new_experiment": Qt.Key.Key_N,
     "history": Qt.Key.Key_H,
-    "reports": Qt.Key.Key_R,
     "current_experiment": Qt.Key.Key_E,
     "instrument_settings": Qt.Key.Key_Comma,
 }
@@ -56,8 +55,8 @@ def test_declared_actions_and_height(qtbot: QtBot) -> None:
 def test_button_click_emits_action_id(qtbot: QtBot) -> None:
     toolbar = make_toolbar(qtbot)
     with qtbot.waitSignal(toolbar.actionTriggered) as blocker:
-        QTest.mouseClick(toolbar.button("reports"), Qt.MouseButton.LeftButton)
-    assert blocker.args == ["reports"]
+        QTest.mouseClick(toolbar.button("history"), Qt.MouseButton.LeftButton)
+    assert blocker.args == ["history"]
 
 
 def test_menu_button_emits_menu_requested(qtbot: QtBot) -> None:
@@ -102,7 +101,6 @@ def test_permissions_follow_role(qtbot: QtBot) -> None:
     assert enabled == {
         "new_experiment",
         "current_experiment",
-        "reports",
         "history",
         "instrument_settings",
     }

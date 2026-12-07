@@ -67,7 +67,7 @@ def test_account_and_reagent_helpers_are_available_by_default(
         settle(qapp)
         wizard = win.page("new")
         assert isinstance(wizard, NewExperimentPage)
-        assert all(card._samples for card in wizard.reagent_cards.values())
+        assert all(card._consumables for card in wizard.reagent_cards.values())
     finally:
         win.close()
 
@@ -169,7 +169,6 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
                 "audit",
                 "users",
                 "settings",
-                "reports",
                 "history",
                 "reagents",
                 "about",
@@ -182,7 +181,6 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
                 "dashboard",
                 "new",
                 "templates",
-                "reports",
                 "history",
                 "reagents",
                 "settings",
@@ -196,7 +194,6 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
                 "dashboard",
                 "audit",
                 "history",
-                "reports",
                 "templates",
                 "new",
                 "reagents",
@@ -243,8 +240,6 @@ def test_quick_actions_navigate_to_their_pages(qapp: QApplication, window: MainW
     assert window.current_route == "new"
     window.shell.navigationRequested.emit("templates")
     assert window.current_route == "templates"
-    window.shell.toolbar.action("reports").trigger()
-    assert window.current_route == "reports"
     window.shell.toolbar.action("history").trigger()
     assert window.current_route == "history"
     settings_button = window.shell.toolbar.button("instrument_settings")

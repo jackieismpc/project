@@ -25,7 +25,11 @@ def open_history(
     seed_experiments(context, count)
     sign_in(app, window, who)
     assert window.navigate("history")
-    page = window.page("history")
+    records = window.page("history")
+    from gelinspect.ui.pages.records_page import RecordsPage
+
+    assert isinstance(records, RecordsPage)
+    page = records.history_page
     assert isinstance(page, HistoryPage)
     settle(app)
     return page
@@ -170,12 +174,38 @@ def test_no_result_shows_an_empty_state_that_says_why(
 
 
 def test_empty_database_shows_the_first_run_hint(qapp: QApplication, window: MainWindow) -> None:
+    from gelinspect.ui.pages.records_page import RecordsPage
+
     sign_in(qapp, window, "admin")
     window.navigate("history")
-    page = window.page("history")
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    page = records.history_page
     assert isinstance(page, HistoryPage) and page.table.is_empty_state_visible()
     assert page.empty_title() == "还没有历史实验"
     assert not page.export_list_button.isEnabled()
+
+
+def test_records_page_merges_history_and_reports_with_permission_gate(
+    qapp: QApplication, window: MainWindow
+) -> None:
+    from gelinspect.ui.pages.records_page import RecordsPage
+
+    sign_in(qapp, window, "experimenter")
+    assert window.navigate("history")
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    assert records.title.text() == "实验记录"
+    assert records.active_tab == "history"
+    assert records.tabs._bar.isTabEnabled(1)
+
+    records.tabs.set_current(1)
+    settle(qapp)
+    assert records.active_tab == "reports"
+
+    records.tabs.set_current(0)
+    settle(qapp)
+    assert records.active_tab == "history"
 
 
 def test_open_goes_to_the_experiment_in_read_only_review(

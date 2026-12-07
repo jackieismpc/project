@@ -2792,12 +2792,8 @@
         <translation>新增實驗</translation>
     </message>
     <message>
-        <source>报告中心</source>
-        <translation>報告中心</translation>
-    </message>
-    <message>
-        <source>历史记录</source>
-        <translation>歷史記錄</translation>
+        <source>实验记录</source>
+        <translation>實驗紀錄</translation>
     </message>
     <message>
         <source>返回当前实验</source>
@@ -3212,6 +3208,21 @@
     <message>
         <source>校验记录</source>
         <translation>驗證紀錄</translation>
+    </message>
+</context>
+<context>
+    <name>RecordsPage</name>
+    <message>
+        <source>实验记录</source>
+        <translation>實驗紀錄</translation>
+    </message>
+    <message>
+        <source>历史记录</source>
+        <translation>歷史紀錄</translation>
+    </message>
+    <message>
+        <source>报告中心</source>
+        <translation>報告中心</translation>
     </message>
 </context>
 <context>
@@ -3735,10 +3746,6 @@
         <translation>單管詳情</translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation>歷史紀錄</translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation>範本管理</translation>
     </message>
@@ -3749,6 +3756,10 @@
     <message>
         <source>实验监控</source>
         <translation>實驗監控</translation>
+    </message>
+    <message>
+        <source>实验记录</source>
+        <translation>實驗紀錄</translation>
     </message>
     <message>
         <source>试剂记录</source>
@@ -4537,10 +4548,6 @@
         <translation>工作台</translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation>歷史紀錄</translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation>範本管理</translation>
     </message>
@@ -4557,8 +4564,8 @@
         <translation>新增實驗</translation>
     </message>
     <message>
-        <source>报告中心</source>
-        <translation>報告中心</translation>
+        <source>实验记录</source>
+        <translation>實驗紀錄</translation>
     </message>
     <message>
         <source>设置</source>

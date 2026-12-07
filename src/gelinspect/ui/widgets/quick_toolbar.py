@@ -66,17 +66,10 @@ DEFAULT_ACTIONS: tuple[QuickAction, ...] = (
     ),
     QuickAction(
         "history",
-        str(QT_TRANSLATE_NOOP("QuickToolbar", "历史记录")),
+        str(QT_TRANSLATE_NOOP("QuickToolbar", "实验记录")),
         "history",
         "Ctrl+H",
         Permission.EXPERIMENT_VIEW,
-    ),
-    QuickAction(
-        "reports",
-        str(QT_TRANSLATE_NOOP("QuickToolbar", "报告中心")),
-        "file-text",
-        "Ctrl+R",
-        Permission.REPORT_VIEW,
     ),
     QuickAction(
         "current_experiment",

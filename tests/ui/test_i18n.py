@@ -145,7 +145,7 @@ def test_shell_texts_change_everywhere(
     assert [i.text() for i in nav.items()][:3] == [
         "Dashboard",
         "New experiment",
-        "History",
+        "Experiment Records",
     ]
     assert nav._brand_label.text() == "GelInspect"
     assert "Not permitted" in next(i for i in nav.items() if i.entry.key == "audit").toolTip()

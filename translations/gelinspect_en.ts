@@ -2792,12 +2792,8 @@
         <translation>New Experiment</translation>
     </message>
     <message>
-        <source>报告中心</source>
-        <translation>Report Center</translation>
-    </message>
-    <message>
-        <source>历史记录</source>
-        <translation>History</translation>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
     </message>
     <message>
         <source>返回当前实验</source>
@@ -3212,6 +3208,21 @@
     <message>
         <source>校验记录</source>
         <translation>Check log</translation>
+    </message>
+</context>
+<context>
+    <name>RecordsPage</name>
+    <message>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
+    </message>
+    <message>
+        <source>历史记录</source>
+        <translation>History</translation>
+    </message>
+    <message>
+        <source>报告中心</source>
+        <translation>Report Center</translation>
     </message>
 </context>
 <context>
@@ -3735,10 +3746,6 @@
         <translation>Tube detail</translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation>History</translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation>Templates</translation>
     </message>
@@ -3749,6 +3756,10 @@
     <message>
         <source>实验监控</source>
         <translation>Experiment Monitor</translation>
+    </message>
+    <message>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
     </message>
     <message>
         <source>试剂记录</source>
@@ -4537,10 +4548,6 @@
         <translation>Dashboard</translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation>History</translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation>Templates</translation>
     </message>
@@ -4557,8 +4564,8 @@
         <translation>New experiment</translation>
     </message>
     <message>
-        <source>报告中心</source>
-        <translation>Report Center</translation>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
     </message>
     <message>
         <source>设置</source>

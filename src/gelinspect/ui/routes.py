@@ -51,7 +51,7 @@ PAGE_ROUTES: tuple[Route, ...] = (
     ),
     Route(
         "history",
-        str(QT_TRANSLATE_NOOP("Routes", "历史记录")),
+        str(QT_TRANSLATE_NOOP("Routes", "实验记录")),
         Permission.EXPERIMENT_VIEW,
     ),
     Route("templates", str(QT_TRANSLATE_NOOP("Routes", "模板管理")), Permission.TEMPLATE_VIEW),
@@ -60,6 +60,7 @@ PAGE_ROUTES: tuple[Route, ...] = (
         "reports",
         str(QT_TRANSLATE_NOOP("Routes", "报告中心")),
         Permission.REPORT_VIEW,
+        in_nav=False,
     ),
     Route(
         "audit",
@@ -84,13 +85,12 @@ _BY_KEY = {route.key: route for route in ROUTES}
 
 QUICK_ACTION_ROUTES: dict[str, str] = {
     "new_experiment": "new",
-    "reports": "reports",
     "history": "history",
     "current_experiment": "monitor",
     "instrument_settings": "settings",
     "about": "about",
 }
-"""快捷栏操作到页面的映射；报告快捷项打开报告中心首页。"""
+"""快捷栏操作到页面的映射。"""
 
 
 def route_for(key: str) -> Route:

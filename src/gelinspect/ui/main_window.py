@@ -40,10 +40,10 @@ from gelinspect.ui.pages.about import AboutPage
 from gelinspect.ui.pages.audit_page import AuditPage
 from gelinspect.ui.pages.auth_pages import ChangePasswordDialog, LoginMode, LoginPage, SetupPage
 from gelinspect.ui.pages.dashboard import DashboardPage
-from gelinspect.ui.pages.history_page import HistoryPage
 from gelinspect.ui.pages.monitor_page import MonitorPage
 from gelinspect.ui.pages.new_experiment import NewExperimentPage
 from gelinspect.ui.pages.reagents_page import ReagentsPage
+from gelinspect.ui.pages.records_page import RecordsPage
 from gelinspect.ui.pages.reports_page import ReportsPage
 from gelinspect.ui.pages.settings_page import SettingsPage
 from gelinspect.ui.pages.templates_page import TemplatesPage
@@ -205,6 +205,10 @@ class MainWindow(QMainWindow):
         Returns:
             页面，尚未创建时为 None。
         """
+        if key == "reports":
+            records = self._pages.get("history")
+            if isinstance(records, RecordsPage):
+                return records.reports_page
         return self._pages.get(key)
 
     # ------------------------------------------------------------------ 界面切换
@@ -468,6 +472,24 @@ class MainWindow(QMainWindow):
             return False
         if key != self._current_route and not self._confirm_leave_current():
             return False
+        if key == "reports":
+            records = self._pages.get("history")
+            if not isinstance(records, RecordsPage):
+                records = self._create_page(route_for("history"))
+                self._pages["history"] = records
+                self.page_stack.addWidget(records)
+            self.page_stack.setCurrentWidget(records)
+            self._current_route = "reports"
+            self.shell.nav.set_current("history")
+            if isinstance(records, RecordsPage):
+                if self._pending_report_experiment is not None:
+                    records.show_reports(self._pending_report_experiment)
+                    self._pending_report_experiment = None
+                else:
+                    records.show_reports()
+            self.setWindowTitle(self._window_title())
+            _log.info("打开页面 route=%s", key)
+            return True
         page = self._pages.get(key)
         if page is None:
             page = self._create_page(route)
@@ -486,12 +508,9 @@ class MainWindow(QMainWindow):
             | UsersPage
             | SettingsPage
         )
-        if isinstance(page, ReportsPage):
-            if self._pending_report_experiment is not None:
-                page.open_experiment(self._pending_report_experiment)
-                self._pending_report_experiment = None
-            else:
-                page.refresh()
+        if isinstance(page, RecordsPage) and self._pending_report_experiment is not None:
+            page.show_reports(self._pending_report_experiment)
+            self._pending_report_experiment = None
         if isinstance(page, refreshable):
             page.refresh()
         elif isinstance(page, MonitorPage):
@@ -558,14 +577,6 @@ class MainWindow(QMainWindow):
             monitor.navigationRequested.connect(self.navigate)
             monitor.reportRequested.connect(self.open_report)
             return monitor
-        if route.key == "reports":
-            reports = ReportsPage(self._services)
-            reports.set_ui_language(self._language.current.value)
-            reports.set_session(self._session)
-            reports.navigationRequested.connect(self.navigate)
-            reports.signedExperiment.connect(self._on_reviewed)
-            reports.experimentDataRequested.connect(self.open_experiment)
-            return reports
         if route.key == "tube":
             tube = TubeDetailPage(self._services)
             tube.set_session(self._session)
@@ -573,11 +584,15 @@ class MainWindow(QMainWindow):
             tube.reviewed.connect(self._on_reviewed)
             return tube
         if route.key == "history":
-            history = HistoryPage(self._services)
-            history.set_session(self._session)
-            history.experimentRequested.connect(self.open_experiment)
-            history.reportRequested.connect(self.open_report)
-            return history
+            records = RecordsPage(self._services)
+            records.set_ui_language(self._language.current.value)
+            records.set_session(self._session)
+            records.experimentRequested.connect(self.open_experiment)
+            records.reportRequested.connect(self.open_report)
+            records.navigationRequested.connect(self.navigate)
+            records.signedExperiment.connect(self._on_reviewed)
+            records.experimentDataRequested.connect(self.open_experiment)
+            return records
         if route.key == "audit":
             audit = AuditPage(self._services)
             audit.set_session(self._session)
@@ -674,9 +689,9 @@ class MainWindow(QMainWindow):
         dashboard = self._pages.get("dashboard")
         if isinstance(dashboard, DashboardPage):
             dashboard.refresh()
-        history = self._pages.get("history")
-        if isinstance(history, HistoryPage):
-            history.refresh()
+        records = self._pages.get("history")
+        if isinstance(records, RecordsPage):
+            records.refresh()
         tube = self._pages.get("tube")
         if isinstance(tube, TubeDetailPage) and tube.experiment_id == experiment_id:
             tube.reload()
@@ -737,9 +752,9 @@ class MainWindow(QMainWindow):
             users = self._pages.get("users")
             if isinstance(users, UsersPage):
                 users.refresh()
-            reports = self._pages.get("reports")
-            if isinstance(reports, ReportsPage):
-                reports.refresh()
+            records = self._pages.get("history")
+            if isinstance(records, RecordsPage):
+                records.refresh()
 
     def change_password(self) -> None:
         """打开修改密码对话框。"""
@@ -831,9 +846,9 @@ class MainWindow(QMainWindow):
 
     def _on_language_changed(self, code: str) -> None:
         self._apply_language_widgets()
-        reports = self._pages.get("reports")
-        if isinstance(reports, ReportsPage):
-            reports.set_ui_language(code)
+        records = self._pages.get("history")
+        if isinstance(records, RecordsPage):
+            records.set_ui_language(code)
         monitor = self._pages.get("monitor")
         if isinstance(monitor, MonitorPage):
             monitor.report_preview.set_ui_language(code)
