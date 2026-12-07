@@ -92,6 +92,8 @@ class ExperimentSection:
     mvd: float | None
     endotoxin_limit: float | None
     rows: tuple[ReportRowData, ...]
+    signer_signature_png: bytes | None = None
+    signer_signature_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +185,8 @@ def _section_payload(section: ExperimentSection) -> dict[str, Any]:
             for row in section.rows
         ],
     }
+    if section.signer_signature_sha256 is not None:
+        payload["signer_signature_sha256"] = section.signer_signature_sha256
     return payload
 
 
@@ -193,6 +197,8 @@ def build_section(
     signer_name: str | None,
     started_at: datetime | None,
     temperature_range: tuple[float, float] | None,
+    signer_signature_png: bytes | None = None,
+    signer_signature_sha256: str | None = None,
 ) -> ExperimentSection:
     """由试验聚合生成报告里的一节。
 
@@ -202,6 +208,8 @@ def build_section(
         signer_name: 签署人显示名。
         started_at: 开始检测的时间。
         temperature_range: 温度日志的最低和最高温度。
+        signer_signature_png: 签署人电子签名透明 PNG 字节流。
+        signer_signature_sha256: 签署人电子签名 SHA-256。
 
     Returns:
         报告内容的一节。
@@ -243,4 +251,6 @@ def build_section(
         mvd=experiment.mvd,
         endotoxin_limit=experiment.endotoxin_limit,
         rows=tuple(rows),
+        signer_signature_png=signer_signature_png,
+        signer_signature_sha256=signer_signature_sha256,
     )

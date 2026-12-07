@@ -702,3 +702,41 @@ def test_unsign_requires_password_and_reason_audits_and_allows_review_then_resig
     imported = resigner.verify_imported_file(analyst, first.path)
     assert imported.signature_status == "invalid"
     assert "取消签署" in imported.message
+
+
+def test_signing_requires_electronic_signature_and_preserves_historical_snapshot(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    from gelinspect.domain.signing import SigningBlocker
+    from tests.signature_helper import make_test_signature_png
+
+    stack = signing_stack
+    make_completed(stack)
+    service, _ = make_service(stack, tmp_path)
+    # 清除 analyst 的电子签名后，预览阻塞并禁止签署
+    analyst = stack.login("analyst")
+    stack.database.users.update_signature(
+        analyst.user.user_id, path=None, sha256=None, updated_at=None
+    )
+    analyst = stack.login("analyst")
+
+    preview_blocked = service.preview(analyst, "EXP-SAMPLE-0001")
+    assert not preview_blocked.can_sign
+    assert any(b.blocker is SigningBlocker.SIGNATURE_MISSING for b in preview_blocked.blocks)
+    with pytest.raises(SigningNotAllowedError) as caught:
+        service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
+    assert any(b.blocker is SigningBlocker.SIGNATURE_MISSING for b in caught.value.blocks)
+
+    # 配置“测试员”电子签名后签署成功，报告快照锁定该签名
+    from gelinspect.services.user_service import UserService
+
+    users = UserService(stack.auth, stack.database, data_dir=tmp_path / "data")
+    sig_sha = users.set_own_signature(analyst, make_test_signature_png("测试员"), source="draw")
+    signed = service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
+    assert signed.record.signer_signature_sha256 == sig_sha
+
+    # 事后用户更换或清除个人签名，已签署历史报告预览仍显示原签署时刻的签名快照
+    users.clear_own_signature(analyst)
+    preview_signed = service.preview(analyst, "EXP-SAMPLE-0001")
+    assert preview_signed.document.sections[0].signer_signature_sha256 == sig_sha
+    assert preview_signed.document.sections[0].signer_signature_png is not None

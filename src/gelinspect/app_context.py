@@ -577,7 +577,7 @@ def _assemble_app_context(
         reviews=ReviewService(auth, database, clock=clock),
         dashboard=DashboardService(auth, database, monitor, reagents),
         reports=report_service,
-        users=UserService(auth, database, clock=clock),
+        users=UserService(auth, database, data_dir=settings.data_dir, clock=clock),
         audit=AuditService(auth, database, clock=clock),
         exports=ExportService(
             auth,

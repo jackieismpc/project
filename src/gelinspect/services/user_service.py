@@ -12,12 +12,15 @@
 
 from __future__ import annotations
 
+import os
 import secrets
+import tempfile
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Protocol
 
 from gelinspect.domain.entities import AuditEvent, User
@@ -43,6 +46,7 @@ from gelinspect.services.auth import (
     validate_username,
 )
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
+from gelinspect.services.signature_image import normalize_signature_image
 
 _ROLE_NAMES: dict[Role, str] = {
     Role.ADMIN: "管理员",
@@ -121,6 +125,7 @@ class UserService:
         auth: AuthService,
         storage: UserStorage,
         *,
+        data_dir: Path | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         """创建服务。
@@ -128,11 +133,102 @@ class UserService:
         Args:
             auth: 认证服务：校验权限、计算密码哈希、刷新会话。
             storage: 存储。
+            data_dir: 数据目录，用于持久化电子签名图片。
             clock: 返回带时区当前时间的函数，测试注入。
         """
         self._auth = auth
         self._storage = storage
+        self._data_dir = data_dir
         self._clock = clock or (lambda: datetime.now(UTC))
+
+    # ------------------------------------------------------------------ 个人电子签名
+
+    def get_own_signature(self, session: Session | None) -> bytes | None:
+        """读取当前登录用户自己的电子签名 PNG（不接受他人 user_id）。"""
+        user = self._auth.require_active_session(session)
+        return self.read_signature_file(user.signature_path)
+
+    def set_own_signature(
+        self, session: Session | None, raw_bytes: bytes, *, source: str = "upload"
+    ) -> str:
+        """设置当前登录用户自己的电子签名（严格仅限本人，管理员也不能代改他人）。
+
+        Args:
+            session: 当前会话。
+            raw_bytes: 原始图片或手绘 PNG 字节。
+            source: 来源标识（``upload`` 或 ``draw``）。
+
+        Returns:
+            归一化后 PNG 的 64 位 SHA-256。
+        """
+        user = self._auth.require_active_session(session)
+        assert session is not None
+        if self._data_dir is None:
+            raise ServiceError("未配置数据目录，无法保存电子签名", ServiceErrorCode.INVALID_INPUT)
+        png_bytes, sha256 = normalize_signature_image(raw_bytes)
+        rel_path = f"signatures/{sha256}.png"
+        target = self._data_dir / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.is_file():
+            handle, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=".sig-", suffix=".tmp")
+            try:
+                with os.fdopen(handle, "wb") as stream:
+                    stream.write(png_bytes)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(tmp_name, target)
+            except BaseException:
+                Path(tmp_name).unlink(missing_ok=True)
+                raise
+        now = self._clock()
+        with self._storage.unit_of_work() as uow:
+            uow.users.update_signature(user.user_id, path=rel_path, sha256=sha256, updated_at=now)
+            uow.audit.append(
+                AuditEvent(
+                    occurred_at=now,
+                    actor=user.username,
+                    actor_role=user.role,
+                    action=AuditAction.USER_SIGNATURE_CHANGED,
+                    detail=f"更新个人电子签名（方式：{source}，SHA-256：{sha256[:12]}）",
+                )
+            )
+        refreshed = self._storage.users.get(user.user_id)
+        if refreshed is not None:
+            session.user = refreshed
+        return sha256
+
+    def clear_own_signature(self, session: Session | None) -> None:
+        """清除当前登录用户自己的电子签名绑定（历史报告快照文件保留）。"""
+        user = self._auth.require_active_session(session)
+        assert session is not None
+        now = self._clock()
+        with self._storage.unit_of_work() as uow:
+            uow.users.update_signature(user.user_id, path=None, sha256=None, updated_at=None)
+            uow.audit.append(
+                AuditEvent(
+                    occurred_at=now,
+                    actor=user.username,
+                    actor_role=user.role,
+                    action=AuditAction.USER_SIGNATURE_CHANGED,
+                    detail="清除个人电子签名",
+                )
+            )
+        refreshed = self._storage.users.get(user.user_id)
+        if refreshed is not None:
+            session.user = refreshed
+
+    def read_signature_file(self, rel_path: str | None) -> bytes | None:
+        """按相对路径读取签名文件字节流，不存在时返回 None。"""
+        if not rel_path or self._data_dir is None:
+            return None
+        path = Path(rel_path)
+        resolved = path if path.is_absolute() else self._data_dir / path
+        if not resolved.is_file():
+            return None
+        try:
+            return resolved.read_bytes()
+        except OSError:
+            return None
 
     # ------------------------------------------------------------------ 查询
 

@@ -59,6 +59,9 @@ class UserRow(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    signature_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    signature_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signature_updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
 
 class TemplateRow(Base):
@@ -310,6 +313,8 @@ class ReportRow(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     revoked_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     revocation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signer_signature_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    signer_signature_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AuditEventRow(Base):

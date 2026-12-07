@@ -305,6 +305,7 @@ class QuickToolbar(QFrame):
         self._user.setMenu(self._user_menu)
         self._user_actions: dict[str, QAction] = {}
         for action_id, icon_name in (
+            ("my_signature", "pencil"),
             ("change_password", "key-round"),
             ("lock", "lock"),
             ("logout", "log-out"),
@@ -546,6 +547,7 @@ class QuickToolbar(QFrame):
         self.set_instrument_status(self._connected)
 
     def _retranslate_user_actions(self) -> None:
+        self._user_actions["my_signature"].setText(self.tr("我的电子签名"))
         self._user_actions["change_password"].setText(self.tr("修改密码"))
         self._user_actions["lock"].setText(self.tr("锁定屏幕"))
         self._user_actions["logout"].setText(self.tr("退出登录"))

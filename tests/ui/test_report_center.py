@@ -91,12 +91,21 @@ def test_end_to_end_sign_verify_tamper_export(
     )
     experiment_id = finish_experiment(qapp, window, context)
 
-    # 实验与结果处理用户可以签署。
+    # 实验与结果处理用户未配置电子签名时先被拦截，配置“测试员”签名后可签署。
     sign_in(qapp, window, "experimenter")
     assert window.navigate("reports")
     page = reports_of(window)
     assert page.open_experiment(experiment_id)
     assert page.experiment_id == experiment_id
+    assert not page.sign_button.isEnabled()
+    assert page.configure_signature_button.isVisibleTo(page)
+
+    from tests.signature_helper import make_test_signature_png
+
+    exp_session = window.session
+    assert exp_session is not None
+    context.users.set_own_signature(exp_session, make_test_signature_png("测试员"), source="upload")
+    assert page.open_experiment(experiment_id)
     assert page.sign_button.isEnabled()
     assert page.print_button.isEnabled()
     window.logout(confirm=False)

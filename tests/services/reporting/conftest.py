@@ -114,6 +114,11 @@ def make_service(
 ) -> tuple[ReportService, LocalKeyStore]:
     """装配报告服务：证书放在 ``tmp_path/data/keys``，报告放在 ``tmp_path/data/reports``。"""
     data = tmp_path / "data"
+    from tests.signature_helper import provision_test_signature
+
+    for username in ("analyst", "experimenter", "admin"):
+        if stack.database.users.get_by_username(username) is not None:
+            provision_test_signature(stack.database, data, username)
     keystore = LocalKeyStore(data / "keys", common_name="GelInspect Test Signing",
                              organization="测试机构")  # fmt: skip
     options: dict[str, object] = {

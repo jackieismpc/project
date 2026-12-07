@@ -45,6 +45,7 @@ class ServiceErrorCode(StrEnum):
     SIGN_NOT_ALLOWED = "sign_not_allowed"
     SIGN_FAILED = "sign_failed"
     SIGN_CONFLICT = "sign_conflict"
+    SIGNATURE_MISSING = "signature_missing"
     REPORT_NOT_FOUND = "report_not_found"
     REPORT_FILE_MISSING = "report_file_missing"
     REPORT_HASH_MISMATCH = "report_hash_mismatch"
@@ -66,6 +67,7 @@ class ServiceErrorCode(StrEnum):
     SETTINGS_PREVIEW_FAILED = "settings_preview_failed"
     LIMITS_INVALID = "limits_invalid"
     AUDIT_QUERY_INVALID = "audit_query_invalid"
+    INVALID_INPUT = "invalid_input"
 
 
 class ServiceError(Exception):

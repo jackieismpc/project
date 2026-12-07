@@ -718,6 +718,28 @@ class MainWindow(QMainWindow):
             self.lock_screen()
         elif action == "change_password":
             self.change_password()
+        elif action == "my_signature":
+            self.manage_signature()
+
+    def manage_signature(self) -> None:
+        """打开当前登录用户本人的电子签名管理弹窗。"""
+        session = self._session
+        if session is None:
+            return
+        from gelinspect.ui.pages.signature_dialog import SignatureDialog
+
+        dialog = SignatureDialog(self._services, session, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            Toast.show_message(self, self.tr("电子签名已更新"), ToastKind.SUCCESS)
+            settings = self._pages.get("settings")
+            if isinstance(settings, SettingsPage):
+                settings.refresh()
+            users = self._pages.get("users")
+            if isinstance(users, UsersPage):
+                users.refresh()
+            reports = self._pages.get("reports")
+            if isinstance(reports, ReportsPage):
+                reports.refresh()
 
     def change_password(self) -> None:
         """打开修改密码对话框。"""

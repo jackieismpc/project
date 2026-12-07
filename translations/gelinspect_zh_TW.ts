@@ -1522,6 +1522,10 @@
         <translation>目前角色無此權限：{page}</translation>
     </message>
     <message>
+        <source>电子签名已更新</source>
+        <translation>電子簽章已更新</translation>
+    </message>
+    <message>
         <source>密码已修改</source>
         <translation>密碼已修改</translation>
     </message>
@@ -2746,6 +2750,10 @@
         <translation>目前使用者：</translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation>我的電子簽章</translation>
+    </message>
+    <message>
         <source>修改密码</source>
         <translation>修改密碼</translation>
     </message>
@@ -3284,6 +3292,18 @@
         <source>厦门鲎试剂生物科技股份有限公司</source>
         <translation>廈門鱟試劑生物科技股份有限公司</translation>
     </message>
+    <message>
+        <source>电子签名</source>
+        <translation>電子簽章</translation>
+    </message>
+    <message>
+        <source>实验操作人</source>
+        <translation>實驗操作人</translation>
+    </message>
+    <message>
+        <source>报告签署人</source>
+        <translation>報告簽署人</translation>
+    </message>
 </context>
 <context>
     <name>ReportsPage</name>
@@ -3506,6 +3526,10 @@
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
         <translation>實驗完成並複核後，在這裡預覽、列印和簽署報告。可以先到歷史紀錄裡查看已有的實驗。</translation>
+    </message>
+    <message>
+        <source>配置我的电子签名…</source>
+        <translation>設定我的電子簽章…</translation>
     </message>
     <message>
         <source>取消签署</source>
@@ -3756,6 +3780,10 @@
         <translation>簽署失敗，沒有產生報告，實驗狀態沒有改變：{reason}</translation>
     </message>
     <message>
+        <source>请先配置个人电子签名图片后再签署</source>
+        <translation>請先設定個人電子簽章圖片後再簽署</translation>
+    </message>
+    <message>
         <source>报告不存在</source>
         <translation>報告不存在</translation>
     </message>
@@ -3838,6 +3866,10 @@
     <message>
         <source>起始时间必须早于结束时间</source>
         <translation>起始時間必須早於結束時間</translation>
+    </message>
+    <message>
+        <source>输入内容无效，请检查后重试</source>
+        <translation>輸入內容無效，請檢查後重試</translation>
     </message>
 </context>
 <context>
@@ -4030,6 +4062,14 @@
         <translation>個人外觀</translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation>我的電子簽章</translation>
+    </message>
+    <message>
+        <source>管理电子签名…</source>
+        <translation>管理電子簽章…</translation>
+    </message>
+    <message>
         <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation>填 0 關閉自動鎖屏，預設 15 分鐘。</translation>
     </message>
@@ -4068,6 +4108,14 @@
     <message>
         <source>仪器与数据</source>
         <translation>儀器與資料</translation>
+    </message>
+    <message>
+        <source>已配置电子签名</source>
+        <translation>已設定電子簽章</translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
+        <translation>尚未設定電子簽章</translation>
     </message>
     <message>
         <source>放弃未保存的设置？</source>
@@ -4431,6 +4479,85 @@
     </message>
 </context>
 <context>
+    <name>SignatureDialog</name>
+    <message>
+        <source>选择签名图片</source>
+        <translation>選擇簽章圖片</translation>
+    </message>
+    <message>
+        <source>图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*)</source>
+        <translation>圖片檔案 (*.png *.jpg *.jpeg *.bmp *.webp);;所有檔案 (*)</translation>
+    </message>
+    <message>
+        <source>无法读取文件：{reason}</source>
+        <translation>無法讀取檔案：{reason}</translation>
+    </message>
+    <message>
+        <source>请先在画板上绘制签名</source>
+        <translation>請先在畫板上繪製簽章</translation>
+    </message>
+    <message>
+        <source>请先选择签名图片</source>
+        <translation>請先選擇簽章圖片</translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation>我的電子簽章</translation>
+    </message>
+    <message>
+        <source>电子签名用于签署实验报告并自动标准化为固定版式尺寸。仅本人可编辑自己的签名。</source>
+        <translation>電子簽章用於簽署實驗報告並自動標準化為固定版式尺寸。僅本人可編輯自己的簽章。</translation>
+    </message>
+    <message>
+        <source>当前已保存签名</source>
+        <translation>目前已儲存簽章</translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
+        <translation>尚未設定電子簽章</translation>
+    </message>
+    <message>
+        <source>手动绘制</source>
+        <translation>手動繪製</translation>
+    </message>
+    <message>
+        <source>导入图片</source>
+        <translation>匯入圖片</translation>
+    </message>
+    <message>
+        <source>撤销</source>
+        <translation>復原</translation>
+    </message>
+    <message>
+        <source>清空画板</source>
+        <translation>清空畫板</translation>
+    </message>
+    <message>
+        <source>选择图片…</source>
+        <translation>選擇圖片…</translation>
+    </message>
+    <message>
+        <source>支持 PNG/JPG/BMP/WebP，系统会自动去白底并统一版式比例。</source>
+        <translation>支援 PNG/JPG/BMP/WebP，系統會自動去白底並統一版式比例。</translation>
+    </message>
+    <message>
+        <source>选择图片后在此预览标准化效果</source>
+        <translation>選擇圖片後在此預覽標準化效果</translation>
+    </message>
+    <message>
+        <source>清除签名</source>
+        <translation>清除簽章</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>保存签名</source>
+        <translation>儲存簽章</translation>
+    </message>
+</context>
+<context>
     <name>Signing</name>
     <message>
         <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署。</source>
@@ -4447,6 +4574,10 @@
     <message>
         <source>{tubes} 号管还没有结果。</source>
         <translation>{tubes} 號管還沒有結果。</translation>
+    </message>
+    <message>
+        <source>请先在“我的电子签名”中上传或绘制签名图片后再签署。</source>
+        <translation>請先在「我的電子簽章」中上傳或繪製簽章圖片後再簽署。</translation>
     </message>
 </context>
 <context>
@@ -5249,12 +5380,24 @@
         <translation>（我）</translation>
     </message>
     <message>
+        <source>已设置</source>
+        <translation>已設定</translation>
+    </message>
+    <message>
+        <source>未设置</source>
+        <translation>未設定</translation>
+    </message>
+    <message>
         <source>可组合授予普通用户</source>
         <translation>可組合授予一般使用者</translation>
     </message>
     <message>
         <source>自己的密码请用用户菜单里的“修改密码”</source>
         <translation>自己的密碼請用使用者選單裡的“修改密碼”</translation>
+    </message>
+    <message>
+        <source>仅可编辑本人的电子签名，不能修改他人签名</source>
+        <translation>僅可編輯本人的電子簽章，不能修改他人簽章</translation>
     </message>
     <message>
         <source>重置密码？</source>
@@ -5267,6 +5410,10 @@
     <message>
         <source>重置</source>
         <translation>重設</translation>
+    </message>
+    <message>
+        <source>已更新 {name} 的电子签名</source>
+        <translation>已更新 {name} 的電子簽章</translation>
     </message>
     <message>
         <source>登录名</source>
@@ -5283,6 +5430,10 @@
     <message>
         <source>状态</source>
         <translation>狀態</translation>
+    </message>
+    <message>
+        <source>电子签名</source>
+        <translation>電子簽章</translation>
     </message>
     <message>
         <source>已授权权限组</source>
@@ -5303,6 +5454,10 @@
     <message>
         <source>授予／剥夺权限…</source>
         <translation>授予／撤銷權限…</translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation>我的電子簽章</translation>
     </message>
     <message>
         <source>不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。</source>

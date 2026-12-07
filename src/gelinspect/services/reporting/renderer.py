@@ -29,6 +29,7 @@ from PySide6.QtGui import (
     QFontDatabase,
     QFontMetricsF,
     QGuiApplication,
+    QImage,
     QPagedPaintDevice,
     QPageLayout,
     QPageSize,
@@ -46,6 +47,7 @@ from gelinspect.services.reporting.html import (
     TITLE,
     image_resource_name,
     render_html,
+    signature_resource_name,
 )
 from gelinspect.services.reporting.strings import DEFAULT_HOLDER, SOURCES, S
 from gelinspect.services.reporting.texts import ReportTexts
@@ -192,6 +194,15 @@ class ReportRenderer:
         font.setFamilies([SANS, CJK])
         font.setPointSizeF(9)
         text_document.setDefaultFont(font)
+        for section in document.sections:
+            if section.signer_signature_png:
+                sig_img = QImage.fromData(section.signer_signature_png)
+                if not sig_img.isNull():
+                    text_document.addResource(
+                        QTextDocument.ResourceType.ImageResource,
+                        QUrl(signature_resource_name(section.experiment_id)),
+                        sig_img,
+                    )
         for experiment_id, pairs in document.images.items():
             for pair in pairs:
                 for phase, image in (("before", pair.before), ("after", pair.after)):

@@ -1522,6 +1522,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>电子签名已更新</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>密码已修改</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2746,6 +2750,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>修改密码</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3284,6 +3292,18 @@
         <source>厦门鲎试剂生物科技股份有限公司</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验操作人</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告签署人</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ReportsPage</name>
@@ -3505,6 +3525,10 @@
     </message>
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>配置我的电子签名…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3756,6 +3780,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>请先配置个人电子签名图片后再签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>报告不存在</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3837,6 +3865,10 @@
     </message>
     <message>
         <source>起始时间必须早于结束时间</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>输入内容无效，请检查后重试</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4030,6 +4062,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>管理电子签名…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4067,6 +4107,14 @@
     </message>
     <message>
         <source>仪器与数据</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已配置电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4431,6 +4479,85 @@
     </message>
 </context>
 <context>
+    <name>SignatureDialog</name>
+    <message>
+        <source>选择签名图片</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>无法读取文件：{reason}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请先在画板上绘制签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请先选择签名图片</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>电子签名用于签署实验报告并自动标准化为固定版式尺寸。仅本人可编辑自己的签名。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前已保存签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>手动绘制</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导入图片</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>撤销</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>清空画板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>选择图片…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>支持 PNG/JPG/BMP/WebP，系统会自动去白底并统一版式比例。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>选择图片后在此预览标准化效果</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>清除签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>保存签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Signing</name>
     <message>
         <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署。</source>
@@ -4446,6 +4573,10 @@
     </message>
     <message>
         <source>{tubes} 号管还没有结果。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请先在“我的电子签名”中上传或绘制签名图片后再签署。</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5247,11 +5378,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>已设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>未设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>可组合授予普通用户</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>自己的密码请用用户菜单里的“修改密码”</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>仅可编辑本人的电子签名，不能修改他人签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5264,6 +5407,10 @@
     </message>
     <message>
         <source>重置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已更新 {name} 的电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5280,6 +5427,10 @@
     </message>
     <message>
         <source>状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5300,6 +5451,10 @@
     </message>
     <message>
         <source>授予／剥夺权限…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

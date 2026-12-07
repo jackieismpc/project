@@ -504,7 +504,16 @@ class ReportService:
         self._auth.authorize(session, Permission.REPORT_VIEW)
         experiment = self._load(experiment_id)
         record = self._latest_signed(experiment_id)
-        section = self._section(experiment)
+        sig_png: bytes | None = None
+        sig_sha256: str | None = None
+        if record is not None and experiment.state is ExperimentState.SIGNED:
+            sig_png = self._read_signature_bytes(record.signer_signature_path)
+            sig_sha256 = record.signer_signature_sha256 if sig_png is not None else None
+        section = self._section(
+            experiment,
+            signer_signature_png=sig_png,
+            signer_signature_sha256=sig_sha256,
+        )
         images: dict[str, tuple[RowImagePair, ...]] = {}
         if self._wants_images(with_images) and session is not None:
             images[experiment_id] = self._images(session, experiment_id)
@@ -516,12 +525,15 @@ class ReportService:
             signed_at=experiment.signed_at,
             images=images,
         )
+        blocks = list(signing_blocks(experiment))
+        if not blocks and session is not None and self._load_user_signature(session.user) is None:
+            blocks.append(SigningBlock(SigningBlocker.SIGNATURE_MISSING))
         return ReportPreview(
             document=document,
             texts=ReportTexts(language),
             scope=ReportScope.EXPERIMENT,
             experiment_id=experiment_id,
-            blocks=signing_blocks(experiment),
+            blocks=tuple(blocks),
             record=record,
             digest=document.content_digest(),
         )
@@ -615,9 +627,14 @@ class ReportService:
         experiment = self._load(experiment_id)
         if experiment.state is ExperimentState.SIGNED:
             raise SigningNotAllowedError((SigningBlock(SigningBlocker.ALREADY_SIGNED),))
-        blocks = signing_blocks(experiment)
+        blocks = list(signing_blocks(experiment))
+        signer_sig = self._load_user_signature(user)
+        if signer_sig is None:
+            blocks.append(SigningBlock(SigningBlocker.SIGNATURE_MISSING))
         if blocks:
-            raise SigningNotAllowedError(blocks)
+            raise SigningNotAllowedError(tuple(blocks))
+        assert signer_sig is not None
+        sig_path, sig_sha256, sig_png = signer_sig
         latest = self._latest_signed(experiment_id)
         is_revision = False
         has_new_review = False
@@ -650,7 +667,12 @@ class ReportService:
         try:
             if self._wants_images(with_images):
                 images[experiment_id] = self._images(session, experiment_id)
-            section = self._section(experiment, signer=user)
+            section = self._section(
+                experiment,
+                signer=user,
+                signer_signature_png=sig_png,
+                signer_signature_sha256=sig_sha256,
+            )
             document = ReportDocument(
                 scope=ReportScope.EXPERIMENT,
                 sections=(section,),
@@ -665,9 +687,7 @@ class ReportService:
             max_rev = max((item.revision for item in all_reports), default=0)
             revision = max_rev + 1
             prior_report = max(all_reports, key=lambda item: item.revision, default=None)
-            name = (
-                f"{experiment_id}_rev{revision}.pdf" if revision > 1 else f"{experiment_id}.pdf"
-            )
+            name = f"{experiment_id}_rev{revision}.pdf" if revision > 1 else f"{experiment_id}.pdf"
             signed, pages, identity = self._render_and_sign(
                 document,
                 texts,
@@ -702,6 +722,8 @@ class ReportService:
             content_sha256=document.content_digest(),
             revision=revision,
             supersedes_report_id=prior_report.report_id if prior_report is not None else None,
+            signer_signature_path=sig_path,
+            signer_signature_sha256=sig_sha256,
         )
         events = [
             audit_event(
@@ -1285,7 +1307,35 @@ class ReportService:
         ]
         return min(times) if times else None
 
-    def _section(self, experiment: Experiment, *, signer: User | None = None) -> ExperimentSection:
+    def _read_signature_bytes(self, rel_path: str | None) -> bytes | None:
+        if not rel_path:
+            return None
+        path = Path(rel_path)
+        resolved = path if path.is_absolute() else self._data_dir / path
+        if not resolved.is_file():
+            return None
+        try:
+            return resolved.read_bytes()
+        except OSError:
+            return None
+
+    def _load_user_signature(self, user: User) -> tuple[str, str, bytes] | None:
+        fresh = self._storage.users.get(user.user_id) or user
+        if not fresh.signature_path or not fresh.signature_sha256:
+            return None
+        png = self._read_signature_bytes(fresh.signature_path)
+        if png is None:
+            return None
+        return fresh.signature_path, fresh.signature_sha256, png
+
+    def _section(
+        self,
+        experiment: Experiment,
+        *,
+        signer: User | None = None,
+        signer_signature_png: bytes | None = None,
+        signer_signature_sha256: str | None = None,
+    ) -> ExperimentSection:
         signer_name = (
             signer.display_name if signer is not None else self._display_name(experiment.signed_by)
         )
@@ -1295,6 +1345,8 @@ class ReportService:
             signer_name=signer_name,
             started_at=self._started_at(experiment.experiment_id),
             temperature_range=self._storage.telemetry.temperature_range(experiment.experiment_id),
+            signer_signature_png=signer_signature_png,
+            signer_signature_sha256=signer_signature_sha256,
         )
 
     def _wants_images(self, flag: bool | None) -> bool:

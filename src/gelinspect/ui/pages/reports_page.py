@@ -342,6 +342,8 @@ class ReportsPage(QWidget):
         # 签署和导出
         self.actions_card = Card(" ")
         self.sign_button = Button("", ButtonVariant.PRIMARY, icon="key-round")
+        self.configure_signature_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
+        self.configure_signature_button.setVisible(False)
         self.unsign_button = Button("", ButtonVariant.DANGER)
         self.sign_hint = Label("", "meta")
         self.sign_hint.setWordWrap(True)
@@ -351,6 +353,7 @@ class ReportsPage(QWidget):
         self.experiment_data_button = Button("", ButtonVariant.SECONDARY)
         for action_widget in (
             self.sign_button,
+            self.configure_signature_button,
             self.unsign_button,
             self.sign_hint,
             self.print_button,
@@ -368,6 +371,7 @@ class ReportsPage(QWidget):
                 # 自动换行的文字要按宽度算高度，不能被“只取需要的高度”截断。
                 wrapped.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.sign_button.clicked.connect(self.request_sign)
+        self.configure_signature_button.clicked.connect(self._configure_own_signature)
         self.unsign_button.clicked.connect(self.request_unsign)
         self.verify_button.clicked.connect(self.verify_current)
         self.print_button.clicked.connect(self.request_print)
@@ -823,7 +827,11 @@ class ReportsPage(QWidget):
     def _render_actions(self, preview: ReportPreview) -> None:
         can_sign_role = self._can(Permission.EXPERIMENT_SIGN)
         signed = self._record is not None
+        from gelinspect.domain.signing import SigningBlocker
+
         self.sign_button.setEnabled(preview.can_sign and can_sign_role and not signed)
+        missing_sig = any(b.blocker is SigningBlocker.SIGNATURE_MISSING for b in preview.blocks)
+        self.configure_signature_button.setVisible(not signed and can_sign_role and missing_sig)
         self.unsign_button.setVisible(signed)
         self.unsign_button.setEnabled(signed and can_sign_role)
         if not can_sign_role:
@@ -900,6 +908,19 @@ class ReportsPage(QWidget):
         self.refresh()
         self.open_experiment(subject)
         self.signedExperiment.emit(subject)
+
+    def _configure_own_signature(self) -> None:
+        session = self._session
+        if session is None:
+            return
+        from gelinspect.ui.pages.signature_dialog import SignatureDialog
+
+        dialog = SignatureDialog(self._services, session, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            experiment_id = self._preview.experiment_id if self._preview else None
+            self.refresh()
+            if experiment_id is not None:
+                self.open_experiment(experiment_id)
 
     def verify_current(self) -> None:
         """重新验签当前报告：签名、证书、是否覆盖整个文件、文件哈希。"""
@@ -1124,6 +1145,7 @@ class ReportsPage(QWidget):
         self.verify_button.setText(self.tr("重新验签"))
         self.actions_card.set_title(self.tr("签署和导出"))
         self.sign_button.setText(self.tr("签署并生成 PDF"))
+        self.configure_signature_button.setText(self.tr("配置我的电子签名…"))
         self.unsign_button.setText(self.tr("取消签署"))
         self.print_button.setText(self.tr("打印"))
         self.export_button.setText(self.tr("导出已签名 PDF"))

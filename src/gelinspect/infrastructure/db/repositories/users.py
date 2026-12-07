@@ -33,6 +33,9 @@ def _to_user(row: UserRow) -> User:
         active=row.active,
         auth_version=row.auth_version,
         permission_groups=frozenset(PermissionGroup(g) for g in row.permission_groups),
+        signature_path=row.signature_path,
+        signature_sha256=row.signature_sha256,
+        signature_updated_at=row.signature_updated_at,
     )
 
 
@@ -195,3 +198,20 @@ class SqlUserRepository(UserRepository):
                 if session.get(UserRow, user_id) is None:
                     raise NotFoundError(f"用户不存在：{user_id}")
                 raise StateConflictError("凭据已被其他操作修改，请重新登录")
+
+    def update_signature(
+        self,
+        user_id: str,
+        *,
+        path: str | None,
+        sha256: str | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """更新用户的电子签名图片路径与哈希。"""
+        with translate_lock_errors(), self._sessions() as session:
+            row = session.get(UserRow, user_id)
+            if row is None:
+                raise NotFoundError(f"用户不存在：{user_id}")
+            row.signature_path = path
+            row.signature_sha256 = sha256
+            row.signature_updated_at = updated_at

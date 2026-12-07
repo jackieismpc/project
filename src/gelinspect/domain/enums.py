@@ -168,6 +168,7 @@ class AuditAction(StrEnum):
     SCREEN_UNLOCKED = "screen_unlocked"
     PERMISSION_DENIED = "permission_denied"
     USER_CHANGED = "user_changed"
+    USER_SIGNATURE_CHANGED = "user_signature_changed"
     SETTINGS_CHANGED = "settings_changed"
     TEMPLATE_CHANGED = "template_changed"
     REAGENT_CHECKED = "reagent_checked"

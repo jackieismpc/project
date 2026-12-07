@@ -23,6 +23,9 @@ _BLOCKS: dict[SigningBlocker, str] = {
         QT_TRANSLATE_NOOP("Signing", "{tubes} 号管等待人工复核，复核全部完成后才能签署。")
     ),
     SigningBlocker.RESULT_MISSING: str(QT_TRANSLATE_NOOP("Signing", "{tubes} 号管还没有结果。")),
+    SigningBlocker.SIGNATURE_MISSING: str(
+        QT_TRANSLATE_NOOP("Signing", "请先在“我的电子签名”中上传或绘制签名图片后再签署。")
+    ),
 }
 
 

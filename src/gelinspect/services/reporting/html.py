@@ -306,11 +306,57 @@ class _Builder:
 
     # ------------------------------------------------------------------ 整份报告
 
+    def signature_block(self, section: ExperimentSection) -> str:
+        """结果表下方的标准化电子签名落款区，固定槽位高度以确保分页和版式一致。"""
+        border = f"border:{self.px(1)}px solid {HAIRLINE};"
+        pad = f"padding:{self.px(6)}px {self.px(8)}px;"
+        sig_w = self.px(135)
+        sig_h = self.px(45)
+        box_h = self.px(52)
+        is_signed = self.doc.signed or section.state is ExperimentState.SIGNED
+        if is_signed and section.signer_signature_png:
+            sig_url = _e(signature_resource_name(section.experiment_id))
+            sig_visual = f'<img src="{sig_url}" width="{sig_w}" height="{sig_h}">'
+        elif is_signed:
+            sig_visual = f'<span style="font-weight:700">{_e(section.signer_name or _BLANK)}</span>'
+        else:
+            sig_visual = f'<span style="color:{WARN}">{_e(self.s(S.UNSIGNED))}</span>'
+
+        signer_meta = (
+            f"{_e(section.signer_name)} · {_mono(_stamp(section.signed_at, self.zone))}"
+            if section.signer_name is not None and section.signed_at is not None
+            else _BLANK
+        )
+        operator_meta = (
+            f"{_e(section.operator_name)} · {_mono(_stamp(section.started_at, self.zone))}"
+        )
+        return (
+            f'<table width="100%" cellspacing="0" cellpadding="0" '
+            f'style="font-size:8.5pt;border-collapse:collapse">'
+            f"<tr>"
+            f'<td width="50%" valign="top" style="{border}{pad}">'
+            f'<div style="color:{MUTED};margin-bottom:{self.px(4)}px">'
+            f"{_e(self.s(S.SIG_OPERATOR))}</div>"
+            f'<div style="height:{box_h}px;line-height:{box_h}px;font-weight:600">'
+            f"{_e(section.operator_name)}</div>"
+            f'<div style="color:{MUTED};font-size:8pt">{operator_meta}</div>'
+            f"</td>"
+            f'<td width="50%" valign="top" style="{border}{pad}">'
+            f'<div style="color:{MUTED};margin-bottom:{self.px(4)}px">'
+            f"{_e(self.s(S.SIG_SIGNER))}</div>"
+            f'<div style="height:{box_h}px">{sig_visual}</div>'
+            f'<div style="color:{MUTED};font-size:8pt">{signer_meta}</div>'
+            f"</td>"
+            f"</tr></table>"
+        )
+
     def section_body(self, section: ExperimentSection, width_px: int) -> str:
         return (
             self.header(section)
             + self.gap(10)
             + self.results(section)
+            + self.gap(10)
+            + self.signature_block(section)
             + self.images(section, width_px)
         )
 
@@ -326,6 +372,11 @@ class _Builder:
             f"<body style=\"font-family:'{SANS}','{CJK}';font-size:9pt;color:{INK}\">"
             f"{body}</body></html>"
         )
+
+
+def signature_resource_name(experiment_id: str) -> str:
+    """电子签名图片在 ``QTextDocument`` 里的资源名。"""
+    return f"gelinspect-sig://{experiment_id}"
 
 
 def image_resource_name(experiment_id: str, row_index: int, phase: str) -> str:

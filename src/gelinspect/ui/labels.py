@@ -398,6 +398,9 @@ _SERVICE_MESSAGES: dict[ServiceErrorCode, str] = {
     ServiceErrorCode.SIGN_CONFLICT: str(
         QT_TRANSLATE_NOOP("ServiceError", "实验状态已被其他操作改变，请刷新后重试")
     ),
+    ServiceErrorCode.SIGNATURE_MISSING: str(
+        QT_TRANSLATE_NOOP("ServiceError", "请先配置个人电子签名图片后再签署")
+    ),
     ServiceErrorCode.REPORT_NOT_FOUND: str(QT_TRANSLATE_NOOP("ServiceError", "报告不存在")),
     ServiceErrorCode.REPORT_FILE_MISSING: str(
         QT_TRANSLATE_NOOP("ServiceError", "报告文件不存在：{path}")
@@ -448,6 +451,9 @@ _SERVICE_MESSAGES: dict[ServiceErrorCode, str] = {
     ),
     ServiceErrorCode.AUDIT_QUERY_INVALID: str(
         QT_TRANSLATE_NOOP("ServiceError", "起始时间必须早于结束时间")
+    ),
+    ServiceErrorCode.INVALID_INPUT: str(
+        QT_TRANSLATE_NOOP("ServiceError", "输入内容无效，请检查后重试")
     ),
 }
 

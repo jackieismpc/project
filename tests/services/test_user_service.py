@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from gelinspect.domain.enums import AuditAction, Role
@@ -263,3 +265,50 @@ def test_delete_user_revokes_sessions_and_audits(stack: Stack, users: UserServic
         stack.auth.login("analyst", PASSWORDS["analyst"])
     with pytest.raises(ServiceError):
         users.delete_user(admin, admin.user.user_id)
+
+
+def test_personal_electronic_signature_normalization_and_self_only_isolation(
+    stack: Stack, tmp_path: Path
+) -> None:
+    import cv2
+    import numpy as np
+
+    from gelinspect.services.errors import ServiceErrorCode
+    from gelinspect.services.signature_image import (
+        SIGNATURE_CANVAS_HEIGHT,
+        SIGNATURE_CANVAS_WIDTH,
+        normalize_signature_image,
+    )
+    from tests.signature_helper import make_test_signature_png
+
+    users = UserService(stack.auth, stack.database, data_dir=tmp_path / "data")
+    experimenter = stack.login("experimenter")
+    admin = stack.login("admin")
+
+    # 空白图被拒绝
+    blank = np.full((120, 300, 3), 255, dtype=np.uint8)
+    ok_blank, blank_buf = cv2.imencode(".png", blank)
+    assert ok_blank
+    with pytest.raises(ServiceError) as bad:
+        users.set_own_signature(experimenter, bytes(blank_buf.tobytes()))
+    assert bad.value.code is ServiceErrorCode.INVALID_INPUT
+
+    # 超大横幅与竖版图片均统一归一化到 480x160 透明 PNG
+    wide_png = make_test_signature_png("测试员", width=1600, height=300)
+    tall_png = make_test_signature_png("测试员", width=300, height=900)
+    norm_wide, _ = normalize_signature_image(wide_png)
+    norm_tall, _ = normalize_signature_image(tall_png)
+    for normalized in (norm_wide, norm_tall):
+        arr = cv2.imdecode(np.frombuffer(normalized, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+        assert arr is not None
+        assert arr.shape == (SIGNATURE_CANVAS_HEIGHT, SIGNATURE_CANVAS_WIDTH, 4)
+
+    # 非管理员本人可配置/清除自己的签名，且不影响其他用户（API 不接受他人 user_id）
+    sha = users.set_own_signature(experimenter, wide_png, source="upload")
+    assert len(sha) == 64
+    assert users.get_own_signature(experimenter) is not None
+    assert users.get_own_signature(admin) is None
+    assert stack.audit(AuditAction.USER_SIGNATURE_CHANGED)
+
+    users.clear_own_signature(experimenter)
+    assert users.get_own_signature(experimenter) is None

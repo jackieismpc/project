@@ -1522,6 +1522,10 @@
         <translation>Your role cannot open: {page}</translation>
     </message>
     <message>
+        <source>电子签名已更新</source>
+        <translation>Electronic signature updated</translation>
+    </message>
+    <message>
         <source>密码已修改</source>
         <translation>Password changed</translation>
     </message>
@@ -2746,6 +2750,10 @@
         <translation>Current user: </translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation>My Electronic Signature</translation>
+    </message>
+    <message>
         <source>修改密码</source>
         <translation>Change password</translation>
     </message>
@@ -3284,6 +3292,18 @@
         <source>厦门鲎试剂生物科技股份有限公司</source>
         <translation>Xiamen Bioendo Technology Co., Ltd.</translation>
     </message>
+    <message>
+        <source>电子签名</source>
+        <translation>Electronic Signature</translation>
+    </message>
+    <message>
+        <source>实验操作人</source>
+        <translation>Experiment Operator</translation>
+    </message>
+    <message>
+        <source>报告签署人</source>
+        <translation>Report Signer</translation>
+    </message>
 </context>
 <context>
     <name>ReportsPage</name>
@@ -3506,6 +3526,10 @@
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
         <translation>After an experiment is completed and reviewed, preview, print and sign its report here. You can look at existing experiments in History first.</translation>
+    </message>
+    <message>
+        <source>配置我的电子签名…</source>
+        <translation>Configure My Signature…</translation>
     </message>
     <message>
         <source>取消签署</source>
@@ -3756,6 +3780,10 @@
         <translation>Signing failed. No report was produced and the experiment status is unchanged: {reason}</translation>
     </message>
     <message>
+        <source>请先配置个人电子签名图片后再签署</source>
+        <translation>Please configure your electronic signature before signing</translation>
+    </message>
+    <message>
         <source>报告不存在</source>
         <translation>The report does not exist.</translation>
     </message>
@@ -3838,6 +3866,10 @@
     <message>
         <source>起始时间必须早于结束时间</source>
         <translation>The start time must be earlier than the end time</translation>
+    </message>
+    <message>
+        <source>输入内容无效，请检查后重试</source>
+        <translation>Invalid input, please check and try again</translation>
     </message>
 </context>
 <context>
@@ -4030,6 +4062,14 @@
         <translation>Personal appearance</translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation>My Electronic Signature</translation>
+    </message>
+    <message>
+        <source>管理电子签名…</source>
+        <translation>Manage Signature…</translation>
+    </message>
+    <message>
         <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation>Enter 0 to disable auto-lock (default 15 min).</translation>
     </message>
@@ -4068,6 +4108,14 @@
     <message>
         <source>仪器与数据</source>
         <translation>Instrument and data</translation>
+    </message>
+    <message>
+        <source>已配置电子签名</source>
+        <translation>Signature configured</translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
+        <translation>No signature configured</translation>
     </message>
     <message>
         <source>放弃未保存的设置？</source>
@@ -4431,6 +4479,85 @@
     </message>
 </context>
 <context>
+    <name>SignatureDialog</name>
+    <message>
+        <source>选择签名图片</source>
+        <translation>Select Signature Image</translation>
+    </message>
+    <message>
+        <source>图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*)</source>
+        <translation>Image Files (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)</translation>
+    </message>
+    <message>
+        <source>无法读取文件：{reason}</source>
+        <translation>Unable to read file: {reason}</translation>
+    </message>
+    <message>
+        <source>请先在画板上绘制签名</source>
+        <translation>Please draw your signature on the pad first</translation>
+    </message>
+    <message>
+        <source>请先选择签名图片</source>
+        <translation>Please select a signature image first</translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation>My Electronic Signature</translation>
+    </message>
+    <message>
+        <source>电子签名用于签署实验报告并自动标准化为固定版式尺寸。仅本人可编辑自己的签名。</source>
+        <translation>Your electronic signature is normalized to a fixed layout size for signed reports. Only you can edit your own signature.</translation>
+    </message>
+    <message>
+        <source>当前已保存签名</source>
+        <translation>Current Saved Signature</translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
+        <translation>No signature configured</translation>
+    </message>
+    <message>
+        <source>手动绘制</source>
+        <translation>Draw</translation>
+    </message>
+    <message>
+        <source>导入图片</source>
+        <translation>Upload Image</translation>
+    </message>
+    <message>
+        <source>撤销</source>
+        <translation>Undo</translation>
+    </message>
+    <message>
+        <source>清空画板</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>选择图片…</source>
+        <translation>Choose Image…</translation>
+    </message>
+    <message>
+        <source>支持 PNG/JPG/BMP/WebP，系统会自动去白底并统一版式比例。</source>
+        <translation>Supports PNG/JPG/BMP/WebP. White background is removed and layout aspect is normalized automatically.</translation>
+    </message>
+    <message>
+        <source>选择图片后在此预览标准化效果</source>
+        <translation>Normalized signature preview will appear here</translation>
+    </message>
+    <message>
+        <source>清除签名</source>
+        <translation>Remove Signature</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>保存签名</source>
+        <translation>Save Signature</translation>
+    </message>
+</context>
+<context>
     <name>Signing</name>
     <message>
         <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署。</source>
@@ -4447,6 +4574,10 @@
     <message>
         <source>{tubes} 号管还没有结果。</source>
         <translation>Tube(s) {tubes} have no result yet.</translation>
+    </message>
+    <message>
+        <source>请先在“我的电子签名”中上传或绘制签名图片后再签署。</source>
+        <translation>Please upload or draw your electronic signature in My Electronic Signature before signing.</translation>
     </message>
 </context>
 <context>
@@ -5249,12 +5380,24 @@ Correct the configuration file and restart the application.</translation>
         <translation> (you)</translation>
     </message>
     <message>
+        <source>已设置</source>
+        <translation>Configured</translation>
+    </message>
+    <message>
+        <source>未设置</source>
+        <translation>Not set</translation>
+    </message>
+    <message>
         <source>可组合授予普通用户</source>
         <translation>Can be combined for standard users</translation>
     </message>
     <message>
         <source>自己的密码请用用户菜单里的“修改密码”</source>
         <translation>Use Change password in the user menu for your own password</translation>
+    </message>
+    <message>
+        <source>仅可编辑本人的电子签名，不能修改他人签名</source>
+        <translation>You can only edit your own electronic signature</translation>
     </message>
     <message>
         <source>重置密码？</source>
@@ -5267,6 +5410,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>重置</source>
         <translation>Reset</translation>
+    </message>
+    <message>
+        <source>已更新 {name} 的电子签名</source>
+        <translation>Updated electronic signature for {name}</translation>
     </message>
     <message>
         <source>登录名</source>
@@ -5283,6 +5430,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>状态</source>
         <translation>Status</translation>
+    </message>
+    <message>
+        <source>电子签名</source>
+        <translation>Signature</translation>
     </message>
     <message>
         <source>已授权权限组</source>
@@ -5303,6 +5454,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>授予／剥夺权限…</source>
         <translation>Edit permissions…</translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation>My Signature</translation>
     </message>
     <message>
         <source>不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。</source>

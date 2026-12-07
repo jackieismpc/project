@@ -222,6 +222,8 @@ class SqlReportRepository(ReportRepository):
             revoked_at=row.revoked_at,
             revoked_by=row.revoked_by,
             revocation_reason=row.revocation_reason,
+            signer_signature_path=row.signer_signature_path,
+            signer_signature_sha256=row.signer_signature_sha256,
         )
 
     def add(self, report: ReportRecord) -> None:
@@ -266,6 +268,8 @@ class SqlReportRepository(ReportRepository):
                         revoked_at=report.revoked_at,
                         revoked_by=report.revoked_by,
                         revocation_reason=report.revocation_reason,
+                        signer_signature_path=report.signer_signature_path,
+                        signer_signature_sha256=report.signer_signature_sha256,
                     )
                 )
         except IntegrityError as error:

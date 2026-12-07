@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -210,6 +211,10 @@ class SettingsPage(QWidget):
             self.font_scale_box.addItem("", scale)
         self.appearance_message = Label("", "meta")
         self.appearance_message.setWordWrap(True)
+        self.signature_label = Label("", "lab")
+        self.signature_status = Label("", "meta")
+        self.signature_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
+        self.signature_button.clicked.connect(self._manage_own_signature)
         self.palette_box.currentIndexChanged.connect(self._on_dirty_changed)
         self.font_scale_box.currentIndexChanged.connect(self._on_dirty_changed)
         self.save_button.clicked.connect(self.save)
@@ -219,6 +224,11 @@ class SettingsPage(QWidget):
         self.personal_card.body.addWidget(self.font_scale_label)
         self.personal_card.body.addWidget(self.font_scale_box)
         self.personal_card.body.addWidget(self.appearance_message)
+        sig_row = QHBoxLayout()
+        sig_row.addWidget(self.signature_label)
+        sig_row.addWidget(self.signature_status, 1)
+        sig_row.addWidget(self.signature_button)
+        self.personal_card.body.addLayout(sig_row)
         column.addWidget(self.personal_card)
 
         self.configuration_area = QWidget(self)
@@ -529,6 +539,7 @@ class SettingsPage(QWidget):
             self.appearance_message.setText(self.tr("无法读取外观设置。"))
         else:
             self.appearance_message.setText("")
+        self._refresh_signature_status(session)
         self._appearance_preferences = preferences
         self._loading_appearance = True
         try:
@@ -538,7 +549,24 @@ class SettingsPage(QWidget):
             )
         finally:
             self._loading_appearance = False
+        self._refresh_signature_status(session)
         self._update_dirty_buttons()
+
+    def _refresh_signature_status(self, session: Session) -> None:
+        has_sig = self._services.users.get_own_signature(session) is not None
+        self.signature_status.setText(
+            self.tr("已配置电子签名") if has_sig else self.tr("尚未设置电子签名")
+        )
+
+    def _manage_own_signature(self) -> None:
+        session = self._session
+        if session is None:
+            return
+        from gelinspect.ui.pages.signature_dialog import SignatureDialog
+
+        dialog = SignatureDialog(self._services, session, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh_signature_status(session)
 
     def _current_appearance(self) -> AppearancePreferences:
         return AppearancePreferences(
@@ -1253,6 +1281,10 @@ class SettingsPage(QWidget):
         self.font_scale_label.setText(self.tr("字号"))
         for index, text in enumerate((self.tr("跟随系统"), self.tr("较小"), self.tr("较大"))):
             self.font_scale_box.setItemText(index, text)
+        self.signature_label.setText(self.tr("我的电子签名"))
+        self.signature_button.setText(self.tr("管理电子签名…"))
+        if self._session is not None:
+            self._refresh_signature_status(self._session)
         self.readonly_badge.set_text(self.tr("只读"))
         self.instrument_card.set_title(self.tr("仪器与数据"))
         self.fields["idle_lock_minutes"].set_hint(self.tr("填 0 关闭自动锁屏，默认 15 分钟。"))

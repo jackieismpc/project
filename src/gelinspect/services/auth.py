@@ -409,6 +409,31 @@ class AuthService:
             session.must_change_password = must_change
             session.locked = False
 
+    def require_active_session(self, session: Session | None) -> User:
+        """校验会话有效、未锁屏、非待改密且账号处于启用状态，不要求特定业务权限。
+
+        用于个人偏好或个人电子签名等仅作用于本人的操作。
+        """
+        if session is None:
+            raise PermissionDeniedError("请先登录", AuthErrorCode.NOT_LOGGED_IN)
+        with self._lock:
+            known = self._sessions.get(session.session_id)
+            if known is not session or not session.valid:
+                raise PermissionDeniedError("会话已失效，请重新登录", AuthErrorCode.SESSION_INVALID)
+            if session.locked:
+                raise PermissionDeniedError("屏幕已锁定，请先解锁", AuthErrorCode.SCREEN_LOCKED)
+            if session.must_change_password:
+                raise PermissionDeniedError("请先修改初始密码", AuthErrorCode.MUST_CHANGE_PASSWORD)
+        credentials = self._storage.users.get_credentials(session.user.username)
+        if (
+            credentials is None
+            or not credentials.user.active
+            or credentials.user.auth_version != session.user.auth_version
+        ):
+            raise PermissionDeniedError("会话已失效，请重新登录", AuthErrorCode.SESSION_INVALID)
+        session.user = credentials.user
+        return credentials.user
+
     def change_password(self, session: Session, old_password: str, new_password: str) -> None:
         """修改自己的密码，成功后清除“必须改密”标记。
 

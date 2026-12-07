@@ -58,6 +58,9 @@ class S(StrEnum):
     SIGN_REASON = "sign_reason"
     HOLDER_PLACEHOLDER = "holder_placeholder"
     CLIENT_COMPANY = "client_company"
+    SIG_BLOCK_TITLE = "sig_block_title"
+    SIG_OPERATOR = "sig_operator"
+    SIG_SIGNER = "sig_signer"
 
 
 SOURCES: dict[S, str] = {
@@ -108,6 +111,9 @@ SOURCES: dict[S, str] = {
     S.SIGN_REASON: str(QT_TRANSLATE_NOOP("Report", "签署报告 {id}")),
     S.HOLDER_PLACEHOLDER: str(QT_TRANSLATE_NOOP("Report", "[版权方名称]")),
     S.CLIENT_COMPANY: str(QT_TRANSLATE_NOOP("Report", "厦门鲎试剂生物科技股份有限公司")),
+    S.SIG_BLOCK_TITLE: str(QT_TRANSLATE_NOOP("Report", "电子签名")),
+    S.SIG_OPERATOR: str(QT_TRANSLATE_NOOP("Report", "实验操作人")),
+    S.SIG_SIGNER: str(QT_TRANSLATE_NOOP("Report", "报告签署人")),
 }
 """键到简体中文原文。"""
 

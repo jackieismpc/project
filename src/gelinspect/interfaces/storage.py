@@ -341,6 +341,8 @@ class ReportRecord:
     revoked_at: datetime | None = None
     revoked_by: str | None = None
     revocation_reason: str | None = None
+    signer_signature_path: str | None = None
+    signer_signature_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -461,6 +463,17 @@ class UserRepository(Protocol):
 
     def delete(self, user_id: str) -> None:
         """删除用户账号。"""
+        ...
+
+    def update_signature(
+        self,
+        user_id: str,
+        *,
+        path: str | None,
+        sha256: str | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """更新用户的电子签名图片路径与哈希。"""
         ...
 
     def get(self, user_id: str) -> User | None:

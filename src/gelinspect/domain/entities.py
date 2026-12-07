@@ -596,6 +596,9 @@ class User:
     active: bool = True
     permission_groups: frozenset[PermissionGroup] = frozenset()
     auth_version: int = 0
+    signature_path: str | None = None
+    signature_sha256: str | None = None
+    signature_updated_at: datetime | None = None
 
     def __post_init__(self) -> None:
         """校验账号类别和授权组，冻结调用方传入的集合。"""
