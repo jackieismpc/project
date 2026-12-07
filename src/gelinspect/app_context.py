@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
 
@@ -23,7 +23,7 @@ from gelinspect.bootstrap import (
     load_bootstrap_hook,
 )
 from gelinspect.domain.entities import AuditEvent
-from gelinspect.domain.enums import AuditAction
+from gelinspect.domain.enums import AuditAction, ReagentKind
 from gelinspect.infrastructure.db import Database, open_database
 from gelinspect.infrastructure.db.seed import SYSTEM_ACTOR
 from gelinspect.infrastructure.security.audit_keys import (
@@ -42,6 +42,7 @@ from gelinspect.interfaces.analysis import GelAnalyzer
 from gelinspect.interfaces.bootstrap import DemoAccount
 from gelinspect.interfaces.device import DeviceController
 from gelinspect.interfaces.security import KeyProtectionError
+from gelinspect.interfaces.storage import ConsumableRecord
 from gelinspect.interfaces.traceability import (
     GovernmentTraceabilityClient,
     ReagentCodeParser,
@@ -497,6 +498,8 @@ def _assemble_app_context(
         clock=clock,
     )
     first_run = initialize_accounts(database, hook)
+    if hook is not None:
+        _seed_demo_consumables(database, clock=clock)
     security = settings.security
     auth = AuthService(
         database,
@@ -690,3 +693,60 @@ def _license_service(config: AppConfig) -> LicenseService:
     elif not path.is_absolute():
         path = config.data_dir / path
     return LicenseService(enabled=section.enabled, license_file=path)
+
+
+def _seed_demo_consumables(
+    database: Database,
+    *,
+    clock: Callable[[], datetime] | None = None,
+) -> None:
+    """在演示配置首次启动时预置三条有效耗材记录（已存在记录时不重复写入）。"""
+    if database.consumables.list_all(limit=1):
+        return
+    now = (clock or (lambda: datetime.now(UTC)))()
+    demo_rows = (
+        ConsumableRecord(
+            consumable_id="demo-lal-2606a",
+            kind=ReagentKind.LAL_REAGENT,
+            product_code="GL-LAL-0.25",
+            batch_no="LAL2606A",
+            expiry_date=date(2027, 6, 30),
+            labeled_sensitivity=0.25,
+            raw_code="GL-LAL-0.25|LAL2606A|lal_reagent|20270630|0001",
+            manufacturer="演示厂商",
+            note="默认演示鲎试剂",
+            created_by=SYSTEM_ACTOR,
+            created_at=now,
+            updated_at=now,
+        ),
+        ConsumableRecord(
+            consumable_id="demo-cse-2605a",
+            kind=ReagentKind.ENDOTOXIN,
+            product_code="GL-CSE-10",
+            batch_no="CSE2605A",
+            expiry_date=date(2027, 5, 31),
+            labeled_sensitivity=None,
+            raw_code="GL-CSE-10|CSE2605A|endotoxin|20270531|0001",
+            manufacturer="演示厂商",
+            note="默认演示内毒素",
+            created_by=SYSTEM_ACTOR,
+            created_at=now,
+            updated_at=now,
+        ),
+        ConsumableRecord(
+            consumable_id="demo-wat-2607a",
+            kind=ReagentKind.WATER,
+            product_code="GL-BET-W",
+            batch_no="WAT2607A",
+            expiry_date=date(2028, 7, 31),
+            labeled_sensitivity=None,
+            raw_code="GL-BET-W|WAT2607A|water||0001",
+            manufacturer="演示厂商",
+            note="默认演示检查用水",
+            created_by=SYSTEM_ACTOR,
+            created_at=now,
+            updated_at=now,
+        ),
+    )
+    for row in demo_rows:
+        database.consumables.save(row)

@@ -384,6 +384,12 @@ _SERVICE_MESSAGES: dict[ServiceErrorCode, str] = {
     ServiceErrorCode.REAGENT_LOCKED: str(
         QT_TRANSLATE_NOOP("ServiceError", "试剂未通过校验，流程已锁定")
     ),
+    ServiceErrorCode.CONSUMABLE_NOT_FOUND: str(
+        QT_TRANSLATE_NOOP("ServiceError", "耗材记录不存在或已被删除")
+    ),
+    ServiceErrorCode.CONSUMABLE_DUPLICATE: str(
+        QT_TRANSLATE_NOOP("ServiceError", "耗材库中已存在相同种类和批号的记录")
+    ),
     ServiceErrorCode.EXPERIMENT_SIGNED: str(
         QT_TRANSLATE_NOOP(
             "ServiceError", "已签署的报告版本会保留；后续复核将生成修订版，需重新签署"

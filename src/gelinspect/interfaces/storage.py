@@ -382,6 +382,39 @@ class DeviceLogEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class ConsumableRecord:
+    """耗材库中的一条耗材信息。
+
+    Attributes:
+        consumable_id: 耗材记录唯一标识。
+        kind: 耗材种类（鲎试剂、内毒素、检查用水）。
+        product_code: 产品编码。
+        batch_no: 批号。
+        expiry_date: 有效期。
+        labeled_sensitivity: 标示灵敏度（仅鲎试剂）。
+        raw_code: 扫码原文（扫码录入时保存，可用于快捷填入）。
+        manufacturer: 生产厂家。
+        note: 备注说明。
+        created_by: 创建人用户名。
+        created_at: 创建时间，带时区。
+        updated_at: 最近更新时间，带时区。
+    """
+
+    consumable_id: str
+    kind: ReagentKind
+    product_code: str
+    batch_no: str
+    expiry_date: date | None
+    labeled_sensitivity: float | None
+    raw_code: str
+    manufacturer: str
+    note: str
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class ReagentCheckRecord:
     """一次试剂扫码校验的记录（试剂溯源页的“校验记录”）。
 
@@ -564,6 +597,35 @@ class TemplateRepository(Protocol):
 
     def is_deleted(self, template_id: str) -> bool:
         """自建模板已软删除时返回 True。"""
+        ...
+
+
+class ConsumableRepository(Protocol):
+    """耗材库仓储。"""
+
+    def list_all(self, kind: ReagentKind | None = None, limit: int = 500) -> list[ConsumableRecord]:
+        """列出耗材库记录，按最近更新时间倒序。"""
+        ...
+
+    def get(self, consumable_id: str) -> ConsumableRecord | None:
+        """按标识读取单条耗材，不存在时返回 None。"""
+        ...
+
+    def find_by_kind_and_batch(self, kind: ReagentKind, batch_no: str) -> ConsumableRecord | None:
+        """按种类和批号精确查找耗材，不存在时返回 None。"""
+        ...
+
+    def save(self, record: ConsumableRecord) -> None:
+        """新增或更新一条耗材记录。
+
+        Raises:
+            DuplicateError: 同一种类和批号已存在。
+            StorageBusyError: 等写锁超时，什么都没有写入。
+        """
+        ...
+
+    def delete(self, consumable_id: str) -> bool:
+        """删除一条耗材记录，存在并删除返回 True。"""
         ...
 
 
@@ -877,6 +939,11 @@ class UnitOfWork(Protocol):
         ...
 
     @property
+    def consumables(self) -> ConsumableRepository:
+        """本事务的耗材库仓储。"""
+        ...
+
+    @property
     def reports(self) -> ReportRepository:
         """本事务的报告记录仓储。"""
         ...
@@ -922,6 +989,8 @@ __all__ = [
     "ChainFailure",
     "ChainType",
     "ChainVerification",
+    "ConsumableRecord",
+    "ConsumableRepository",
     "DatabaseVersionError",
     "DeviceLogEntry",
     "DuplicateError",

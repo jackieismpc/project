@@ -23,6 +23,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -205,6 +206,33 @@ class ReagentCheckRow(Base):
         String(16), nullable=False, default="scan", server_default="scan"
     )
     experiment_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class ConsumableRow(Base):
+    """耗材库表。"""
+
+    __tablename__ = "consumables"
+    __table_args__ = (
+        UniqueConstraint("kind", "batch_no", name="uq_consumables_kind_batch"),
+        Index("ix_consumables_kind_updated", "kind", "updated_at"),
+    )
+
+    consumable_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    product_code: Mapped[str] = mapped_column(String(128), nullable=False)
+    batch_no: Mapped[str] = mapped_column(String(128), nullable=False)
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    labeled_sensitivity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    raw_code: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    manufacturer: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="", server_default=""
+    )
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    created_by: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="", server_default=""
+    )
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
 
 
 class MediaPurgeRow(Base):

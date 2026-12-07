@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="en" sourcelanguage="zh_CN">
 <context>
     <name>AboutPage</name>
@@ -300,7 +299,7 @@
     </message>
     <message>
         <source>这条记录的内容与它的哈希不符，内容可能被改动。</source>
-        <translation>This record&apos;s content does not match its hash; it may have been altered.</translation>
+        <translation>This record's content does not match its hash; it may have been altered.</translation>
     </message>
     <message>
         <source>这条记录与上一条的哈希衔接不上，前一条可能被改动。</source>
@@ -585,6 +584,109 @@
     <message>
         <source>确认</source>
         <translation>Confirm</translation>
+    </message>
+</context>
+<context>
+    <name>ConsumableDialog</name>
+    <message>
+        <source>新建耗材</source>
+        <translation>New Consumable</translation>
+    </message>
+    <message>
+        <source>编辑耗材</source>
+        <translation>Edit Consumable</translation>
+    </message>
+    <message>
+        <source>查看耗材详情</source>
+        <translation>Consumable Details</translation>
+    </message>
+    <message>
+        <source>扫码或输入试剂码，回车自动解析填入</source>
+        <translation>Scan or enter reagent code and press Enter to parse</translation>
+    </message>
+    <message>
+        <source>扫码解析</source>
+        <translation>Parse Scan</translation>
+    </message>
+    <message>
+        <source>如 GL-LAL-0.25</source>
+        <translation>e.g. GL-LAL-0.25</translation>
+    </message>
+    <message>
+        <source>如 LAL2606A</source>
+        <translation>e.g. LAL2606A</translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD（可留空）</source>
+        <translation>YYYY-MM-DD (optional)</translation>
+    </message>
+    <message>
+        <source>仅鲎试剂填写，如 0.25</source>
+        <translation>LAL reagent only, e.g. 0.25</translation>
+    </message>
+    <message>
+        <source>选填</source>
+        <translation>Optional</translation>
+    </message>
+    <message>
+        <source>扫码原文（选填，便于快捷填入）</source>
+        <translation>Raw barcode (optional, for quick-fill)</translation>
+    </message>
+    <message>
+        <source>种类</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation>Product Code</translation>
+    </message>
+    <message>
+        <source>批号</source>
+        <translation>Lot No.</translation>
+    </message>
+    <message>
+        <source>有效期</source>
+        <translation>Expiry Date</translation>
+    </message>
+    <message>
+        <source>标示灵敏度 (EU/mL)</source>
+        <translation>Labeled Sensitivity (EU/mL)</translation>
+    </message>
+    <message>
+        <source>生产厂家</source>
+        <translation>Manufacturer</translation>
+    </message>
+    <message>
+        <source>备注</source>
+        <translation>Note</translation>
+    </message>
+    <message>
+        <source>原始试剂码</source>
+        <translation>Raw Code</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>请填写产品编码和批号</source>
+        <translation>Please enter both product code and lot number</translation>
+    </message>
+    <message>
+        <source>有效期格式应为 YYYY-MM-DD</source>
+        <translation>Expiry date must be in YYYY-MM-DD format</translation>
+    </message>
+    <message>
+        <source>标示灵敏度必须是大于 0 的数字</source>
+        <translation>Labeled sensitivity must be a number greater than 0</translation>
     </message>
 </context>
 <context>
@@ -1982,7 +2084,7 @@
     </message>
     <message>
         <source>模板决定试管数量和每管的用途、样品、稀释倍数和外加内毒素。</source>
-        <translation>The template sets the number of tubes and each tube&apos;s role, sample, dilution and spiked endotoxin.</translation>
+        <translation>The template sets the number of tubes and each tube's role, sample, dilution and spiked endotoxin.</translation>
     </message>
     <message>
         <source>还没有可用的模板</source>
@@ -1994,7 +2096,7 @@
     </message>
     <message>
         <source>编辑本次试管配置</source>
-        <translation>Edit this run&apos;s tube configuration</translation>
+        <translation>Edit this run's tube configuration</translation>
     </message>
     <message>
         <source>下一步：校验试剂</source>
@@ -2206,7 +2308,7 @@
     </message>
     <message>
         <source>修改本次配置？</source>
-        <translation>Change this run&apos;s configuration?</translation>
+        <translation>Change this run's configuration?</translation>
     </message>
     <message>
         <source>修改试管配置会清空已录入的样品和管位，试剂校验结果会保留。</source>
@@ -2222,7 +2324,7 @@
     </message>
     <message>
         <source>本次实验配置</source>
-        <translation>This run&apos;s configuration</translation>
+        <translation>This run's configuration</translation>
     </message>
     <message>
         <source>模板已另存；当前实验草稿保留</source>
@@ -2334,7 +2436,7 @@
     </message>
     <message>
         <source>“{names}”必须是大于 0 的数字，或者留空</source>
-        <translation>&quot;{names}&quot; must be a number greater than 0, or empty</translation>
+        <translation>"{names}" must be a number greater than 0, or empty</translation>
     </message>
     <message>
         <source>、</source>
@@ -2342,7 +2444,7 @@
     </message>
     <message>
         <source>缺少鲎试剂标示灵敏度 λ，外加内毒素无法计算；请完成有效试剂校验。</source>
-        <translation>The LAL reagent&apos;s labeled sensitivity λ is missing, so the endotoxin spike cannot be calculated. Complete a valid reagent check.</translation>
+        <translation>The LAL reagent's labeled sensitivity λ is missing, so the endotoxin spike cannot be calculated. Complete a valid reagent check.</translation>
     </message>
     <message>
         <source>试管</source>
@@ -2968,10 +3070,6 @@
         <translation>Status</translation>
     </message>
     <message>
-        <source>最近校验</source>
-        <translation>Last checked</translation>
-    </message>
-    <message>
         <source>时间</source>
         <translation>Time</translation>
     </message>
@@ -2984,28 +3082,12 @@
         <translation>Result</translation>
     </message>
     <message>
-        <source>当前账号没有关闭试剂提醒的权限。</source>
-        <translation>You do not have permission to dismiss reagent reminders.</translation>
-    </message>
-    <message>
-        <source>关闭提醒</source>
-        <translation>Dismiss reminder</translation>
-    </message>
-    <message>
-        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
-        <translation>Dismiss the reminder for {kind} {batch}? The batch, checks and experiment records remain.</translation>
-    </message>
-    <message>
         <source>{kind} · 查询结果不写入校验记录</source>
         <translation>{kind} · lookups are not recorded</translation>
     </message>
     <message>
         <source>已过期</source>
         <translation>Expired</translation>
-    </message>
-    <message>
-        <source>未备案</source>
-        <translation>Not registered</translation>
     </message>
     <message>
         <source>有效期未知</source>
@@ -3020,20 +3102,48 @@
         <translation>Valid</translation>
     </message>
     <message>
-        <source>还没有录入的试剂批次</source>
-        <translation>No reagent lots recorded yet</translation>
-    </message>
-    <message>
-        <source>在新实验向导里扫码校验后，批次会显示在这里</source>
-        <translation>Lots appear here after they are verified in the wizard</translation>
-    </message>
-    <message>
         <source>查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。</source>
         <translation>A lookup only checks registration and expiry and does not record the lot. Lots are recorded when verified in the new experiment wizard.</translation>
     </message>
     <message>
         <source>通过</source>
         <translation>Passed</translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation>Product Code</translation>
+    </message>
+    <message>
+        <source>当前账号没有关闭试剂提醒的权限。</source>
+        <translation>Current account does not have permission to dismiss reagent alerts.</translation>
+    </message>
+    <message>
+        <source>关闭提醒</source>
+        <translation>Dismiss Alert</translation>
+    </message>
+    <message>
+        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
+        <translation>Dismiss the attention alert for {kind} {batch}? Batch, check history, and experiment records are preserved.</translation>
+    </message>
+    <message>
+        <source>删除耗材</source>
+        <translation>Delete Consumable</translation>
+    </message>
+    <message>
+        <source>确定删除耗材 {kind} 批号 {batch}？已发生的实验和校验记录不会受影响。</source>
+        <translation>Delete consumable {kind} lot {batch}? Existing experiments and check logs will not be affected.</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <source>耗材库暂无记录</source>
+        <translation>No consumables in library</translation>
+    </message>
+    <message>
+        <source>点击上方“新建录入”通过扫码或手动添加耗材</source>
+        <translation>Click "Add Consumable" above to scan or enter manually</translation>
     </message>
     <message>
         <source>已过期，锁定</source>
@@ -3076,8 +3186,20 @@
         <translation>Look up</translation>
     </message>
     <message>
-        <source>已录入批次</source>
-        <translation>Recorded lots</translation>
+        <source>耗材库</source>
+        <translation>Consumables Library</translation>
+    </message>
+    <message>
+        <source>新建录入</source>
+        <translation>Add Consumable</translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation>Edit</translation>
+    </message>
+    <message>
+        <source>查看</source>
+        <translation>View</translation>
     </message>
     <message>
         <source>校验记录</source>
@@ -3579,7 +3701,7 @@
     </message>
     <message>
         <source>改动立即生效：对方已登录的会话马上按新角色的权限工作。</source>
-        <translation>Takes effect immediately: the user&apos;s signed-in session switches to the new role&apos;s permissions right away.</translation>
+        <translation>Takes effect immediately: the user's signed-in session switches to the new role's permissions right away.</translation>
     </message>
     <message>
         <source>取消</source>
@@ -3768,6 +3890,14 @@
         <translation>Analysis cannot be retried for this experiment now</translation>
     </message>
     <message>
+        <source>耗材记录不存在或已被删除</source>
+        <translation>Consumable record does not exist or has been deleted</translation>
+    </message>
+    <message>
+        <source>耗材库中已存在相同种类和批号的记录</source>
+        <translation>A consumable with the same type and lot number already exists</translation>
+    </message>
+    <message>
         <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署</source>
         <translation>Signed report versions are retained. Subsequent reviews create a revised version that must be signed again.</translation>
     </message>
@@ -3861,7 +3991,7 @@
     </message>
     <message>
         <source>“{field}”必须是大于 0 的数字</source>
-        <translation>&quot;{field}&quot; must be a number greater than 0</translation>
+        <translation>"{field}" must be a number greater than 0</translation>
     </message>
     <message>
         <source>起始时间必须早于结束时间</source>
@@ -4705,7 +4835,7 @@ Correct the configuration file and restart the application.</translation>
     </message>
     <message>
         <source>编辑本次试管配置</source>
-        <translation>Edit this run&apos;s tube configuration</translation>
+        <translation>Edit this run's tube configuration</translation>
     </message>
     <message>
         <source>编辑模板</source>
@@ -5524,7 +5654,7 @@ Correct the configuration file and restart the application.</translation>
     </message>
     <message>
         <source>文件的 SHA-256 与库里记录的不一致：文件被替换或改动过。</source>
-        <translation>The file&apos;s SHA-256 differs from the stored record: the file was replaced or modified.</translation>
+        <translation>The file's SHA-256 differs from the stored record: the file was replaced or modified.</translation>
     </message>
     <message>
         <source>文件无法解析：不是合法的 PDF，或内容已被破坏。</source>

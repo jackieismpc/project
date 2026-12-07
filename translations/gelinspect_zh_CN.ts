@@ -588,6 +588,109 @@
     </message>
 </context>
 <context>
+    <name>ConsumableDialog</name>
+    <message>
+        <source>新建耗材</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>编辑耗材</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看耗材详情</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>扫码或输入试剂码，回车自动解析填入</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>扫码解析</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>如 GL-LAL-0.25</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>如 LAL2606A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD（可留空）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>仅鲎试剂填写，如 0.25</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>选填</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>扫码原文（选填，便于快捷填入）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>种类</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>批号</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>有效期</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>标示灵敏度 (EU/mL)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>生产厂家</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>备注</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>原始试剂码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请填写产品编码和批号</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>有效期格式应为 YYYY-MM-DD</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>标示灵敏度必须是大于 0 的数字</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>CredentialDialog</name>
     <message>
         <source>临时密码</source>
@@ -2968,10 +3071,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>最近校验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>时间</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2984,27 +3083,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>当前账号没有关闭试剂提醒的权限。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>关闭提醒</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>{kind} · 查询结果不写入校验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>已过期</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>未备案</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3020,19 +3103,47 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>还没有录入的试剂批次</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>在新实验向导里扫码校验后，批次会显示在这里</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>通过</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前账号没有关闭试剂提醒的权限。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭提醒</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>删除耗材</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>确定删除耗材 {kind} 批号 {batch}？已发生的实验和校验记录不会受影响。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>耗材库暂无记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>点击上方“新建录入”通过扫码或手动添加耗材</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3076,7 +3187,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>已录入批次</source>
+        <source>耗材库</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>新建录入</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3765,6 +3888,14 @@
     </message>
     <message>
         <source>这个实验现在不能重试分析</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>耗材记录不存在或已被删除</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>耗材库中已存在相同种类和批号的记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

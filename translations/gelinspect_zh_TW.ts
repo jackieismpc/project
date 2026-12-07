@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="zh_TW" sourcelanguage="zh_CN">
 <context>
     <name>AboutPage</name>
@@ -585,6 +584,109 @@
     <message>
         <source>确认</source>
         <translation>確認</translation>
+    </message>
+</context>
+<context>
+    <name>ConsumableDialog</name>
+    <message>
+        <source>新建耗材</source>
+        <translation>新增耗材</translation>
+    </message>
+    <message>
+        <source>编辑耗材</source>
+        <translation>編輯耗材</translation>
+    </message>
+    <message>
+        <source>查看耗材详情</source>
+        <translation>檢視耗材詳情</translation>
+    </message>
+    <message>
+        <source>扫码或输入试剂码，回车自动解析填入</source>
+        <translation>掃碼或輸入試劑碼，按 Enter 自動解析填入</translation>
+    </message>
+    <message>
+        <source>扫码解析</source>
+        <translation>掃碼解析</translation>
+    </message>
+    <message>
+        <source>如 GL-LAL-0.25</source>
+        <translation>如 GL-LAL-0.25</translation>
+    </message>
+    <message>
+        <source>如 LAL2606A</source>
+        <translation>如 LAL2606A</translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD（可留空）</source>
+        <translation>YYYY-MM-DD（可留空）</translation>
+    </message>
+    <message>
+        <source>仅鲎试剂填写，如 0.25</source>
+        <translation>僅鱟試劑填寫，如 0.25</translation>
+    </message>
+    <message>
+        <source>选填</source>
+        <translation>選填</translation>
+    </message>
+    <message>
+        <source>扫码原文（选填，便于快捷填入）</source>
+        <translation>掃碼原文（選填，便於快捷填入）</translation>
+    </message>
+    <message>
+        <source>种类</source>
+        <translation>種類</translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation>產品編碼</translation>
+    </message>
+    <message>
+        <source>批号</source>
+        <translation>批號</translation>
+    </message>
+    <message>
+        <source>有效期</source>
+        <translation>有效期限</translation>
+    </message>
+    <message>
+        <source>标示灵敏度 (EU/mL)</source>
+        <translation>標示靈敏度 (EU/mL)</translation>
+    </message>
+    <message>
+        <source>生产厂家</source>
+        <translation>生產廠商</translation>
+    </message>
+    <message>
+        <source>备注</source>
+        <translation>備註</translation>
+    </message>
+    <message>
+        <source>原始试剂码</source>
+        <translation>原始試劑碼</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>儲存</translation>
+    </message>
+    <message>
+        <source>请填写产品编码和批号</source>
+        <translation>請填寫產品編碼與批號</translation>
+    </message>
+    <message>
+        <source>有效期格式应为 YYYY-MM-DD</source>
+        <translation>有效期限格式應為 YYYY-MM-DD</translation>
+    </message>
+    <message>
+        <source>标示灵敏度必须是大于 0 的数字</source>
+        <translation>標示靈敏度必須是大於 0 的數字</translation>
     </message>
 </context>
 <context>
@@ -2968,10 +3070,6 @@
         <translation>狀態</translation>
     </message>
     <message>
-        <source>最近校验</source>
-        <translation>最近驗證</translation>
-    </message>
-    <message>
         <source>时间</source>
         <translation>時間</translation>
     </message>
@@ -2984,28 +3082,12 @@
         <translation>結果</translation>
     </message>
     <message>
-        <source>当前账号没有关闭试剂提醒的权限。</source>
-        <translation>目前帳號沒有關閉試劑提醒的權限。</translation>
-    </message>
-    <message>
-        <source>关闭提醒</source>
-        <translation>關閉提醒</translation>
-    </message>
-    <message>
-        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
-        <translation>關閉 {kind} {batch} 的處理提醒？批次、驗證歷史和實驗記錄保留。</translation>
-    </message>
-    <message>
         <source>{kind} · 查询结果不写入校验记录</source>
         <translation>{kind} · 查詢結果不寫入驗證紀錄</translation>
     </message>
     <message>
         <source>已过期</source>
         <translation>已過期</translation>
-    </message>
-    <message>
-        <source>未备案</source>
-        <translation>未備案</translation>
     </message>
     <message>
         <source>有效期未知</source>
@@ -3020,20 +3102,48 @@
         <translation>有效</translation>
     </message>
     <message>
-        <source>还没有录入的试剂批次</source>
-        <translation>還沒有登錄的試劑批次</translation>
-    </message>
-    <message>
-        <source>在新实验向导里扫码校验后，批次会显示在这里</source>
-        <translation>在新實驗精靈裡掃描驗證後，批次會顯示在這裡</translation>
-    </message>
-    <message>
         <source>查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。</source>
         <translation>查詢只檢查備案和效期，不會登錄批次。批次在新實驗精靈裡掃描驗證後登錄。</translation>
     </message>
     <message>
         <source>通过</source>
         <translation>通過</translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation>產品編碼</translation>
+    </message>
+    <message>
+        <source>当前账号没有关闭试剂提醒的权限。</source>
+        <translation>目前帳號沒有關閉試劑提醒的權限。</translation>
+    </message>
+    <message>
+        <source>关闭提醒</source>
+        <translation>關閉提醒</translation>
+    </message>
+    <message>
+        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
+        <translation>關閉 {kind} {batch} 的處理提醒？批次、檢核歷史與實驗紀錄保留。</translation>
+    </message>
+    <message>
+        <source>删除耗材</source>
+        <translation>刪除耗材</translation>
+    </message>
+    <message>
+        <source>确定删除耗材 {kind} 批号 {batch}？已发生的实验和校验记录不会受影响。</source>
+        <translation>確定刪除耗材 {kind} 批號 {batch}？已發生的實驗與檢核紀錄不會受影響。</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>刪除</translation>
+    </message>
+    <message>
+        <source>耗材库暂无记录</source>
+        <translation>耗材庫尚無紀錄</translation>
+    </message>
+    <message>
+        <source>点击上方“新建录入”通过扫码或手动添加耗材</source>
+        <translation>點擊上方「新增錄入」透過掃碼或手動新增耗材</translation>
     </message>
     <message>
         <source>已过期，锁定</source>
@@ -3076,8 +3186,20 @@
         <translation>查詢</translation>
     </message>
     <message>
-        <source>已录入批次</source>
-        <translation>已登錄批次</translation>
+        <source>耗材库</source>
+        <translation>耗材庫</translation>
+    </message>
+    <message>
+        <source>新建录入</source>
+        <translation>新增錄入</translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation>編輯</translation>
+    </message>
+    <message>
+        <source>查看</source>
+        <translation>檢視</translation>
     </message>
     <message>
         <source>校验记录</source>
@@ -3766,6 +3888,14 @@
     <message>
         <source>这个实验现在不能重试分析</source>
         <translation>這個實驗現在不能重試分析</translation>
+    </message>
+    <message>
+        <source>耗材记录不存在或已被删除</source>
+        <translation>耗材紀錄不存在或已被刪除</translation>
+    </message>
+    <message>
+        <source>耗材库中已存在相同种类和批号的记录</source>
+        <translation>耗材庫中已存在相同種類與批號的紀錄</translation>
     </message>
     <message>
         <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署</source>

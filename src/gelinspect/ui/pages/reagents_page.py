@@ -15,18 +15,21 @@ from gelinspect.domain.entities import ReagentBatch
 from gelinspect.domain.enums import ReagentCheckStatus
 from gelinspect.domain.permissions import Permission
 from gelinspect.interfaces.storage import (
-    ReagentBatchEntry,
+    ConsumableRecord,
     ReagentCheckRecord,
     StorageBusyError,
 )
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
+from gelinspect.services.errors import ServiceError
 from gelinspect.services.reagent_service import EXPIRING_SOON_DAYS
 from gelinspect.ui.labels import (
     describe_auth_error,
+    describe_service_error,
     describe_storage_busy,
     reagent_kind_label,
 )
+from gelinspect.ui.pages.consumable_dialog import ConsumableDialog, ConsumableDialogMode
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
 from gelinspect.ui.widgets.data_table import Column, DataTable
@@ -52,7 +55,7 @@ class ReagentsPage(QWidget):
         super().__init__(parent)
         self._services = services
         self._session: Session | None = None
-        self._batches: list[ReagentBatchEntry] = []
+        self._consumables: list[ConsumableRecord] = []
         self._checks: list[ReagentCheckRecord] = []
         self._error = ""
         self._focused_batch: tuple[str, str] | None = None
@@ -100,12 +103,31 @@ class ReagentsPage(QWidget):
         tables = QHBoxLayout()
         tables.setSpacing(14)
         self.batch_card = Card(" ")
+        lib_actions = QHBoxLayout()
+        lib_actions.setSpacing(8)
+        self.add_button = Button("", ButtonVariant.PRIMARY, icon="plus")
+        self.add_button.clicked.connect(self.create_consumable)
+        self.edit_button = Button("", ButtonVariant.SECONDARY)
+        self.edit_button.clicked.connect(self.edit_selected_consumable)
+        self.delete_button = Button("", ButtonVariant.SECONDARY)
+        self.delete_button.clicked.connect(self.delete_selected_consumable)
+        self.view_button = Button("", ButtonVariant.SECONDARY)
+        self.view_button.clicked.connect(self.view_selected_consumable)
+        lib_actions.addWidget(self.add_button)
+        lib_actions.addWidget(self.edit_button)
+        lib_actions.addWidget(self.delete_button)
+        lib_actions.addWidget(self.view_button)
+        lib_actions.addStretch(1)
+        self.batch_card.body.addLayout(lib_actions)
+
         self.batch_table = DataTable(self._batch_columns())
-        self.batch_table.view.clicked.connect(self._dismiss_attention_clicked)
+        self.batch_table.view.selectionModel().selectionChanged.connect(self._sync_action_buttons)
+        self.batch_table.view.doubleClicked.connect(self._on_row_double_clicked)
         self.batch_card.body.addWidget(self.batch_table)
         tables.addWidget(self.batch_card, 1)
         self.check_card = Card(" ")
         self.check_table = DataTable(self._check_columns())
+        self.check_table.view.clicked.connect(self._check_row_clicked)
         self.check_card.body.addWidget(self.check_table)
         tables.addWidget(self.check_card, 1)
         column.addLayout(tables)
@@ -119,10 +141,10 @@ class ReagentsPage(QWidget):
         return [
             Column("kind", self.tr("种类")),
             Column("batch", self.tr("批号"), mono=True),
+            Column("product", self.tr("产品编码"), mono=True),
             Column("expiry", self.tr("效期"), mono=True),
             Column("days", self.tr("剩余天数"), mono=True, align_right=True),
             Column("status", self.tr("状态")),
-            Column("last", self.tr("最近校验"), mono=True),
         ]
 
     def _check_columns(self) -> list[Column]:
@@ -146,30 +168,86 @@ class ReagentsPage(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        """重新读取批次和校验记录。"""
+        """重新读取耗材库和校验记录。"""
         self._error = ""
-        self._batches, self._checks = [], []
+        self._consumables, self._checks = [], []
         try:
-            self._batches = self._services.reagents.list_batches(self._session)
+            self._consumables = self._services.reagents.list_consumables(self._session)
             self._checks = list(self._services.reagents.recent_checks(self._session).items)
         except AuthError as error:
             self._error = describe_auth_error(error)
         except StorageBusyError:
             self._error = describe_storage_busy()
         self._render()
+        self._sync_action_buttons()
 
     def focus_batch(self, kind: str, batch_no: str) -> None:
-        """定位指定历史批次，并说明安全处理方式。"""
+        """定位指定耗材记录。"""
         self._focused_batch = (kind, batch_no)
         self._render()
 
-    def _dismiss_attention_clicked(self, index: QModelIndex) -> None:
-        if not index.isValid() or not (0 <= index.row() < len(self._batches)):
+    def _selected_consumable(self) -> ConsumableRecord | None:
+        indexes = self.batch_table.view.selectionModel().selectedRows()
+        if not indexes:
+            return None
+        row = indexes[0].row()
+        if 0 <= row < len(self._consumables):
+            return self._consumables[row]
+        return None
+
+    def _can_manage(self) -> bool:
+        return self._session is not None and self._session.can(Permission.REAGENT_MANAGE)
+
+    def _sync_action_buttons(self) -> None:
+        can_manage = self._can_manage()
+        selected = self._selected_consumable() is not None
+        self.add_button.setEnabled(can_manage)
+        self.edit_button.setEnabled(can_manage and selected)
+        self.delete_button.setEnabled(can_manage and selected)
+        self.view_button.setEnabled(selected)
+
+    def _open_dialog(
+        self, mode: ConsumableDialogMode, consumable: ConsumableRecord | None = None
+    ) -> None:
+        dialog = ConsumableDialog(
+            self._services,
+            self._session,
+            mode=mode,
+            consumable=consumable,
+            parent=self,
+        )
+        if dialog.exec() == ConsumableDialog.DialogCode.Accepted:
+            self.refresh()
+
+    def create_consumable(self) -> None:
+        """打开新建/扫码录入耗材对话框。"""
+        self._open_dialog("create")
+
+    def edit_selected_consumable(self) -> None:
+        """编辑选中的耗材记录。"""
+        selected = self._selected_consumable()
+        if selected is not None:
+            self._open_dialog("edit", selected)
+
+    def view_selected_consumable(self) -> None:
+        """以只读方式查看选中的耗材记录。"""
+        selected = self._selected_consumable()
+        if selected is not None:
+            self._open_dialog("view", selected)
+
+    def _on_row_double_clicked(self, index: QModelIndex) -> None:
+        if not index.isValid() or not (0 <= index.row() < len(self._consumables)):
             return
-        batch = self._batches[index.row()]
-        if self._status(batch, self._services.reagents.today())[1] is None:
+        record = self._consumables[index.row()]
+        self._open_dialog("edit" if self._can_manage() else "view", record)
+
+    def _check_row_clicked(self, index: QModelIndex) -> None:
+        if not index.isValid() or not (0 <= index.row() < len(self._checks)):
             return
-        if self._session is None or not self._session.can(Permission.REAGENT_MANAGE):
+        record = self._checks[index.row()]
+        if record.status is ReagentCheckStatus.VALID or record.record_id is None:
+            return
+        if not self._can_manage():
             self._error = self.tr("当前账号没有关闭试剂提醒的权限。")
             self.query_error.setText(self._error)
             self.query_error.setVisible(True)
@@ -178,14 +256,14 @@ class ReagentsPage(QWidget):
             self,
             self.tr("关闭提醒"),
             self.tr("关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。").format(
-                kind=reagent_kind_label(batch.kind), batch=batch.batch_no
+                kind=reagent_kind_label(record.kind), batch=record.batch_no
             ),
             confirm_text=self.tr("关闭提醒"),
         ):
             return
         try:
             self._services.reagents.dismiss_attention(
-                self._session, batch.kind, batch.batch_no, batch.last_check_id
+                self._session, record.kind, record.batch_no, record.record_id
             )
         except AuthError as error:
             self.query_error.setText(describe_auth_error(error))
@@ -196,6 +274,37 @@ class ReagentsPage(QWidget):
             self.query_error.setVisible(True)
             return
         self._focused_batch = None
+        self.refresh()
+
+    def delete_selected_consumable(self) -> None:
+        """删除选中的耗材记录。"""
+        selected = self._selected_consumable()
+        if selected is None:
+            return
+        if not ConfirmDialog.ask(
+            self,
+            self.tr("删除耗材"),
+            self.tr("确定删除耗材 {kind} 批号 {batch}？已发生的实验和校验记录不会受影响。").format(
+                kind=reagent_kind_label(selected.kind),
+                batch=selected.batch_no,
+            ),
+            confirm_text=self.tr("删除"),
+        ):
+            return
+        try:
+            self._services.reagents.delete_consumable(self._session, selected.consumable_id)
+        except AuthError as error:
+            self.query_error.setText(describe_auth_error(error))
+            self.query_error.setVisible(True)
+            return
+        except ServiceError as error:
+            self.query_error.setText(describe_service_error(error))
+            self.query_error.setVisible(True)
+            return
+        except StorageBusyError:
+            self.query_error.setText(describe_storage_busy())
+            self.query_error.setVisible(True)
+            return
         self.refresh()
 
     def run_query(self) -> None:
@@ -223,20 +332,18 @@ class ReagentsPage(QWidget):
 
     # ------------------------------------------------------------------ 显示
 
-    def _status(self, entry: ReagentBatchEntry, today: date) -> tuple[str, str | None]:
-        """批次的状态文字和高亮色调（过期红、即将到期黄、未备案红）。"""
+    def _status(self, entry: ConsumableRecord, today: date) -> tuple[str, str | None]:
+        """耗材的状态文字和高亮色调（过期红、即将到期黄、有效期未知红）。"""
         batch = ReagentBatch(
             kind=entry.kind,
             batch_no=entry.batch_no,
             expiry_date=entry.expiry_date,
-            registered=entry.registered,
+            registered=True,
             labeled_sensitivity=entry.labeled_sensitivity,
         )
         status = batch.check(today)
         if status is ReagentCheckStatus.EXPIRED:
             return self.tr("已过期"), "danger"
-        if status is ReagentCheckStatus.NOT_REGISTERED:
-            return self.tr("未备案"), "danger"
         if status is ReagentCheckStatus.EXPIRY_UNKNOWN:
             return self.tr("有效期未知"), "danger"
         days = (entry.expiry_date - today).days if entry.expiry_date else None
@@ -247,16 +354,16 @@ class ReagentsPage(QWidget):
     def _render(self) -> None:
         today = self._services.reagents.today()
         rows = []
-        for entry in self._batches:
+        for entry in self._consumables:
             text, tone = self._status(entry, today)
             days = (entry.expiry_date - today).days if entry.expiry_date else None
             row: dict[str, object] = {
                 "kind": reagent_kind_label(entry.kind),
                 "batch": entry.batch_no,
+                "product": entry.product_code,
                 "expiry": entry.expiry_date.isoformat() if entry.expiry_date else "",
                 "days": "" if days is None else days,
                 "status": text,
-                "last": _local(entry.last_checked_at),
             }
             if tone is not None:
                 row["_tone"] = tone
@@ -267,8 +374,8 @@ class ReagentsPage(QWidget):
             row_index = next(
                 (
                     i
-                    for i, batch in enumerate(self._batches)
-                    if batch.kind.value == kind and batch.batch_no == batch_no
+                    for i, item in enumerate(self._consumables)
+                    if item.kind.value == kind and item.batch_no == batch_no
                 ),
                 None,
             )
@@ -276,8 +383,8 @@ class ReagentsPage(QWidget):
                 self.batch_table.view.selectRow(row_index)
                 self.batch_table.view.scrollTo(self.batch_table.model.index(row_index, 0))
         self.batch_table.set_empty_text(
-            self._error or self.tr("还没有录入的试剂批次"),
-            "" if self._error else self.tr("在新实验向导里扫码校验后，批次会显示在这里"),
+            self._error or self.tr("耗材库暂无记录"),
+            "" if self._error else self.tr("点击上方“新建录入”通过扫码或手动添加耗材"),
         )
         check_rows = []
         for record in self._checks:
@@ -299,6 +406,19 @@ class ReagentsPage(QWidget):
                 check_row["_tone"] = "danger"
             check_rows.append(check_row)
         self.check_table.set_rows(check_rows)
+        if self._focused_batch is not None:
+            kind, batch_no = self._focused_batch
+            check_idx = next(
+                (
+                    i
+                    for i, rec in enumerate(self._checks)
+                    if rec.kind.value == kind and rec.batch_no == batch_no
+                ),
+                None,
+            )
+            if check_idx is not None:
+                self.check_table.view.selectRow(check_idx)
+                self.check_table.view.scrollTo(self.check_table.model.index(check_idx, 0))
         self.check_table.set_empty_text(self.tr("还没有校验记录"))
 
     def retranslate(self) -> None:
@@ -311,7 +431,11 @@ class ReagentsPage(QWidget):
         self.query_hint.setText(
             self.tr("查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。")
         )
-        self.batch_card.set_title(self.tr("已录入批次"))
+        self.batch_card.set_title(self.tr("耗材库"))
+        self.add_button.setText(self.tr("新建录入"))
+        self.edit_button.setText(self.tr("编辑"))
+        self.delete_button.setText(self.tr("删除"))
+        self.view_button.setText(self.tr("查看"))
         self.batch_table.set_columns(self._batch_columns())
         self.check_card.set_title(self.tr("校验记录"))
         self.check_table.set_columns(self._check_columns())

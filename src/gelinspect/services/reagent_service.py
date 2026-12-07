@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
@@ -25,6 +26,9 @@ from gelinspect.domain.enums import AuditAction, ReagentCheckStatus, ReagentKind
 from gelinspect.domain.permissions import Permission
 from gelinspect.interfaces.storage import (
     AuditRepository,
+    ConsumableRecord,
+    ConsumableRepository,
+    DuplicateError,
     Page,
     PageRequest,
     ReagentBatchEntry,
@@ -176,6 +180,11 @@ class ReagentStorage(Protocol):
         ...
 
     @property
+    def consumables(self) -> ConsumableRepository:
+        """耗材库仓储。"""
+        ...
+
+    @property
     def audit(self) -> AuditRepository:
         """审计仓储。"""
         ...
@@ -257,7 +266,7 @@ class ReagentService:
         """
         original = raw
         text = raw.strip()
-        if self._parser is None or self._registry is None:
+        if self._parser is None:
             return ReagentScan(
                 raw=original,
                 outcome=ScanOutcome.NOT_CONFIGURED,
@@ -294,8 +303,20 @@ class ReagentService:
         return self._verify(original, code, kind)
 
     def _verify(self, raw: str, code: ReagentCode, kind: ReagentKind) -> ReagentScan:
-        assert self._registry is not None
         today = self.today()
+        if self._registry is None:
+            from_lib = self._verify_from_library(raw, code, kind, today)
+            if from_lib is not None:
+                return from_lib
+            return ReagentScan(
+                raw=raw,
+                outcome=ScanOutcome.NOT_CONFIGURED,
+                message="未配置备案清单，无法确认试剂合格",
+                kind=kind,
+                batch_no=code.batch_no,
+                product_code=code.product_code,
+                expiry_date=code.expiry_date,
+            )
         try:
             verification = self._registry.verify(code, today)
         except ReagentRegistryUnavailableError as error:
@@ -308,6 +329,10 @@ class ReagentService:
                 product_code=code.product_code,
                 expiry_date=code.expiry_date,
             )
+        if verification.status is ReagentCheckStatus.NOT_REGISTERED:
+            from_lib = self._verify_from_library(raw, code, kind, today)
+            if from_lib is not None:
+                return from_lib
         expiry = verification.expiry_date or code.expiry_date
         registered = verification.status is not ReagentCheckStatus.NOT_REGISTERED
         batch = ReagentBatch(
@@ -334,6 +359,37 @@ class ReagentService:
             days_remaining=None if expiry is None else (expiry - today).days,
             labeled_sensitivity=verification.labeled_sensitivity,
             registered=registered,
+        )
+
+    def _verify_from_library(
+        self, raw: str, code: ReagentCode, kind: ReagentKind, today: date
+    ) -> ReagentScan | None:
+        """从本地耗材库补充检索（仅在备案清单未收录或未配置时作为回退，仍严格校验效期）。"""
+        entry = self._storage.consumables.find_by_kind_and_batch(kind, code.batch_no)
+        if entry is None:
+            return None
+        expiry = code.expiry_date or entry.expiry_date
+        sensitivity = entry.labeled_sensitivity
+        batch = ReagentBatch(
+            kind=kind,
+            batch_no=code.batch_no,
+            expiry_date=expiry,
+            registered=True,
+            labeled_sensitivity=sensitivity,
+        )
+        status = batch.check(today)
+        outcome = _STATUS_TO_OUTCOME[status]
+        return ReagentScan(
+            raw=raw,
+            outcome=outcome,
+            message=_default_message(outcome, expiry),
+            kind=kind,
+            batch_no=code.batch_no,
+            product_code=code.product_code or entry.product_code,
+            expiry_date=expiry,
+            days_remaining=None if expiry is None else (expiry - today).days,
+            labeled_sensitivity=sensitivity,
+            registered=True,
         )
 
     def evaluate_batches(self, batches: Iterable[ReagentBatch]) -> dict[ReagentKind, ReagentScan]:
@@ -460,15 +516,13 @@ class ReagentService:
             kind=expected_kind,
             expiry_date=reagent_input.expiry_date,
         )
-        if self._registry is None:
-            return ReagentScan(
-                raw,
-                ScanOutcome.NOT_CONFIGURED,
-                "未配置备案清单，无法确认试剂合格",
-                expected_kind,
-                input_mode="manual",
-            )
         result = self._verify(raw, code, expected_kind)
+        if (
+            expected_kind is ReagentKind.LAL_REAGENT
+            and result.labeled_sensitivity is None
+            and reagent_input.labeled_sensitivity is not None
+        ):
+            result = replace(result, labeled_sensitivity=reagent_input.labeled_sensitivity)
         return replace(result, input_mode="manual")
 
     # ------------------------------------------------------------------ 界面入口
@@ -609,6 +663,208 @@ class ReagentService:
         """
         self._auth.authorize(session, Permission.REAGENT_VIEW)
         return self._storage.reagent_checks.list_batches(limit)
+
+    # ------------------------------------------------------------------ 耗材库
+
+    def list_consumables(
+        self,
+        session: Session | None,
+        *,
+        kind: ReagentKind | None = None,
+        limit: int = 500,
+    ) -> list[ConsumableRecord]:
+        """列出耗材库中的所有耗材记录。"""
+        self._auth.authorize(session, Permission.REAGENT_VIEW)
+        return self._storage.consumables.list_all(kind=kind, limit=limit)
+
+    def get_consumable(self, session: Session | None, consumable_id: str) -> ConsumableRecord:
+        """按标识读取单条耗材记录。"""
+        self._auth.authorize(session, Permission.REAGENT_VIEW)
+        record = self._storage.consumables.get(consumable_id)
+        if record is None:
+            raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
+        return record
+
+    def parse_scan_for_consumable(self, session: Session | None, raw: str) -> ReagentCode:
+        """解析耗材扫码内容并返回结构化字段（仅解析，不入库）。"""
+        self._auth.authorize(session, Permission.REAGENT_MANAGE)
+        if self._parser is None:
+            raise ServiceError("未配置试剂码解析器，无法扫码解析", ServiceErrorCode.INVALID_INPUT)
+        try:
+            return self._parser.parse(raw.strip())
+        except ReagentCodeFormatError as exc:
+            raise ServiceError(str(exc), ServiceErrorCode.INVALID_INPUT) from exc
+
+    def create_consumable_from_scan(
+        self,
+        session: Session | None,
+        raw: str,
+        *,
+        manufacturer: str = "",
+        note: str = "",
+    ) -> ConsumableRecord:
+        """通过扫码直接录入一条耗材记录。"""
+        code = self.parse_scan_for_consumable(session, raw)
+        if code.kind is None:
+            raise ServiceError("试剂码中缺少耗材种类", ServiceErrorCode.INVALID_INPUT)
+        sensitivity: float | None = None
+        expiry = code.expiry_date
+        if self._registry is not None:
+            try:
+                ver = self._registry.verify(code, self.today())
+                if ver.expiry_date is not None:
+                    expiry = ver.expiry_date
+                sensitivity = ver.labeled_sensitivity
+            except ReagentRegistryUnavailableError:
+                pass
+        return self.create_consumable(
+            session,
+            kind=code.kind,
+            product_code=code.product_code,
+            batch_no=code.batch_no,
+            expiry_date=expiry,
+            labeled_sensitivity=sensitivity,
+            raw_code=raw.strip(),
+            manufacturer=manufacturer,
+            note=note,
+        )
+
+    def create_consumable(
+        self,
+        session: Session | None,
+        *,
+        kind: ReagentKind,
+        product_code: str,
+        batch_no: str,
+        expiry_date: date | None,
+        labeled_sensitivity: float | None = None,
+        raw_code: str = "",
+        manufacturer: str = "",
+        note: str = "",
+    ) -> ConsumableRecord:
+        """手动或扫码新建一条耗材库记录。"""
+        user = self._auth.authorize(session, Permission.REAGENT_MANAGE)
+        clean_product = product_code.strip()
+        clean_batch = batch_no.strip()
+        if not clean_product or not clean_batch:
+            raise ServiceError("产品编码和批号不能为空", ServiceErrorCode.INVALID_INPUT)
+        if labeled_sensitivity is not None and labeled_sensitivity <= 0:
+            raise ServiceError("标示灵敏度必须大于 0", ServiceErrorCode.INVALID_INPUT)
+        now = self._clock()
+        record = ConsumableRecord(
+            consumable_id=uuid.uuid4().hex,
+            kind=kind,
+            product_code=clean_product,
+            batch_no=clean_batch,
+            expiry_date=expiry_date,
+            labeled_sensitivity=(labeled_sensitivity if kind is ReagentKind.LAL_REAGENT else None),
+            raw_code=raw_code.strip(),
+            manufacturer=manufacturer.strip(),
+            note=note.strip(),
+            created_by=user.username,
+            created_at=now,
+            updated_at=now,
+        )
+        try:
+            with self._storage.unit_of_work() as uow:
+                uow.consumables.save(record)
+                uow.audit.append(
+                    AuditEvent(
+                        occurred_at=now,
+                        actor=user.username,
+                        actor_role=user.role,
+                        action=AuditAction.CONSUMABLE_CHANGED,
+                        detail=(
+                            f"新增耗材 {KIND_NAMES[kind]} 批号 {clean_batch}"
+                            f"（产品编码 {clean_product}）"
+                        ),
+                    )
+                )
+        except DuplicateError as exc:
+            raise ServiceError(
+                f"耗材库中已存在 {KIND_NAMES[kind]} 批号 {clean_batch}",
+                ServiceErrorCode.CONSUMABLE_DUPLICATE,
+            ) from exc
+        return record
+
+    def update_consumable(
+        self,
+        session: Session | None,
+        consumable_id: str,
+        *,
+        kind: ReagentKind,
+        product_code: str,
+        batch_no: str,
+        expiry_date: date | None,
+        labeled_sensitivity: float | None = None,
+        raw_code: str = "",
+        manufacturer: str = "",
+        note: str = "",
+    ) -> ConsumableRecord:
+        """编辑耗材库中的已有记录。"""
+        user = self._auth.authorize(session, Permission.REAGENT_MANAGE)
+        existing = self._storage.consumables.get(consumable_id)
+        if existing is None:
+            raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
+        clean_product = product_code.strip()
+        clean_batch = batch_no.strip()
+        if not clean_product or not clean_batch:
+            raise ServiceError("产品编码和批号不能为空", ServiceErrorCode.INVALID_INPUT)
+        if labeled_sensitivity is not None and labeled_sensitivity <= 0:
+            raise ServiceError("标示灵敏度必须大于 0", ServiceErrorCode.INVALID_INPUT)
+        now = self._clock()
+        updated = replace(
+            existing,
+            kind=kind,
+            product_code=clean_product,
+            batch_no=clean_batch,
+            expiry_date=expiry_date,
+            labeled_sensitivity=(labeled_sensitivity if kind is ReagentKind.LAL_REAGENT else None),
+            raw_code=raw_code.strip(),
+            manufacturer=manufacturer.strip(),
+            note=note.strip(),
+            updated_at=now,
+        )
+        try:
+            with self._storage.unit_of_work() as uow:
+                uow.consumables.save(updated)
+                uow.audit.append(
+                    AuditEvent(
+                        occurred_at=now,
+                        actor=user.username,
+                        actor_role=user.role,
+                        action=AuditAction.CONSUMABLE_CHANGED,
+                        detail=(
+                            f"编辑耗材 {KIND_NAMES[kind]} 批号 {clean_batch}"
+                            f"（产品编码 {clean_product}）"
+                        ),
+                    )
+                )
+        except DuplicateError as exc:
+            raise ServiceError(
+                f"耗材库中已存在 {KIND_NAMES[kind]} 批号 {clean_batch}",
+                ServiceErrorCode.CONSUMABLE_DUPLICATE,
+            ) from exc
+        return updated
+
+    def delete_consumable(self, session: Session | None, consumable_id: str) -> None:
+        """从耗材库中删除一条记录。"""
+        user = self._auth.authorize(session, Permission.REAGENT_MANAGE)
+        existing = self._storage.consumables.get(consumable_id)
+        if existing is None:
+            raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
+        now = self._clock()
+        with self._storage.unit_of_work() as uow:
+            uow.consumables.delete(consumable_id)
+            uow.audit.append(
+                AuditEvent(
+                    occurred_at=now,
+                    actor=user.username,
+                    actor_role=user.role,
+                    action=AuditAction.CONSUMABLE_CHANGED,
+                    detail=f"删除耗材 {KIND_NAMES[existing.kind]} 批号 {existing.batch_no}",
+                )
+            )
 
     def dismiss_attention(
         self, session: Session | None, kind: ReagentKind, batch_no: str, through_id: int
