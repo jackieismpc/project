@@ -96,7 +96,7 @@ def test_signed_report_keeps_its_traditional_language(signing_stack: Stack, tmp_
     analyst = signing_stack.login("analyst")
     preview = service.preview(analyst, "EXP-SAMPLE-0001", ReportLanguage.EN)
     assert preview.language is ReportLanguage.EN
-    assert preview.can_sign
+    assert not preview.can_sign
 
 
 def test_every_report_text_has_a_traditional_translation() -> None:

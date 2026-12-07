@@ -30,6 +30,7 @@ from gelinspect.domain.enums import Interpretation, TubeAnalysisStatus
 from gelinspect.domain.judgment import JudgmentBasis, Thresholds, read_judgment
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import row_label, tube_to_position
+from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.errors import ServiceError
@@ -982,7 +983,8 @@ class TubeDetailPage(QWidget):
     def _render_review(self) -> None:
         result = self._result()
         can_review = self._session is not None and self._session.can(Permission.RESULT_REVIEW)
-        editable = can_review and result is not None
+        signed = self._view is not None and self._view.state is ExperimentState.SIGNED
+        editable = can_review and result is not None and not signed
         for widget in (
             self.positive_button,
             self.negative_button,
@@ -991,7 +993,9 @@ class TubeDetailPage(QWidget):
         ):
             widget.setEnabled(editable)
         hint = ""
-        if result is None:
+        if signed:
+            hint = self.tr("报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。")
+        elif result is None:
             hint = self.tr("这支试管还没有分析结果，不能复核")
         elif not can_review:
             hint = self.tr("当前角色没有复核权限，只有分析员可以复核")

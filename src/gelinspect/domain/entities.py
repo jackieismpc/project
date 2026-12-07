@@ -512,9 +512,11 @@ class Experiment:
             更新后的单管结果。
 
         Raises:
-            TransitionGuardError: 该管号没有结果。
+            TransitionGuardError: 实验已签署或该管号没有结果。
             ValueError: 复核结论或时间不合法。
         """
+        if self.state is ExperimentState.SIGNED:
+            raise TransitionGuardError("已签署试验禁止修改或人工复核")
         if tube_no not in self.results:
             raise TransitionGuardError(f"管号 {tube_no} 没有结果")
         reviewed = self.results[tube_no].with_review(

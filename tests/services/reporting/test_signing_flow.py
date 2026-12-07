@@ -246,7 +246,7 @@ def test_read_only_user_cannot_paint_to_pdf_printer(signing_stack: Stack, tmp_pa
     assert not output.exists()
 
 
-def test_signed_experiment_can_be_re_reviewed_and_revision_keeps_original_file(
+def test_signed_experiment_forbids_manual_review_and_direct_resigning(
     signing_stack: Stack, tmp_path: Path
 ) -> None:
     from gelinspect.domain.enums import Interpretation
@@ -257,33 +257,21 @@ def test_signed_experiment_can_be_re_reviewed_and_revision_keeps_original_file(
     service, _ = make_service(stack, tmp_path)
     analyst = stack.login("analyst")
     result = service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
-    ReviewService(
-        stack.auth, stack.database, clock=lambda: SIGN_TIME + timedelta(days=1)
-    ).review_tube(analyst, "EXP-SAMPLE-0001", 7, Interpretation.NEGATIVE, "复核后更正")
+    with pytest.raises(ServiceError) as caught:
+        ReviewService(
+            stack.auth, stack.database, clock=lambda: SIGN_TIME + timedelta(days=1)
+        ).review_tube(analyst, "EXP-SAMPLE-0001", 7, Interpretation.NEGATIVE, "复核后更正")
+    assert caught.value.code is ServiceErrorCode.EXPERIMENT_SIGNED
     stored = stack.database.experiments.get("EXP-SAMPLE-0001")
-    assert stored is not None
-    assert stored.state is ExperimentState.SIGNED
-    assert stored.results[7].final_interpretation is Interpretation.NEGATIVE
+    assert stored is not None and stored.state is ExperimentState.SIGNED
     with pytest.raises(SigningNotAllowedError):
         service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
-    revised_service, _ = make_service(stack, tmp_path, clock=lambda: SIGN_TIME + timedelta(days=2))
-    revised = revised_service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
-    assert revised.record.revision == 2
-    assert revised.record.supersedes_report_id == result.record.report_id
-    assert result.path.exists() and result.path.read_bytes().startswith(b"%PDF")
-    assert revised.path != result.path and revised.path.exists()
-    # 同一个文件可以反复导出，内容逐字节相同
-    first = revised_service.export_report_file(
-        analyst, revised.record.report_id, tmp_path / "out1.pdf"
-    )
-    second = revised_service.export_report_file(
-        analyst, revised.record.report_id, tmp_path / "out2.pdf"
-    )
-    assert first.read_bytes() == second.read_bytes() == revised.path.read_bytes()
-    assert len(stack.audit(AuditAction.REPORT_EXPORTED)) == 2
+    # 原文件仍完整且可导出
+    exported = service.export_report_file(analyst, result.record.report_id, tmp_path / "out1.pdf")
+    assert exported.read_bytes() == result.path.read_bytes()
 
 
-def test_preview_uses_the_client_language_and_can_create_another_signed_language_version(
+def test_preview_uses_the_client_language_and_blocks_direct_resigning_while_signed(
     signing_stack: Stack, tmp_path: Path
 ) -> None:
     stack = signing_stack
@@ -297,13 +285,9 @@ def test_preview_uses_the_client_language_and_can_create_another_signed_language
     preview = service.preview(analyst, "EXP-SAMPLE-0001", ReportLanguage.EN)
     assert preview.language is ReportLanguage.EN
     assert preview.record is not None and preview.document.signed
-    assert preview.can_sign
-    other_language, _ = make_service(stack, tmp_path, clock=lambda: SIGN_TIME + timedelta(days=1))
-    revised = other_language.sign(
-        analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"], ReportLanguage.EN
-    )
-    assert revised.record.revision == 2 and revised.record.language == ReportLanguage.EN.value
-    assert stack.database.reports.get(preview.record.report_id) == preview.record
+    assert not preview.can_sign
+    with pytest.raises(SigningNotAllowedError):
+        service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"], ReportLanguage.EN)
 
 
 def test_key_file_is_private_and_nothing_secret_is_logged_or_audited(
@@ -568,20 +552,13 @@ def test_concurrent_language_revisions_cannot_replace_the_same_revision_file(
         clock=lambda: clock_value[0],
         zone=UTC,
     )
-    with pytest.raises(ServiceError) as caught:
+    with pytest.raises(SigningNotAllowedError):
         guarded.sign(
             analyst,
             "EXP-SAMPLE-0001",
             PASSWORDS["analyst"],
             language=ReportLanguage.EN,
         )
-    assert caught.value.code is ServiceErrorCode.SIGN_CONFLICT
-    records = [r for r in stack.database.reports.list_for_experiment("EXP-SAMPLE-0001") if r.signed]
-    assert [record.revision for record in records] == [1, 2]
-    winner = next(record for record in records if record.revision == 2)
-    assert winner.language == ReportLanguage.ZH_TW.value
-    path = service.resolve(winner)
-    assert path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == winner.sha256
 
 
 def test_stage_removes_partial_file_when_fsync_fails(
@@ -665,15 +642,14 @@ def test_review_after_signature_is_a_revision_even_when_its_timestamp_ties_or_re
     assert interpretation in {Interpretation.POSITIVE, Interpretation.NEGATIVE}
     from gelinspect.services.review_service import ReviewService
 
-    ReviewService(stack.auth, stack.database, clock=lambda: SIGN_TIME + review_offset).review_tube(
-        analyst,
-        experiment.experiment_id,
-        tube_no,
-        interpretation,
-        "签署后复核，检验审计顺序",
-    )
-
-    revised, _ = make_service(stack, tmp_path, clock=lambda: SIGN_TIME + timedelta(seconds=1))
-    result = revised.sign(analyst, experiment.experiment_id, PASSWORDS["analyst"])
-    assert result.record.revision == 2
-    assert result.record.supersedes_report_id is not None
+    with pytest.raises(ServiceError) as caught:
+        ReviewService(
+            stack.auth, stack.database, clock=lambda: SIGN_TIME + review_offset
+        ).review_tube(
+            analyst,
+            experiment.experiment_id,
+            tube_no,
+            interpretation,
+            "签署后复核被禁止",
+        )
+    assert caught.value.code is ServiceErrorCode.EXPERIMENT_SIGNED

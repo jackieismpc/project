@@ -5059,6 +5059,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>判读过程</source>
         <translation type="unfinished"></translation>
     </message>

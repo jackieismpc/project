@@ -504,14 +504,6 @@ class ReportService:
         self._auth.authorize(session, Permission.REPORT_VIEW)
         experiment = self._load(experiment_id)
         record = self._latest_signed(experiment_id)
-        allow_revision = (
-            record is not None
-            and experiment.state is ExperimentState.SIGNED
-            and (
-                language.value != record.language
-                or self._has_reviews_after(experiment, record.signed_at, record)
-            )
-        )
         section = self._section(experiment)
         images: dict[str, tuple[RowImagePair, ...]] = {}
         if self._wants_images(with_images) and session is not None:
@@ -529,10 +521,7 @@ class ReportService:
             texts=ReportTexts(language),
             scope=ReportScope.EXPERIMENT,
             experiment_id=experiment_id,
-            blocks=signing_blocks(
-                experiment,
-                allow_signed_revision=allow_revision,
-            ),
+            blocks=signing_blocks(experiment),
             record=record,
             digest=document.content_digest(),
         )
@@ -624,20 +613,14 @@ class ReportService:
         user = self._auth.authorize(session, Permission.EXPERIMENT_SIGN)
         assert session is not None
         experiment = self._load(experiment_id)
-        latest = self._latest_signed(experiment_id)
-        is_revision = experiment.state is ExperimentState.SIGNED
-        language_revision = latest is not None and language.value != latest.language
-        has_new_review = latest is not None and self._has_reviews_after(
-            experiment, latest.signed_at, latest
-        )
-        if is_revision and (latest is None or not (has_new_review or language_revision)):
+        if experiment.state is ExperimentState.SIGNED:
             raise SigningNotAllowedError((SigningBlock(SigningBlocker.ALREADY_SIGNED),))
-        blocks = signing_blocks(
-            experiment,
-            allow_signed_revision=is_revision,
-        )
+        blocks = signing_blocks(experiment)
         if blocks:
             raise SigningNotAllowedError(blocks)
+        latest = self._latest_signed(experiment_id)
+        is_revision = False
+        has_new_review = False
         self._auth.confirm_password(session, password, purpose="签署")
         before = experiment.state
         now = self._clock()

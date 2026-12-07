@@ -5061,6 +5061,10 @@ Correct the configuration file and restart the application.</translation>
         <translation>3-frame sequence: 3 pre-flip, 3 post-flip (t0→t2)</translation>
     </message>
     <message>
+        <source>报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。</source>
+        <translation>This report is signed and locked. Manual review is disabled; unsign on the Report page first to make changes.</translation>
+    </message>
+    <message>
         <source>判读过程</source>
         <translation>Reading breakdown</translation>
     </message>

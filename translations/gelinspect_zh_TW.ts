@@ -5061,6 +5061,10 @@
         <translation>3幀序列：翻轉前3幀、翻轉後3幀（t0→t2）</translation>
     </message>
     <message>
+        <source>报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。</source>
+        <translation>報告已簽署鎖定，禁止人工覆核或修改；如需調整，請先在報告頁取消簽署。</translation>
+    </message>
+    <message>
         <source>判读过程</source>
         <translation>判讀過程</translation>
     </message>
