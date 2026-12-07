@@ -50,7 +50,6 @@ from gelinspect.services.runtime_paths import (
 )
 from gelinspect.services.user_settings import (
     FIELD_NAMES,
-    IMPACTING_FIELDS,
     InstrumentSettings,
     SettingsDraft,
     SettingsProblem,
@@ -316,9 +315,7 @@ class InstrumentSettingsService:
             if isinstance(raw_profile, str) and raw_profile in {p.value for p in RuntimeProfile}:
                 profile_str = raw_profile
             else:
-                inferred = detect_runtime_profile(
-                    Path(config_str) if config_str.strip() else None
-                )
+                inferred = detect_runtime_profile(Path(config_str) if config_str.strip() else None)
                 profile_str = inferred.value
             return {
                 "profile": profile_str,
@@ -369,9 +366,7 @@ class InstrumentSettingsService:
             else:
                 prof = RuntimeProfile(profile)
             if prof is RuntimeProfile.CUSTOM:
-                config = (
-                    Path(config_path).expanduser().resolve() if config_path.strip() else None
-                )
+                config = Path(config_path).expanduser().resolve() if config_path.strip() else None
             else:
                 config = (
                     Path(config_path).expanduser().resolve()
@@ -585,9 +580,9 @@ class InstrumentSettingsService:
             if not changed:
                 return SaveResult(old, ())
             running = self._engine.active_experiment_id
-            if running is not None and IMPACTING_FIELDS.intersection(changed):
+            if running is not None:
                 raise ServiceError(
-                    f"试验 {running} 正在运行，现在不能修改影响运行的设置",
+                    f"试验 {running} 正在运行，现在不能修改系统设置",
                     ServiceErrorCode.SETTINGS_BUSY,
                     id=running,
                 )

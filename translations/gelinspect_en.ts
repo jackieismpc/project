@@ -1467,6 +1467,10 @@
 <context>
     <name>LoginPage</name>
     <message>
+        <source>实验运行中，不可退出或切换账号，请使用当前账号解锁</source>
+        <translation>Cannot log out or switch user while an experiment is running. Unlock with current account.</translation>
+    </message>
+    <message>
         <source>请输入用户名</source>
         <translation>Enter your username.</translation>
     </message>
@@ -1548,6 +1552,14 @@
     <message>
         <source>若干</source>
         <translation>Several</translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出登录或切换用户</source>
+        <translation>Cannot log out or switch user while an experiment is running</translation>
+    </message>
+    <message>
+        <source>实验运行中，禁止进入{page}</source>
+        <translation>Cannot open {page} while an experiment is running</translation>
     </message>
     <message>
         <source>凝胶智检系统 GelInspect</source>
@@ -2678,8 +2690,8 @@
         <translation>History</translation>
     </message>
     <message>
-        <source>当前实验</source>
-        <translation>Current experiment</translation>
+        <source>返回当前实验</source>
+        <translation>Return to Run</translation>
     </message>
     <message>
         <source>设置</source>
@@ -2744,6 +2756,14 @@
     <message>
         <source>退出登录</source>
         <translation>Sign out</translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出或切换用户</source>
+        <translation>Cannot log out or switch user while an experiment is running</translation>
+    </message>
+    <message>
+        <source>实验运行中不可执行此操作</source>
+        <translation>Unavailable while an experiment is running</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>
@@ -4357,6 +4377,10 @@
     <message>
         <source>关于</source>
         <translation>About</translation>
+    </message>
+    <message>
+        <source>实验运行中不可访问</source>
+        <translation>Unavailable while an experiment is running</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>

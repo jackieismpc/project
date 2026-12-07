@@ -332,6 +332,13 @@ class LoginPage(_AuthFrame):
         self.retranslate()
         self.focus_input()
 
+    def set_logout_allowed(self, allowed: bool) -> None:
+        """锁屏模式下控制是否允许退出登录（运行中禁止退出或切换账号）。"""
+        self.logout_button.setEnabled(allowed)
+        self.logout_button.setToolTip(
+            "" if allowed else self.tr("实验运行中，不可退出或切换账号，请使用当前账号解锁")
+        )
+
     def focus_input(self) -> None:
         """把焦点放到第一个需要输入的框。"""
         if self._mode is LoginMode.LOCKED:

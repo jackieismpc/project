@@ -169,7 +169,7 @@ class DashboardPage(QWidget):
         self.mini_plate = MiniPlate(compact=True)
         self.progress = ProgressBar()
         self.running_open = Button("")
-        self.running_open.clicked.connect(lambda: self.navigationRequested.emit("monitor"))
+        self.running_open.clicked.connect(self._open_running)
         assert self.running_card.header is not None
         self.running_card.header.addWidget(self.running_id)
         running_actions = QHBoxLayout()
@@ -250,6 +250,12 @@ class DashboardPage(QWidget):
             except AuthError:
                 self._denied = True
         self._render()
+
+    def _open_running(self) -> None:
+        if self._running is not None:
+            self.experimentRequested.emit(self._running.experiment_id)
+        else:
+            self.navigationRequested.emit("monitor")
 
     def request_running_refresh(self) -> None:
         """孔和倒计时事件很密：合并成每 250 ms 最多一次的刷新。"""

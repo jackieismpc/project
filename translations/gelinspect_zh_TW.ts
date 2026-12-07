@@ -1467,6 +1467,10 @@
 <context>
     <name>LoginPage</name>
     <message>
+        <source>实验运行中，不可退出或切换账号，请使用当前账号解锁</source>
+        <translation>實驗運行中，不可登出或切換帳號，請使用目前帳號解鎖</translation>
+    </message>
+    <message>
         <source>请输入用户名</source>
         <translation>請輸入使用者名稱</translation>
     </message>
@@ -1548,6 +1552,14 @@
     <message>
         <source>若干</source>
         <translation>若干</translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出登录或切换用户</source>
+        <translation>實驗運行中，不可登出或切換使用者</translation>
+    </message>
+    <message>
+        <source>实验运行中，禁止进入{page}</source>
+        <translation>實驗運行中，禁止進入{page}</translation>
     </message>
     <message>
         <source>凝胶智检系统 GelInspect</source>
@@ -2678,8 +2690,8 @@
         <translation>歷史記錄</translation>
     </message>
     <message>
-        <source>当前实验</source>
-        <translation>目前實驗</translation>
+        <source>返回当前实验</source>
+        <translation>返回目前實驗</translation>
     </message>
     <message>
         <source>设置</source>
@@ -2744,6 +2756,14 @@
     <message>
         <source>退出登录</source>
         <translation>登出</translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出或切换用户</source>
+        <translation>實驗運行中，不可登出或切換使用者</translation>
+    </message>
+    <message>
+        <source>实验运行中不可执行此操作</source>
+        <translation>實驗運行中不可執行此操作</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>
@@ -4357,6 +4377,10 @@
     <message>
         <source>关于</source>
         <translation>關於</translation>
+    </message>
+    <message>
+        <source>实验运行中不可访问</source>
+        <translation>實驗運行中不可存取</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>

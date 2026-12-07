@@ -406,7 +406,7 @@ def test_while_an_experiment_runs_only_the_non_impacting_fields_can_be_edited(
     assert not page.type_box.isEnabled() and not page.path_edit.isEnabled()
     set_text(page, "retention_days", "30")
     page.save_button.click()
-    assert "设置已保存" in page.save_message.text()
+    assert "正在运行" in page.save_message.text()
     set_text(page, "incubation_minutes", "10")  # 绕过置灰也会被服务层拒绝
     page.save_button.click()
     assert "正在运行" in page.save_message.text()

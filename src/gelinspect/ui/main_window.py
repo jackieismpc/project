@@ -78,6 +78,10 @@ class Screen(StrEnum):
     LOCK = "lock"
 
 
+_RUNNING_BLOCKED_ROUTES = frozenset({"settings", "users", "new"})
+"""实验运行期间禁止进入的页面（设置、用户管理、新建实验）。"""
+
+
 class MainWindow(QMainWindow):
     """应用主窗口。"""
 
@@ -148,7 +152,7 @@ class MainWindow(QMainWindow):
         self.setup_page.submitted.connect(self._on_setup_submitted)
         self.login_page.submitted.connect(self._on_login_submitted)
         self.lock_page.submitted.connect(self._on_unlock_submitted)
-        self.lock_page.logoutRequested.connect(lambda: self.logout(confirm=False))
+        self.lock_page.logoutRequested.connect(lambda: self.logout(confirm=False, force=False))
         for page in (self.setup_page, self.login_page, self.lock_page):
             page.languageRequested.connect(self._on_language_selected)
         toolbar = self.shell.toolbar
@@ -283,7 +287,7 @@ class MainWindow(QMainWindow):
         )
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         if not accepted:
-            self.logout(confirm=False)
+            self.logout(confirm=False, force=True)
             return False
         self._apply_permissions()
         self.navigate(self._current_route)
@@ -303,7 +307,7 @@ class MainWindow(QMainWindow):
             modal = QApplication.activeModalWidget()
             if modal is not None:
                 modal.reject() if isinstance(modal, QDialog) else modal.close()
-            self.logout(confirm=False)
+            self.logout(confirm=False, force=True)
             return
         signature = (session.user.role, session.permissions())
         if self._permission_snapshot is None:
@@ -320,6 +324,22 @@ class MainWindow(QMainWindow):
         self._apply_permissions()
         self.navigate("dashboard")
 
+    def is_experiment_running(self) -> bool:
+        """当前是否有实验正在运行。"""
+        return self.active_experiment_id() is not None
+
+    def _sync_running_guards(self, running: bool | None = None) -> None:
+        """按运行状态同步工具栏、侧栏和锁屏页的禁用保护。"""
+        active = self.is_experiment_running() if running is None else running
+        has_session = self._session is not None
+        toolbar = self.shell.toolbar
+        toolbar.set_experiment_active(has_session and active)
+        toolbar.set_running_lock(has_session and active)
+        self.shell.nav.set_running_locked(
+            _RUNNING_BLOCKED_ROUTES if (has_session and active) else ()
+        )
+        self.lock_page.set_logout_allowed(not active)
+
     def _apply_permissions(self) -> None:
         session = self._session
         self._permission_snapshot = (
@@ -327,22 +347,28 @@ class MainWindow(QMainWindow):
         )
         toolbar = self.shell.toolbar
         toolbar.set_user_permissions(session.permissions() if session is not None else ())
-        toolbar.set_experiment_active(
-            session is not None and self._services.monitor.active_experiment_id() is not None
-        )
         self.shell.nav.set_denied(denied_nav_keys(session))
+        self._sync_running_guards()
 
-    def logout(self, *, confirm: bool = True) -> bool:
-        """退出登录，回到登录页。试验在后台继续。
+    def logout(self, *, confirm: bool = True, force: bool = False) -> bool:
+        """退出登录，回到登录页。
 
-        向导里有未完成的内容时先确认。
+        实验运行期间禁止主动退出登录或切换账号；向导/设置里有未完成内容时先确认。
 
         Args:
-            confirm: 为 False 时不确认（被强制退出，例如取消强制改密）。
+            confirm: 为 False 时不弹离开确认。
+            force: 为 True 时绕过运行中检查（仅用于会话失效或关闭窗口）。
 
         Returns:
-            已退出时为 True；用户在确认里选择留下时为 False。
+            已退出时为 True；被拒绝或用户取消时为 False。
         """
+        if not force and self.is_experiment_running():
+            Toast.show_message(
+                self,
+                self.tr("实验运行中，不可退出登录或切换用户"),
+                ToastKind.WARNING,
+            )
+            return False
         if confirm and not self._confirm_leave_current():
             return False
         session = self._session
@@ -383,6 +409,7 @@ class MainWindow(QMainWindow):
         )
         self._apply_permissions()
         self._show(Screen.LOCK)
+        self._sync_running_guards()
 
     def _on_unlock_submitted(self, _username: str, password: str) -> None:
         session = self._session
@@ -399,7 +426,7 @@ class MainWindow(QMainWindow):
             self.lock_page.password.clear()
             self.lock_page.show_auth_error(error)
             if error.code.value == "session_invalid":
-                self.logout(confirm=False)
+                self.logout(confirm=False, force=True)
             return
         self.lock_page.reset()
         self._apply_permissions()
@@ -423,7 +450,14 @@ class MainWindow(QMainWindow):
         if session is None:
             return False
         if not self._services.auth.sync_session(session):
-            self.logout(confirm=False)
+            self.logout(confirm=False, force=True)
+            return False
+        if self.is_experiment_running() and key in _RUNNING_BLOCKED_ROUTES:
+            Toast.show_message(
+                self,
+                self.tr("实验运行中，禁止进入{page}").format(page=route_title(route)),
+                ToastKind.WARNING,
+            )
             return False
         if not can_enter(route, session):
             Toast.show_message(
@@ -647,6 +681,7 @@ class MainWindow(QMainWindow):
     def _on_experiment_started(self, experiment_id: str) -> None:
         """向导启动了试验：留在向导页的用户跳到试验监控页。"""
         _log.info("试验 %s 已启动", experiment_id)
+        self._sync_running_guards(True)
         if self._current_route == "new":
             self.open_experiment(experiment_id)
 
@@ -705,16 +740,13 @@ class MainWindow(QMainWindow):
         _log.info(
             "试验 %s：%s → %s", event.experiment_id, event.previous.value, event.current.value
         )
-        self.shell.toolbar.set_experiment_active(
-            self._session is not None
-            and event.current
-            in {
-                ExperimentState.INCUBATING,
-                ExperimentState.READING,
-                ExperimentState.ANALYZING,
-                ExperimentState.FAULTED,
-            }
-        )
+        running_now = event.current in {
+            ExperimentState.INCUBATING,
+            ExperimentState.READING,
+            ExperimentState.ANALYZING,
+            ExperimentState.FAULTED,
+        }
+        self._sync_running_guards(running_now)
         if self._screen is not Screen.SHELL:
             return
         if event.current is ExperimentState.PENDING_REVIEW:

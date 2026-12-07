@@ -141,6 +141,10 @@ QToolButton[role="quick"]:hover { background: $surface_alt; }
 QToolButton[role="quick"]:pressed { background: $track; }
 QToolButton[role="quick"]:focus { border-color: $focus; }
 QToolButton[role="quick"]:disabled { color: $ink_muted; background: transparent; }
+QToolButton[role="quick"][accent="true"] {
+    background: $primary; color: $on_accent; border-color: $primary; font-weight: 600;
+}
+QToolButton[role="quick"][accent="true"]:hover { background: $primary_hover; border-color: $primary_hover; }
 QToolButton[role="quick"]::menu-indicator { image: none; width: 0; }
 QLabel[role="status"] { font-size: ${small}px; color: $ink; }
 QLabel[role="status"][tone="ok"] { color: $success; font-weight: 500; }

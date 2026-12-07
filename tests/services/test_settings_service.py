@@ -317,7 +317,7 @@ def test_only_admins_can_save_but_everyone_can_look(context: AppContext) -> None
         context.settings.current(None)
 
 
-def test_changes_that_affect_a_run_are_refused_while_an_experiment_runs(
+def test_changes_are_refused_while_an_experiment_runs(
     context: AppContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -328,17 +328,14 @@ def test_changes_that_affect_a_run_are_refused_while_an_experiment_runs(
         {"incubation_minutes": "20"},
         {"temperature_target_c": "38"},
         {"video_input": VideoInput.FILE, "video_path": __file__},
+        {"instrument_no": "GI-002"},
+        {"retention_days": "30"},
     ):
         with pytest.raises(ServiceError) as caught:
             context.settings.save(session, draft_of(context, **changes))
         assert caught.value.code is ServiceErrorCode.SETTINGS_BUSY, changes
     assert context.engine.config.incubation_minutes == 0.05
-    # 不影响运行的项仍可修改
-    result = context.settings.save(
-        session,
-        draft_of(context, instrument_no="GI-002", retention_days="30", copyright_holder="新名称"),
-    )
-    assert set(result.changed) == {"instrument_no", "retention_days", "copyright_holder"}
+    assert context.experiments.instrument_no == "GI-001"
     assert context.settings.current(session).running_experiment == "EXP-RUNNING"
 
 

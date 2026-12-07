@@ -1467,6 +1467,10 @@
 <context>
     <name>LoginPage</name>
     <message>
+        <source>实验运行中，不可退出或切换账号，请使用当前账号解锁</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>请输入用户名</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1547,6 +1551,14 @@
     </message>
     <message>
         <source>若干</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出登录或切换用户</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中，禁止进入{page}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2678,7 +2690,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>当前实验</source>
+        <source>返回当前实验</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2743,6 +2755,14 @@
     </message>
     <message>
         <source>退出登录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出或切换用户</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中不可执行此操作</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4356,6 +4376,10 @@
     </message>
     <message>
         <source>关于</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中不可访问</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

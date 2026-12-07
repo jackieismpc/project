@@ -80,7 +80,7 @@ DEFAULT_ACTIONS: tuple[QuickAction, ...] = (
     ),
     QuickAction(
         "current_experiment",
-        str(QT_TRANSLATE_NOOP("QuickToolbar", "当前实验")),
+        str(QT_TRANSLATE_NOOP("QuickToolbar", "返回当前实验")),
         "video",
         "Ctrl+E",
         Permission.EXPERIMENT_VIEW,
@@ -293,6 +293,7 @@ class QuickToolbar(QFrame):
         self._layout.addWidget(self.status_area)
 
         self._connected = False
+        self._running_lock = False
         self._language_name = ""
         self._user_name = ""
         self._user_role = ""
@@ -429,6 +430,16 @@ class QuickToolbar(QFrame):
         self._refresh_actions()
         self._update_overflow()
 
+    def set_running_lock(self, running: bool) -> None:
+        """实验运行中禁用切换/退出及设置入口。
+
+        Args:
+            running: 是否有实验正在运行。
+        """
+        self._running_lock = running
+        self._refresh_actions()
+        self._retranslate_user_actions()
+
     def set_menu_hint(self, text: str) -> None:
         """设置菜单按钮的提示文字，附加平台格式的 ``Ctrl+B``。
 
@@ -531,10 +542,17 @@ class QuickToolbar(QFrame):
             self._actions[spec.id].setText(name)
             self._buttons[spec.id].setAccessibleName(name)
         self._refresh_actions()
+        self._retranslate_user_actions()
+        self.set_instrument_status(self._connected)
+
+    def _retranslate_user_actions(self) -> None:
         self._user_actions["change_password"].setText(self.tr("修改密码"))
         self._user_actions["lock"].setText(self.tr("锁定屏幕"))
         self._user_actions["logout"].setText(self.tr("退出登录"))
-        self.set_instrument_status(self._connected)
+        self._user_actions["logout"].setEnabled(not self._running_lock)
+        self._user_actions["logout"].setToolTip(
+            self.tr("实验运行中，不可退出或切换用户") if self._running_lock else ""
+        )
         self.set_user(self._user_name, self._user_role)
         if self._language_name:
             self.set_language(self._language_name)
@@ -543,14 +561,22 @@ class QuickToolbar(QFrame):
         """按权限刷新各操作的可用状态与提示。"""
         for spec in self._specs:
             allowed = spec.permission is None or spec.permission in self._granted
+            blocked_by_run = self._running_lock and spec.id in (
+                "instrument_settings",
+                "new_experiment",
+            )
             if spec.id == "current_experiment":
                 allowed = allowed and self._experiment_active
                 self._actions[spec.id].setVisible(self._experiment_active)
+                self._buttons[spec.id].setProperty("accent", self._experiment_active)
             action = self._actions[spec.id]
             name = self.tr(spec.text)
-            action.setEnabled(allowed)
-            self._shortcuts[spec.id].setEnabled(allowed)
-            if allowed:
+            effective = allowed and not blocked_by_run
+            action.setEnabled(effective)
+            self._shortcuts[spec.id].setEnabled(effective)
+            if blocked_by_run:
+                action.setToolTip(colon(name, self.tr("实验运行中不可执行此操作")))
+            elif effective:
                 action.setToolTip(annotate(name, native_shortcut_text(spec.shortcut)))
             else:
                 action.setToolTip(colon(name, self.tr("当前角色无此权限")))
@@ -594,21 +620,28 @@ class QuickToolbar(QFrame):
         return width
 
     def _update_overflow(self) -> None:
-        """根据当前宽度决定哪些操作直接显示，其余收进“更多”。"""
+        """根据当前宽度决定哪些操作直接显示，其余收进“更多”。“返回当前实验”始终置顶可见。"""
         sp = self._layout.spacing()
-        ids = tuple(i for i in self.action_ids() if self._actions[i].isVisible())
+        visible_ids = [i for i in self.action_ids() if self._actions[i].isVisible()]
         for action_id in self.action_ids():
-            if action_id not in ids:
+            if action_id not in visible_ids:
                 self._buttons[action_id].hide()
-        widths = [self._buttons[i].sizeHint().width() for i in ids]
+        pinned = ["current_experiment"] if "current_experiment" in visible_ids else []
+        collapsible = [i for i in visible_ids if i != "current_experiment"]
+        pinned_width = sum(self._buttons[i].sizeHint().width() + sp for i in pinned)
+        widths = [self._buttons[i].sizeHint().width() for i in collapsible]
         count = len(widths)
         shown = 0
         for k in range(count, -1, -1):
-            needed = self._fixed_width(with_more=k < count) + sum(widths[:k]) + sp * k
+            needed = (
+                self._fixed_width(with_more=k < count) + pinned_width + sum(widths[:k]) + sp * k
+            )
             if needed <= self.width():
                 shown = k
                 break
-        for index, action_id in enumerate(ids):
+        for action_id in pinned:
+            self._buttons[action_id].setVisible(True)
+        for index, action_id in enumerate(collapsible):
             self._buttons[action_id].setVisible(index < shown)
         self.more_button.setVisible(shown < count)
 

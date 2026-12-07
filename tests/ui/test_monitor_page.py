@@ -341,7 +341,8 @@ def test_the_analyst_sees_a_disabled_stop_button(
     monitor = start_sensitivity(qapp, live_window)
     experiment_id = monitor.experiment_id
     assert experiment_id is not None
-    assert live_window.logout()
+    assert not live_window.logout()  # 实验运行中禁止主动退出
+    assert live_window.logout(force=True)
     from gelinspect.domain.enums import PermissionGroup
 
     admin = live_context.auth.login("admin", DEMO_PASSWORDS["admin"])

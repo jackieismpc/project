@@ -567,3 +567,46 @@ def test_forced_password_change_still_applies_to_an_account_marked_for_it(
     settle(qapp)
     assert screen_of(window) is Screen.SHELL
     assert window.session is not None and not window.session.must_change_password
+
+
+def test_running_experiment_blocks_logout_and_settings_and_pins_return_button(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from gelinspect.ui.pages.monitor_page import MonitorPage
+    from tests.services.engine_helpers import ready_experiment
+
+    sign_in(qapp, window, "admin")
+    session = window.session
+    assert session is not None
+    app_context.database.experiments.save(ready_experiment(range(1, 9), "EXP-GUARD"))
+    app_context.engine.start("EXP-GUARD", session.user)
+    window._on_experiment_started("EXP-GUARD")
+    settle(qapp)
+
+    # 禁止退出登录、设置、用户管理、新建实验
+    assert not window.logout()
+    assert not window.navigate("settings")
+    assert not window.navigate("users")
+    assert not window.navigate("new")
+    assert not window.shell.toolbar._user_actions["logout"].isEnabled()
+    assert not window.shell.toolbar._actions["instrument_settings"].isEnabled()
+
+    # 锁屏允许，但锁屏页禁止退出登录
+    window.lock_screen()
+    assert screen_of(window) is Screen.LOCK
+    assert not window.lock_page.logout_button.isEnabled()
+    window.lock_page.password.setText("Gel@1234")
+    window.lock_page.submit_button.click()
+    assert screen_of(window) is Screen.SHELL
+
+    # 切到工作台后，“返回当前实验”按钮置顶可见且不进溢出菜单，点击回到运行中的实验
+    assert window.navigate("dashboard")
+    assert "current_experiment" not in window.shell.toolbar.overflow_ids()
+    assert window.shell.toolbar._actions["current_experiment"].isVisible()
+    assert window.shell.toolbar._actions["current_experiment"].text() == "返回当前实验"
+    window.shell.toolbar._actions["current_experiment"].trigger()
+    monitor = window.page("monitor")
+    assert isinstance(monitor, MonitorPage) and monitor.experiment_id == "EXP-GUARD"
+
+    app_context.engine.stop(session.user)
+    app_context.engine.wait(30.0)
