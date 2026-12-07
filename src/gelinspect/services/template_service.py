@@ -20,7 +20,11 @@ from gelinspect.domain.enums import AuditAction, ExperimentType, TubeRole
 from gelinspect.domain.errors import InvalidPlatePositionError
 from gelinspect.domain.permissions import Permission, has_permission
 from gelinspect.domain.plate import TUBE_COUNT, tube_to_position
-from gelinspect.domain.templates import ExperimentTemplate, TemplateTubeItem
+from gelinspect.domain.templates import (
+    ExperimentTemplate,
+    TemplateReagentPreset,
+    TemplateTubeItem,
+)
 from gelinspect.interfaces.storage import ExperimentRepository, TemplateRepository, UnitOfWork
 from gelinspect.services.auth import AuthErrorCode, AuthService, PermissionDeniedError, Session
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
@@ -83,6 +87,7 @@ class TemplateItemInput:
     dilution_factor: float | None = None
     spiked_endotoxin: float | None = None
     lambda_multiple: float | None = None
+    sample_batch_no: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +105,9 @@ class TemplateDraft:
     experiment_type: ExperimentType
     items: Sequence[TemplateItemInput]
     tube_numbers: Sequence[int] | None = None
+    reagent_presets: tuple[TemplateReagentPreset, ...] = ()
+    mvd: float | None = None
+    endotoxin_limit: float | None = None
 
 
 def draft_of(template: ExperimentTemplate) -> TemplateDraft:
@@ -117,11 +125,19 @@ def draft_of(template: ExperimentTemplate) -> TemplateDraft:
         experiment_type=template.experiment_type,
         items=tuple(
             TemplateItemInput(
-                i.sample_name, i.role, i.dilution_factor, i.spiked_endotoxin, i.lambda_multiple
+                i.sample_name,
+                i.role,
+                i.dilution_factor,
+                i.spiked_endotoxin,
+                i.lambda_multiple,
+                i.sample_batch_no,
             )
             for i in ordered
         ),
         tube_numbers=tuple(item.tube_no for item in ordered),
+        reagent_presets=template.reagent_presets,
+        mvd=template.mvd,
+        endotoxin_limit=template.endotoxin_limit,
     )
 
 
@@ -192,6 +208,7 @@ def build_template_config(
                     item.dilution_factor,
                     None if item.lambda_multiple is not None else item.spiked_endotoxin,
                     item.lambda_multiple,
+                    item.sample_batch_no.strip(),
                 )
             )
         except ValueError as error:
@@ -200,6 +217,12 @@ def build_template_config(
                 ServiceErrorCode.TEMPLATE_VALUE_INVALID,
                 index=index,
             ) from error
+    for limit_val in (draft.mvd, draft.endotoxin_limit):
+        if limit_val is not None and (not math.isfinite(limit_val) or limit_val <= 0):
+            raise ServiceError(
+                "模板的 MVD 和内毒素限值必须大于 0",
+                ServiceErrorCode.TEMPLATE_VALUE_INVALID,
+            )
     return ExperimentTemplate(
         template_id=template_id,
         name=name,
@@ -208,6 +231,9 @@ def build_template_config(
         needs_confirmation=False,
         created_by=created_by,
         created_at=created_at,
+        reagent_presets=tuple(draft.reagent_presets),
+        mvd=draft.mvd,
+        endotoxin_limit=draft.endotoxin_limit,
     )
 
 
@@ -372,7 +398,15 @@ class TemplateService:
             raise ServiceError("模板已隐藏，恢复后才能复制", ServiceErrorCode.TEMPLATE_NOT_FOUND)
         base = draft_of(source)
         new_name = (name or "").strip() or self._free_name(f"{source.name} 副本")
-        draft = TemplateDraft(new_name, base.experiment_type, base.items, base.tube_numbers)
+        draft = TemplateDraft(
+            new_name,
+            base.experiment_type,
+            base.items,
+            base.tube_numbers,
+            reagent_presets=base.reagent_presets,
+            mvd=base.mvd,
+            endotoxin_limit=base.endotoxin_limit,
+        )
         created_at = self._now()
         template = self._build(
             f"{CUSTOM_PREFIX}{self._new_id()}",

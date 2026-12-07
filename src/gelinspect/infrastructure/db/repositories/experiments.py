@@ -57,6 +57,10 @@ from gelinspect.infrastructure.db.repositories._common import (
     page_of,
     translate_lock_errors,
 )
+from gelinspect.infrastructure.db.repositories.templates import (
+    deserialize_reagent_presets,
+    serialize_reagent_presets,
+)
 from gelinspect.interfaces.storage import (
     ExperimentQuery,
     ExperimentRepository,
@@ -95,9 +99,13 @@ def _template_payload(template: ExperimentTemplate | None) -> dict[str, Any] | N
                 "dilution_factor": item.dilution_factor,
                 "spiked_endotoxin": item.spiked_endotoxin,
                 "lambda_multiple": item.lambda_multiple,
+                "sample_batch_no": item.sample_batch_no,
             }
             for item in template.items
         ],
+        "reagent_presets": serialize_reagent_presets(template.reagent_presets),
+        "mvd": template.mvd,
+        "endotoxin_limit": template.endotoxin_limit,
     }
 
 
@@ -120,9 +128,13 @@ def _template_from_payload(raw: dict[str, Any] | None) -> ExperimentTemplate | N
                 dilution_factor=item.get("dilution_factor"),
                 spiked_endotoxin=item.get("spiked_endotoxin"),
                 lambda_multiple=item.get("lambda_multiple"),
+                sample_batch_no=str(item.get("sample_batch_no", "")),
             )
             for item in raw["items"]
         ),
+        reagent_presets=deserialize_reagent_presets(raw.get("reagent_presets")),
+        mvd=raw.get("mvd"),
+        endotoxin_limit=raw.get("endotoxin_limit"),
     )
 
 

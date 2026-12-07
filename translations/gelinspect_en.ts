@@ -2151,6 +2151,30 @@
         <translation>Clear tube positions</translation>
     </message>
     <message>
+        <source>保存模板</source>
+        <translation>Save Template</translation>
+    </message>
+    <message>
+        <source>复制模板</source>
+        <translation>Copy Template</translation>
+    </message>
+    <message>
+        <source>当前配置与源模板相同，无需重复保存。</source>
+        <translation>Current configuration matches the source template; no need to save.</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>模板已保存</source>
+        <translation>Template saved</translation>
+    </message>
+    <message>
+        <source>已复制为新模板：{name}</source>
+        <translation>Copied as new template: {name}</translation>
+    </message>
+    <message>
         <source>实验流程已锁定，不能进入下一步。请更换合格的试剂批次后重新扫码。本次校验已记入审计。</source>
         <translation>The workflow is locked and cannot continue. Replace the reagent with a valid lot and scan again. This check was written to the audit trail.</translation>
     </message>
@@ -2169,6 +2193,14 @@
     <message>
         <source>批量 #{sequence}</source>
         <translation>Batch #{sequence}</translation>
+    </message>
+    <message>
+        <source>启动</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>需要模板管理权限</source>
+        <translation>Template management permission required</translation>
     </message>
     <message>
         <source>删除样品行？</source>
@@ -2255,10 +2287,6 @@
         <translation>Experiment details</translation>
     </message>
     <message>
-        <source>保存模板并启动</source>
-        <translation>Save template and start</translation>
-    </message>
-    <message>
         <source>离开新建实验向导？</source>
         <translation>Leave the New Experiment wizard?</translation>
     </message>
@@ -2335,10 +2363,6 @@
         <translation>Choose a valid template before saving.</translation>
     </message>
     <message>
-        <source>当前样品行与管位不一致，无法保存模板。</source>
-        <translation>The sample rows and tube positions do not match. The template cannot be saved.</translation>
-    </message>
-    <message>
         <source>请先选择模板。</source>
         <translation>Select a template first.</translation>
     </message>
@@ -2347,24 +2371,12 @@
         <translation>Assign a tube position before saving the template.</translation>
     </message>
     <message>
-        <source>当前配置与源模板相同，不能另存为模板。</source>
-        <translation>The current configuration matches the source template and cannot be saved as a new template.</translation>
-    </message>
-    <message>
         <source>输入新模板名称</source>
         <translation>Enter a new template name</translation>
     </message>
     <message>
-        <source>保存并启动</source>
-        <translation>Save and start</translation>
-    </message>
-    <message>
         <source>{name} 副本</source>
         <translation>{name} copy</translation>
-    </message>
-    <message>
-        <source>现有试验尚未放弃，无法改用新模板；请重试启动或返回检查。</source>
-        <translation>The existing experiment could not be abandoned, so a different template cannot be used. Retry startup or go back to review.</translation>
     </message>
     <message>
         <source>试剂未通过校验</source>
@@ -2491,16 +2503,8 @@
         <translation>Retry start</translation>
     </message>
     <message>
-        <source>直接启动</source>
-        <translation>Start now</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation>Not permitted for your role</translation>
-    </message>
-    <message>
-        <source>需要模板管理、创建和启动权限</source>
-        <translation>Template management, create and run permissions are required</translation>
     </message>
     <message>
         <source>现有试验尚未放弃，无法返回修改。</source>

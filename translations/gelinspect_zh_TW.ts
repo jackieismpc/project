@@ -2151,6 +2151,30 @@
         <translation>清除管位</translation>
     </message>
     <message>
+        <source>保存模板</source>
+        <translation>儲存模板</translation>
+    </message>
+    <message>
+        <source>复制模板</source>
+        <translation>複製模板</translation>
+    </message>
+    <message>
+        <source>当前配置与源模板相同，无需重复保存。</source>
+        <translation>目前設定與來源模板相同，無需重複儲存。</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>儲存</translation>
+    </message>
+    <message>
+        <source>模板已保存</source>
+        <translation>模板已儲存</translation>
+    </message>
+    <message>
+        <source>已复制为新模板：{name}</source>
+        <translation>已複製為新模板：{name}</translation>
+    </message>
+    <message>
         <source>实验流程已锁定，不能进入下一步。请更换合格的试剂批次后重新扫码。本次校验已记入审计。</source>
         <translation>實驗流程已鎖定，不能進入下一步。請更換合格的試劑批次後重新掃描。本次驗證已記入稽核軌跡。</translation>
     </message>
@@ -2169,6 +2193,14 @@
     <message>
         <source>批量 #{sequence}</source>
         <translation>批量 #{sequence}</translation>
+    </message>
+    <message>
+        <source>启动</source>
+        <translation>啟動</translation>
+    </message>
+    <message>
+        <source>需要模板管理权限</source>
+        <translation>需要模板管理權限</translation>
     </message>
     <message>
         <source>删除样品行？</source>
@@ -2255,10 +2287,6 @@
         <translation>實驗資訊</translation>
     </message>
     <message>
-        <source>保存模板并启动</source>
-        <translation>儲存為範本並啟動</translation>
-    </message>
-    <message>
         <source>离开新建实验向导？</source>
         <translation>要離開新增實驗精靈嗎？</translation>
     </message>
@@ -2335,10 +2363,6 @@
         <translation>請先選擇有效範本再儲存。</translation>
     </message>
     <message>
-        <source>当前样品行与管位不一致，无法保存模板。</source>
-        <translation>樣品列與管位不一致，無法儲存範本。</translation>
-    </message>
-    <message>
         <source>请先选择模板。</source>
         <translation>請先選擇範本。</translation>
     </message>
@@ -2347,24 +2371,12 @@
         <translation>請先為試管指派管位，再儲存範本。</translation>
     </message>
     <message>
-        <source>当前配置与源模板相同，不能另存为模板。</source>
-        <translation>目前設定與來源範本相同，無法另存為範本。</translation>
-    </message>
-    <message>
         <source>输入新模板名称</source>
         <translation>輸入新範本名稱</translation>
     </message>
     <message>
-        <source>保存并启动</source>
-        <translation>儲存並啟動</translation>
-    </message>
-    <message>
         <source>{name} 副本</source>
         <translation>{name} 副本</translation>
-    </message>
-    <message>
-        <source>现有试验尚未放弃，无法改用新模板；请重试启动或返回检查。</source>
-        <translation>現有實驗尚未放棄，無法改用新範本；請重試啟動或返回檢查。</translation>
     </message>
     <message>
         <source>试剂未通过校验</source>
@@ -2491,16 +2503,8 @@
         <translation>重試啟動</translation>
     </message>
     <message>
-        <source>直接启动</source>
-        <translation>直接啟動</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation>目前角色無此權限</translation>
-    </message>
-    <message>
-        <source>需要模板管理、创建和启动权限</source>
-        <translation>需要範本管理、建立與啟動權限</translation>
     </message>
     <message>
         <source>现有试验尚未放弃，无法返回修改。</source>

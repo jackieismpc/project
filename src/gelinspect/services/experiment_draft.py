@@ -188,6 +188,7 @@ class ExperimentDraft:
         self._rows = [
             SampleRow(
                 name=item.sample_name,
+                batch_no=item.sample_batch_no,
                 spiked_endotoxin=item.spike_for(self._labeled_sensitivity),
                 dilution_factor=item.dilution_factor,
                 role=item.role,
@@ -196,6 +197,10 @@ class ExperimentDraft:
             )
             for index, item in enumerate(sorted(template.items, key=lambda i: i.tube_no), start=1)
         ]
+        self.mvd_text = "" if template.mvd is None else f"{template.mvd:g}"
+        self.limit_text = (
+            "" if template.endotoxin_limit is None else f"{template.endotoxin_limit:g}"
+        )
         ordered_items = sorted(template.items, key=lambda i: i.tube_no)
         for row, item in zip(self._rows, ordered_items, strict=True):
             row.tube_no = item.tube_no
@@ -556,12 +561,16 @@ class ExperimentDraft:
                             None if row.lambda_multiple is not None else row.spiked_endotoxin
                         ),
                         lambda_multiple=row.lambda_multiple,
+                        sample_batch_no=row.batch_no.strip(),
                     )
                     for index, row in enumerate(assigned_rows, start=1)
                 ),
                 needs_confirmation=self._template.needs_confirmation,
                 created_by=self._template.created_by,
                 created_at=self._template.created_at,
+                reagent_presets=self._template.reagent_presets,
+                mvd=self.mvd,
+                endotoxin_limit=self.endotoxin_limit,
             )
         return NewExperimentRequest(
             template_id=template_id,

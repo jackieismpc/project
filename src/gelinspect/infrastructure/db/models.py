@@ -81,6 +81,11 @@ class TemplateRow(Base):
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     deleted_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reagent_presets_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default="[]"
+    )
+    mvd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    endotoxin_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class TemplateItemRow(Base):
@@ -97,6 +102,9 @@ class TemplateItemRow(Base):
     dilution_factor: Mapped[float | None] = mapped_column(Float, nullable=True)
     spiked_endotoxin: Mapped[float | None] = mapped_column(Float, nullable=True)
     lambda_multiple: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sample_batch_no: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="", server_default=""
+    )
 
 
 class ExperimentRow(Base):

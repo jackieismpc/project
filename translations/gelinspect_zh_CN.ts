@@ -2152,6 +2152,30 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>保存模板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>复制模板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前配置与源模板相同，无需重复保存。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>模板已保存</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已复制为新模板：{name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>实验流程已锁定，不能进入下一步。请更换合格的试剂批次后重新扫码。本次校验已记入审计。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2169,6 +2193,14 @@
     </message>
     <message>
         <source>批量 #{sequence}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>启动</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>需要模板管理权限</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2256,10 +2288,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>保存模板并启动</source>
-        <translation>保存模板并启动</translation>
-    </message>
-    <message>
         <source>离开新建实验向导？</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2336,10 +2364,6 @@
         <translation>请选择有效模板后再保存。</translation>
     </message>
     <message>
-        <source>当前样品行与管位不一致，无法保存模板。</source>
-        <translation>当前样品行与管位不一致，无法保存模板。</translation>
-    </message>
-    <message>
         <source>请先选择模板。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2348,24 +2372,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>当前配置与源模板相同，不能另存为模板。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>输入新模板名称</source>
         <translation>输入新模板名称</translation>
     </message>
     <message>
-        <source>保存并启动</source>
-        <translation>保存并启动</translation>
-    </message>
-    <message>
         <source>{name} 副本</source>
         <translation>{name} 副本</translation>
-    </message>
-    <message>
-        <source>现有试验尚未放弃，无法改用新模板；请重试启动或返回检查。</source>
-        <translation>现有试验尚未放弃，无法改用新模板；请重试启动或返回检查。</translation>
     </message>
     <message>
         <source>试剂未通过校验</source>
@@ -2492,16 +2504,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>直接启动</source>
-        <translation>直接启动</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>需要模板管理、创建和启动权限</source>
-        <translation>需要模板管理、创建和启动权限</translation>
     </message>
     <message>
         <source>现有试验尚未放弃，无法返回修改。</source>
