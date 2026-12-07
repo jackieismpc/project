@@ -103,7 +103,6 @@ def test_full_plate_wizard_and_monitor_fit(
     use(window, language, lang, size)
     page = open_wizard(qapp, window, "experimenter")
     choose_template(qapp, page, FULL_PLATE)
-    click(qapp, page.template_next)
     pass_reagents(qapp, page)
     click(qapp, page.reagent_next)
     assert page.current_step() == STEP_SAMPLES

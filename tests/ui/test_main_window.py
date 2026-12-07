@@ -42,7 +42,7 @@ def test_starts_on_the_login_page_with_demo_accounts(window: MainWindow) -> None
         "experimenter",
         "analyst",
     ]
-    assert window.shell.toolbar.button("new_experiment").isEnabled() is False
+    assert window.shell.toolbar.button("templates").isEnabled() is False
 
 
 def test_account_and_reagent_helpers_are_available_by_default(
@@ -164,7 +164,6 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
             "admin",
             {
                 "dashboard",
-                "new",
                 "templates",
                 "audit",
                 "users",
@@ -179,7 +178,6 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
             "experimenter",
             {
                 "dashboard",
-                "new",
                 "templates",
                 "history",
                 "reagents",
@@ -195,7 +193,6 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
                 "audit",
                 "history",
                 "templates",
-                "new",
                 "reagents",
                 "settings",
                 "about",
@@ -220,7 +217,7 @@ def test_entries_follow_the_role(
     # 快捷栏与权限矩阵一致
     toolbar = window.shell.toolbar
     for action_id, permission in {
-        "new_experiment": Permission.EXPERIMENT_CREATE,
+        "templates": Permission.TEMPLATE_VIEW,
     }.items():
         assert toolbar.action(action_id).isEnabled() is (
             window.session is not None and window.session.can(permission)
@@ -236,9 +233,7 @@ def test_navigating_to_a_forbidden_page_is_refused(qapp: QApplication, window: M
 
 def test_quick_actions_navigate_to_their_pages(qapp: QApplication, window: MainWindow) -> None:
     sign_in(qapp, window, "experimenter")
-    window.shell.toolbar.action("new_experiment").trigger()
-    assert window.current_route == "new"
-    window.shell.navigationRequested.emit("templates")
+    window.shell.toolbar.action("templates").trigger()
     assert window.current_route == "templates"
     window.shell.toolbar.action("history").trigger()
     assert window.current_route == "history"
@@ -387,7 +382,7 @@ def test_idle_lock_keeps_the_session_and_unlock_restores_it(
     assert screen_of(window) is Screen.LOCK
     assert window.lock_page.mode() is LoginMode.LOCKED
     assert window.session is not None and window.session.locked
-    assert not window.shell.toolbar.action("new_experiment").isEnabled()
+    assert not window.shell.toolbar.action("templates").isEnabled()
     window.lock_page.password.setText("wrong-password")
     window.lock_page.submit_button.click()
     assert screen_of(window) is Screen.LOCK
@@ -396,7 +391,7 @@ def test_idle_lock_keeps_the_session_and_unlock_restores_it(
     window.lock_page.submit_button.click()
     assert screen_of(window) is Screen.SHELL
     assert window.current_route == "templates"
-    assert window.shell.toolbar.action("new_experiment").isEnabled()
+    assert window.shell.toolbar.action("templates").isEnabled()
     assert audit_details(app_context, AuditAction.SCREEN_LOCKED, "experimenter")
     assert audit_details(app_context, AuditAction.SCREEN_UNLOCKED, "experimenter")
 

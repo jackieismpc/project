@@ -113,7 +113,6 @@ def test_wizard_checks_show_in_check_table_and_library_shows_consumables(
 ) -> None:
     wizard = open_wizard(qapp, window)
     choose_template(qapp, wizard, "限度试验")
-    click(qapp, wizard.template_next)
     scan(qapp, wizard, ReagentKind.LAL_REAGENT, SAMPLE_CODES["lal_expired"])
     scan(qapp, wizard, ReagentKind.LAL_REAGENT, SAMPLE_CODES["lal_valid"])
     scan(qapp, wizard, ReagentKind.ENDOTOXIN, SAMPLE_CODES["endotoxin_valid"])

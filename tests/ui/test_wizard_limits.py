@@ -21,7 +21,6 @@ from tests.ui.wizard_helpers import (
 def to_samples_step(app: QApplication, window: MainWindow) -> NewExperimentPage:
     page = open_wizard(app, window, "experimenter")
     choose_template(app, page, "灵敏度复核 (2λ:1)")
-    click(app, page.template_next)
     pass_reagents(app, page)
     click(app, page.reagent_next)
     assert page.current_step() == STEP_SAMPLES

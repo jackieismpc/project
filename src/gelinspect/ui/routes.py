@@ -36,6 +36,7 @@ PAGE_ROUTES: tuple[Route, ...] = (
         "new",
         str(QT_TRANSLATE_NOOP("Routes", "新建实验")),
         Permission.EXPERIMENT_CREATE,
+        in_nav=False,
     ),
     Route(
         "monitor",
@@ -84,7 +85,7 @@ ROUTES: tuple[Route, ...] = (LOGIN_ROUTE, *PAGE_ROUTES)
 _BY_KEY = {route.key: route for route in ROUTES}
 
 QUICK_ACTION_ROUTES: dict[str, str] = {
-    "new_experiment": "new",
+    "templates": "templates",
     "history": "history",
     "current_experiment": "monitor",
     "instrument_settings": "settings",

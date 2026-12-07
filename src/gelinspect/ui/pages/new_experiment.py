@@ -80,8 +80,8 @@ from gelinspect.ui.widgets.step_indicator import StepIndicator
 
 _log = logging.getLogger(__name__)
 
-STEP_TEMPLATE, STEP_REAGENTS, STEP_SAMPLES, STEP_CONFIRM = range(4)
-"""四个步骤的序号。"""
+STEP_REAGENTS, STEP_SAMPLES, STEP_CONFIRM = range(3)
+"""三个步骤的序号：校验试剂 → 录入样品和管位 → 确认启动。"""
 
 TABLE_MAX_HEIGHT = 420
 """样品表的最大高度（设计稿 ``.tw``），超出时表内滚动。"""
@@ -109,6 +109,7 @@ class NewExperimentPage(QWidget):
     """
 
     started = Signal(str)
+    backToTemplatesRequested = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -128,9 +129,10 @@ class NewExperimentPage(QWidget):
         self._session: Session | None = None
         self._draft = ExperimentDraft()
         self._templates: list[TemplateInfo] = []
+        self._options: list[TemplateOption] = []
         self._scans: dict[ReagentKind, ReagentScan] = {}
         self._lock_dialog: NoticeDialog | None = None
-        self._step = STEP_TEMPLATE
+        self._step = STEP_REAGENTS
         self._created_id: str | None = None
         self._created_template_signature: tuple[object, ...] | None = None
         self._saved_templates: dict[tuple[object, ...], ExperimentTemplate] = {}
@@ -171,7 +173,6 @@ class NewExperimentPage(QWidget):
         self.stack = QStackedWidget()
         column.addWidget(self.stack)
         column.addStretch(1)
-        self._build_template_step()
         self._build_reagent_step()
         self._build_sample_step()
         self._build_confirm_step()
@@ -179,7 +180,7 @@ class NewExperimentPage(QWidget):
         bridge.stateChanged.connect(self._on_state_changed)
         bridge.alertRaised.connect(self._on_alert)
         self.retranslate()
-        self._show_step(STEP_TEMPLATE)
+        self._show_step(STEP_REAGENTS)
 
     # ================================================================== 构建
 
@@ -223,7 +224,7 @@ class NewExperimentPage(QWidget):
         self.template_card.body.addLayout(row)
         layout.addWidget(self.template_card)
         layout.addStretch(1)
-        self._options: list[TemplateOption] = []
+        self._options = []
         self.template_next.clicked.connect(lambda: self._go(STEP_REAGENTS))
         self.blank_button.clicked.connect(self._configure_blank)
         self.configure_button.clicked.connect(self._configure_selected)
@@ -253,7 +254,7 @@ class NewExperimentPage(QWidget):
         row, _left, self.reagent_back, self.reagent_next = self._nav_row(back=True)
         layout.addLayout(row)
         layout.addStretch(1)
-        self.reagent_back.clicked.connect(lambda: self._go(STEP_TEMPLATE))
+        self.reagent_back.clicked.connect(self.backToTemplatesRequested)
         self.reagent_next.clicked.connect(lambda: self._go(STEP_SAMPLES))
         self.stack.addWidget(step)
 
@@ -274,7 +275,7 @@ class NewExperimentPage(QWidget):
         self.change_template = Button("", ButtonVariant.SECONDARY)
         self.change_template.setProperty("role", "link")
         self.change_template.setMinimumHeight(32)
-        self.change_template.clicked.connect(lambda: self._go(STEP_TEMPLATE))
+        self.change_template.clicked.connect(self.backToTemplatesRequested)
         info.addWidget(self.summary_lab)
         info.addWidget(self.summary_line)
         info.addWidget(self.change_template, 0, Qt.AlignmentFlag.AlignLeft)
@@ -484,30 +485,20 @@ class NewExperimentPage(QWidget):
         self.title.setText(self.tr("新建实验"))
         self.steps.set_steps(
             [
-                self.tr("选择模板"),
                 self.tr("校验试剂"),
                 self.tr("录入样品和管位"),
                 self.tr("确认启动"),
             ]
         )
-        self.template_card.set_title(self.tr("选择检测模板"))
-        self.template_hint.setText(
-            self.tr("模板决定试管数量和每管的用途、样品、稀释倍数和外加内毒素。")
-        )
-        self.template_empty.setText(self.tr("还没有可用的模板"))
-        self.blank_button.setText(self.tr("从空白配置开始"))
-        self.configure_button.setText(self.tr("编辑本次试管配置"))
-        self.configure_button.setVisible(self._draft.template is not None)
-        self.template_next.setText(self.tr("下一步：校验试剂"))
         self.reagent_intro.setText(
             self.tr(
                 "用扫码枪扫试剂上的码（扫完自动回车），或手输后按回车。三种试剂都合格才能继续。"
             )
         )
-        self.reagent_back.setText(self.tr("上一步"))
+        self.reagent_back.setText(self.tr("返回模板管理"))
         self.reagent_next.setText(self.tr("下一步：录入样品和管位"))
         self.summary_lab.setText(self.tr("模板"))
-        self.change_template.setText(self.tr("更换模板"))
+        self.change_template.setText(self.tr("返回模板管理"))
         self.sample_card.set_title(self.tr("样品"))
         self.mvd_label.setText(self.tr("MVD（可选）"))
         self.limit_label.setText(self.tr("内毒素限值 EU/mL（可选）"))
@@ -580,7 +571,7 @@ class NewExperimentPage(QWidget):
         self._render()
 
     def use_template(self, template: ExperimentTemplate) -> None:
-        """选择模板管理页面传入的可用模板。"""
+        """选择模板管理页面传入的可用模板并进入试剂校验步骤。"""
         if self.is_dirty() and not self.confirm_leave():
             return
         if all(info.template.template_id != template.template_id for info in self._templates):
@@ -588,11 +579,15 @@ class NewExperimentPage(QWidget):
         if all(info.template.template_id != template.template_id for info in self._templates):
             return
         self._draft.choose_template(template)
-        for option in self._options:
-            option.set_selected(option.template.template_id == template.template_id)
         self._apply_template_reagent_presets(template)
         self._sync_samples()
-        self._render()
+        self._show_step(STEP_REAGENTS)
+
+    def start_blank(self) -> None:
+        """以空白配置进入新建实验向导。"""
+        self._configure_blank()
+        if self._draft.template is not None:
+            self._show_step(STEP_REAGENTS)
 
     def current_step(self) -> int:
         """当前步骤序号（0–3）。
@@ -619,7 +614,7 @@ class NewExperimentPage(QWidget):
         if self._starting:
             return False  # 启动已提交给引擎，离开不丢东西
         return (
-            self._created_id is not None or self._step > STEP_TEMPLATE or self._draft.is_modified()
+            self._created_id is not None or self._step > STEP_REAGENTS or self._draft.is_modified()
         )
 
     def confirm_leave(self) -> bool:
@@ -659,7 +654,7 @@ class NewExperimentPage(QWidget):
             card.set_scan(None)
         self._load_templates()
         self._sync_samples()
-        self._show_step(STEP_TEMPLATE)
+        self._show_step(STEP_REAGENTS)
         return True
 
     # ================================================================== 步骤 1
@@ -668,19 +663,8 @@ class NewExperimentPage(QWidget):
         session = self._session
         try:
             self._templates = self._services.templates.list_templates(session)
-            error = ""
-        except AuthError as exc:
+        except (AuthError, StorageBusyError):
             self._templates = []
-            error = describe_auth_error(exc)
-        except StorageBusyError:
-            self._templates = []
-            error = describe_storage_busy()
-        for option in self._options:
-            self.template_grid.removeWidget(option)
-            option.hide()
-            option.setParent(None)
-            option.deleteLater()
-        self._options = []
         current = self._draft.template.template_id if self._draft.template else None
         if (
             not silent
@@ -700,15 +684,6 @@ class NewExperimentPage(QWidget):
             )
             if not retained:
                 self._draft = ExperimentDraft()
-            current = None
-        for index, info in enumerate(self._templates):
-            option = TemplateOption(info.template, info.builtin)
-            option.chosen.connect(self._on_template_chosen)
-            option.set_selected(info.template.template_id == current)
-            self._options.append(option)
-            self.template_grid.addWidget(option, index // 2, index % 2)
-        self.template_empty.setText(error or self.tr("还没有可用的模板"))
-        self.template_empty.setVisible(not self._templates)
 
     @Slot(str)
     def _on_template_chosen(self, template_id: str) -> None:
@@ -2099,8 +2074,6 @@ class NewExperimentPage(QWidget):
                     break
 
     def _render(self) -> None:
-        template_chosen = self._draft.template is not None
-        self.template_next.setEnabled(template_chosen)
         self._render_lock()
         self.reagent_next.setEnabled(self.reagents_ready())
         self.reagent_next.setToolTip(

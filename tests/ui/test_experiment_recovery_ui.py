@@ -240,7 +240,6 @@ def test_after_restart_only_retry_and_stop_are_offered(
 def sample_step(qapp: QApplication, window: MainWindow) -> NewExperimentPage:
     page = open_wizard(qapp, window, "experimenter")
     choose_template(qapp, page, "灵敏度复核 (2λ:1)")
-    click(qapp, page.template_next)
     pass_reagents(qapp, page)
     return page
 

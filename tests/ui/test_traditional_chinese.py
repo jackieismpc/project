@@ -268,7 +268,7 @@ def test_choice_of_traditional_chinese_is_persisted(qapp: QApplication, tmp_path
     try:
         assert second.current is Language.ZH_TW
         assert QCoreApplication.translate("SideNav", "工作台") == "工作台"
-        assert QCoreApplication.translate("SideNav", "报告中心") == "報告中心"
+        assert QCoreApplication.translate("SideNav", "实验记录") == "實驗紀錄"
     finally:
         second.set_language(Language.ZH_CN, persist=False)
 
@@ -339,14 +339,14 @@ def test_window_texts_switch_to_traditional_chinese_immediately(
     assert window.windowTitle() == "凝膠智檢系統 GelInspect"
     sign_in(qapp, window, "experimenter")
     toolbar = window.shell.toolbar
-    assert toolbar.action("new_experiment").text() == "新增實驗"
+    assert toolbar.action("templates").text() == "範本管理"
     assert toolbar._user.text() == "Jordan Li · 一般使用者"
     assert toolbar._language.text() == "繁體中文"
-    assert [i.text() for i in window.shell.nav.items()][:3] == ["工作台", "新增實驗", "歷史紀錄"]
+    assert [i.text() for i in window.shell.nav.items()][:3] == ["工作台", "實驗紀錄", "範本管理"]
     language.set_language(Language.ZH_CN)
     settle(qapp)
     assert toolbar._language.text() == "简体中文"
-    assert toolbar.action("new_experiment").text() == "新建实验"
+    assert toolbar.action("templates").text() == "模板管理"
 
 
 def test_an_error_on_screen_switches_to_traditional_chinese(

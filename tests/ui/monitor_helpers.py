@@ -145,7 +145,6 @@ def start_sensitivity(
     """以实验员身份走完向导并启动试验（默认灵敏度复核 18 管），返回监控页。"""
     page = open_wizard(app, window, "experimenter")
     choose_template(app, page, template)
-    click(app, page.template_next)
     pass_reagents(app, page)
     click(app, page.reagent_next)
     assert page.current_step() == STEP_SAMPLES

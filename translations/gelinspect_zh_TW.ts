@@ -2063,10 +2063,6 @@
         <translation>排</translation>
     </message>
     <message>
-        <source>选择模板</source>
-        <translation>選擇範本</translation>
-    </message>
-    <message>
         <source>校验试剂</source>
         <translation>驗證試劑</translation>
     </message>
@@ -2077,30 +2073,6 @@
     <message>
         <source>确认启动</source>
         <translation>確認啟動</translation>
-    </message>
-    <message>
-        <source>选择检测模板</source>
-        <translation>選擇檢測範本</translation>
-    </message>
-    <message>
-        <source>模板决定试管数量和每管的用途、样品、稀释倍数和外加内毒素。</source>
-        <translation>範本決定試管數量和每管的用途、樣品、稀釋倍數和外加內毒素。</translation>
-    </message>
-    <message>
-        <source>还没有可用的模板</source>
-        <translation>還沒有可用的範本</translation>
-    </message>
-    <message>
-        <source>从空白配置开始</source>
-        <translation>從空白配置開始</translation>
-    </message>
-    <message>
-        <source>编辑本次试管配置</source>
-        <translation>編輯本次試管配置</translation>
-    </message>
-    <message>
-        <source>下一步：校验试剂</source>
-        <translation>下一步：驗證試劑</translation>
     </message>
     <message>
         <source>用扫码枪扫试剂上的码（扫完自动回车），或手输后按回车。三种试剂都合格才能继续。</source>
@@ -2117,10 +2089,6 @@
     <message>
         <source>模板</source>
         <translation>範本</translation>
-    </message>
-    <message>
-        <source>更换模板</source>
-        <translation>更換範本</translation>
     </message>
     <message>
         <source>样品</source>
@@ -2152,15 +2120,15 @@
     </message>
     <message>
         <source>保存模板</source>
-        <translation>儲存模板</translation>
+        <translation>儲存範本</translation>
     </message>
     <message>
         <source>复制模板</source>
-        <translation>複製模板</translation>
+        <translation>複製範本</translation>
     </message>
     <message>
         <source>当前配置与源模板相同，无需重复保存。</source>
-        <translation>目前設定與來源模板相同，無需重複儲存。</translation>
+        <translation>目前設定與來源範本相同，無需重複儲存。</translation>
     </message>
     <message>
         <source>保存</source>
@@ -2168,11 +2136,11 @@
     </message>
     <message>
         <source>模板已保存</source>
-        <translation>模板已儲存</translation>
+        <translation>範本已儲存</translation>
     </message>
     <message>
         <source>已复制为新模板：{name}</source>
-        <translation>已複製為新模板：{name}</translation>
+        <translation>已複製為新範本：{name}</translation>
     </message>
     <message>
         <source>实验流程已锁定，不能进入下一步。请更换合格的试剂批次后重新扫码。本次校验已记入审计。</source>
@@ -2200,7 +2168,7 @@
     </message>
     <message>
         <source>需要模板管理权限</source>
-        <translation>需要模板管理權限</translation>
+        <translation>需要範本管理權限</translation>
     </message>
     <message>
         <source>删除样品行？</source>
@@ -2369,6 +2337,10 @@
     <message>
         <source>请先为试管分配管位再保存模板。</source>
         <translation>請先為試管指派管位，再儲存範本。</translation>
+    </message>
+    <message>
+        <source>返回模板管理</source>
+        <translation>返回範本管理</translation>
     </message>
     <message>
         <source>输入新模板名称</source>
@@ -2788,8 +2760,8 @@
 <context>
     <name>QuickToolbar</name>
     <message>
-        <source>新建实验</source>
-        <translation>新增實驗</translation>
+        <source>模板管理</source>
+        <translation>範本管理</translation>
     </message>
     <message>
         <source>实验记录</source>
@@ -3147,7 +3119,7 @@
     </message>
     <message>
         <source>点击上方“新建录入”通过扫码或手动添加耗材</source>
-        <translation>點擊上方「新增錄入」透過掃碼或手動新增耗材</translation>
+        <translation>點擊上方“新增錄入”經由掃碼或手動新增耗材</translation>
     </message>
     <message>
         <source>已过期，锁定</source>
@@ -4228,7 +4200,7 @@
     </message>
     <message>
         <source>点击“保存设置”后校验并保存；重启后生效。</source>
-        <translation>點擊「儲存設定」後校驗並儲存；重啟後生效。</translation>
+        <translation>點擊“儲存設定”後檢核並儲存；重啟後生效。</translation>
     </message>
     <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
@@ -4560,10 +4532,6 @@
         <translation>試劑記錄</translation>
     </message>
     <message>
-        <source>新建实验</source>
-        <translation>新增實驗</translation>
-    </message>
-    <message>
         <source>实验记录</source>
         <translation>實驗紀錄</translation>
     </message>
@@ -4722,7 +4690,7 @@
     </message>
     <message>
         <source>请先在“我的电子签名”中上传或绘制签名图片后再签署。</source>
-        <translation>請先在「我的電子簽章」中上傳或繪製簽章圖片後再簽署。</translation>
+        <translation>請先在“我的電子簽章”中上傳或繪製簽章圖片後再簽署。</translation>
     </message>
 </context>
 <context>
@@ -5054,8 +5022,20 @@
         <translation>自訂</translation>
     </message>
     <message>
+        <source>实验运行中不可执行此操作</source>
+        <translation>實驗執行中不可執行此操作</translation>
+    </message>
+    <message>
         <source>内置模板只读，可以复制后修改。自定义模板保存后，新建实验向导里立即可选。</source>
         <translation>內建範本為唯讀，可複製後修改。自訂範本儲存後，會立即出現在新增實驗精靈中。</translation>
+    </message>
+    <message>
+        <source>运行</source>
+        <translation>執行</translation>
+    </message>
+    <message>
+        <source>空白配置运行</source>
+        <translation>空白設定執行</translation>
     </message>
     <message>
         <source>内置·已隐藏</source>
@@ -5116,10 +5096,6 @@
     <message>
         <source>删除</source>
         <translation>刪除</translation>
-    </message>
-    <message>
-        <source>使用此模板新建实验</source>
-        <translation>使用此範本新增實驗</translation>
     </message>
     <message>
         <source>检测模板</source>

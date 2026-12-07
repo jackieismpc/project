@@ -2063,10 +2063,6 @@
         <translation>Row</translation>
     </message>
     <message>
-        <source>选择模板</source>
-        <translation>Template</translation>
-    </message>
-    <message>
         <source>校验试剂</source>
         <translation>Reagents</translation>
     </message>
@@ -2077,30 +2073,6 @@
     <message>
         <source>确认启动</source>
         <translation>Confirm</translation>
-    </message>
-    <message>
-        <source>选择检测模板</source>
-        <translation>Choose a test template</translation>
-    </message>
-    <message>
-        <source>模板决定试管数量和每管的用途、样品、稀释倍数和外加内毒素。</source>
-        <translation>The template sets the number of tubes and each tube's role, sample, dilution and spiked endotoxin.</translation>
-    </message>
-    <message>
-        <source>还没有可用的模板</source>
-        <translation>No templates available yet</translation>
-    </message>
-    <message>
-        <source>从空白配置开始</source>
-        <translation>Start with a blank configuration</translation>
-    </message>
-    <message>
-        <source>编辑本次试管配置</source>
-        <translation>Edit this run's tube configuration</translation>
-    </message>
-    <message>
-        <source>下一步：校验试剂</source>
-        <translation>Next: verify reagents</translation>
     </message>
     <message>
         <source>用扫码枪扫试剂上的码（扫完自动回车），或手输后按回车。三种试剂都合格才能继续。</source>
@@ -2117,10 +2089,6 @@
     <message>
         <source>模板</source>
         <translation>Template</translation>
-    </message>
-    <message>
-        <source>更换模板</source>
-        <translation>Change template</translation>
     </message>
     <message>
         <source>样品</source>
@@ -2369,6 +2337,10 @@
     <message>
         <source>请先为试管分配管位再保存模板。</source>
         <translation>Assign a tube position before saving the template.</translation>
+    </message>
+    <message>
+        <source>返回模板管理</source>
+        <translation>Back to Templates</translation>
     </message>
     <message>
         <source>输入新模板名称</source>
@@ -2788,8 +2760,8 @@
 <context>
     <name>QuickToolbar</name>
     <message>
-        <source>新建实验</source>
-        <translation>New Experiment</translation>
+        <source>模板管理</source>
+        <translation>Templates</translation>
     </message>
     <message>
         <source>实验记录</source>
@@ -4560,10 +4532,6 @@
         <translation>Reagent Records</translation>
     </message>
     <message>
-        <source>新建实验</source>
-        <translation>New experiment</translation>
-    </message>
-    <message>
         <source>实验记录</source>
         <translation>Experiment Records</translation>
     </message>
@@ -5054,8 +5022,20 @@ Correct the configuration file and restart the application.</translation>
         <translation>Custom</translation>
     </message>
     <message>
+        <source>实验运行中不可执行此操作</source>
+        <translation>Unavailable while an experiment is running</translation>
+    </message>
+    <message>
         <source>内置模板只读，可以复制后修改。自定义模板保存后，新建实验向导里立即可选。</source>
         <translation>Built-in templates are read-only and can be copied for editing. Saved custom templates are immediately available in New Experiment.</translation>
+    </message>
+    <message>
+        <source>运行</source>
+        <translation>Run</translation>
+    </message>
+    <message>
+        <source>空白配置运行</source>
+        <translation>Run Blank Config</translation>
     </message>
     <message>
         <source>内置·已隐藏</source>
@@ -5116,10 +5096,6 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>删除</source>
         <translation>Delete</translation>
-    </message>
-    <message>
-        <source>使用此模板新建实验</source>
-        <translation>Use this template for a new experiment</translation>
     </message>
     <message>
         <source>检测模板</source>

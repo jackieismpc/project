@@ -343,6 +343,9 @@ class MainWindow(QMainWindow):
             _RUNNING_BLOCKED_ROUTES if (has_session and active) else ()
         )
         self.lock_page.set_logout_allowed(not active)
+        templates = self._pages.get("templates")
+        if isinstance(templates, TemplatesPage):
+            templates.set_running_locked(has_session and active)
 
     def _apply_permissions(self) -> None:
         session = self._session
@@ -497,7 +500,11 @@ class MainWindow(QMainWindow):
             self.page_stack.addWidget(page)
         self.page_stack.setCurrentWidget(page)
         self._current_route = key
-        nav_key = key if key in {r.key for r in PAGE_ROUTES if r.in_nav} else "history"
+        nav_key = (
+            "templates"
+            if key == "new"
+            else (key if key in {r.key for r in PAGE_ROUTES if r.in_nav} else "history")
+        )
         self.shell.nav.set_current(nav_key)
         refreshable = (
             DashboardPage
@@ -559,11 +566,14 @@ class MainWindow(QMainWindow):
             wizard = NewExperimentPage(self._services, self.bridge)
             wizard.set_session(self._session)
             wizard.started.connect(self._on_experiment_started)
+            wizard.backToTemplatesRequested.connect(lambda: self.navigate("templates"))
             return wizard
         if route.key == "templates":
             templates = TemplatesPage(self._services)
+            templates.set_running_locked(self._session is not None and self.is_experiment_running())
             templates.set_session(self._session)
             templates.use_template_requested.connect(self._use_template_in_experiment)
+            templates.blankRunRequested.connect(self._start_blank_experiment)
             return templates
         if route.key == "reagents":
             reagents = ReagentsPage(self._services)
@@ -616,6 +626,14 @@ class MainWindow(QMainWindow):
         page = self._pages.get("new")
         if isinstance(page, NewExperimentPage):
             page.use_template(template)
+
+    def _start_blank_experiment(self) -> None:
+        """从模板管理以空白配置进入新建实验向导。"""
+        if not self.navigate("new"):
+            return
+        page = self._pages.get("new")
+        if isinstance(page, NewExperimentPage):
+            page.start_blank()
 
     def _on_own_role_changed(self) -> None:
         """管理员改了自己的角色：会话已经换成新角色，立即刷新入口，当前页没有权限就回工作台。"""

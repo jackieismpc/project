@@ -41,6 +41,7 @@ class TemplatesPage(QWidget):
     """模板管理页。"""
 
     use_template_requested = Signal(object)
+    blankRunRequested = Signal()  # noqa: N815
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         """创建页面。
@@ -55,6 +56,7 @@ class TemplatesPage(QWidget):
         self._infos: list[TemplateInfo] = []
         self._selected_id: str | None = None
         self._error = ""
+        self._running_locked = False
 
         self.setProperty("role", "root")
         outer = QVBoxLayout(self)
@@ -81,11 +83,13 @@ class TemplatesPage(QWidget):
         self.lifecycle_button = Button("", ButtonVariant.SECONDARY)
         self.delete_button = Button("", ButtonVariant.DANGER)
         self.use_button = Button("", ButtonVariant.PRIMARY)
+        self.blank_run_button = Button("", ButtonVariant.SECONDARY)
         top.addWidget(self.title)
         top.addWidget(self.readonly_badge)
         top.addStretch(1)
         for button in (
             self.use_button,
+            self.blank_run_button,
             self.new_button,
             self.copy_button,
             self.edit_button,
@@ -118,6 +122,7 @@ class TemplatesPage(QWidget):
         self.lifecycle_button.clicked.connect(self.toggle_selected_visibility)
         self.delete_button.clicked.connect(self.delete_selected)
         self.use_button.clicked.connect(self.use_selected)
+        self.blank_run_button.clicked.connect(self.blankRunRequested)
         self.retranslate()
 
     # ------------------------------------------------------------------ 列定义
@@ -368,13 +373,30 @@ class TemplatesPage(QWidget):
             ]
         )
 
+    def set_running_locked(self, locked: bool) -> None:
+        """实验运行中禁用发起新实验。"""
+        if self._running_locked == locked:
+            return
+        self._running_locked = locked
+        self._render_buttons()
+
     def _render_buttons(self) -> None:
         manage = self.can_manage()
+        can_create = self._session is not None and self._session.can(Permission.EXPERIMENT_CREATE)
         info = self.selected()
         denied = self.tr("当前角色无此权限")
-        usable = bool(info and not info.hidden)
+        usable = bool(info and not info.hidden) and can_create and not self._running_locked
         self.use_button.setEnabled(usable)
-        self.use_button.setVisible(usable)
+        self.use_button.setVisible(bool(info and not info.hidden))
+        self.blank_run_button.setEnabled(can_create and not self._running_locked)
+        if self._running_locked:
+            run_tip = self.tr("实验运行中不可执行此操作")
+        elif not can_create:
+            run_tip = denied
+        else:
+            run_tip = ""
+        self.use_button.setToolTip(run_tip)
+        self.blank_run_button.setToolTip(run_tip)
         self.new_button.setEnabled(manage)
         self.new_button.setToolTip("" if manage else denied)
         self.copy_button.setEnabled(manage and info is not None and not info.hidden)
@@ -408,7 +430,8 @@ class TemplatesPage(QWidget):
         self.edit_button.setText(self.tr("编辑"))
         self.lifecycle_button.setText(self.tr("隐藏"))
         self.delete_button.setText(self.tr("删除"))
-        self.use_button.setText(self.tr("使用此模板新建实验"))
+        self.use_button.setText(self.tr("运行"))
+        self.blank_run_button.setText(self.tr("空白配置运行"))
         self.list_card.set_title(self.tr("检测模板"))
         self.list_table.set_columns(self._list_columns())
         self.detail_table.set_columns(self._detail_columns())

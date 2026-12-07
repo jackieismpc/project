@@ -58,11 +58,11 @@ class QuickAction:
 
 DEFAULT_ACTIONS: tuple[QuickAction, ...] = (
     QuickAction(
-        "new_experiment",
-        str(QT_TRANSLATE_NOOP("QuickToolbar", "新建实验")),
-        "circle-plus",
+        "templates",
+        str(QT_TRANSLATE_NOOP("QuickToolbar", "模板管理")),
+        "columns-2",
         QKeySequence.StandardKey.New,
-        Permission.EXPERIMENT_CREATE,
+        Permission.TEMPLATE_VIEW,
     ),
     QuickAction(
         "history",
@@ -556,10 +556,7 @@ class QuickToolbar(QFrame):
         """按权限刷新各操作的可用状态与提示。"""
         for spec in self._specs:
             allowed = spec.permission is None or spec.permission in self._granted
-            blocked_by_run = self._running_lock and spec.id in (
-                "instrument_settings",
-                "new_experiment",
-            )
+            blocked_by_run = self._running_lock and spec.id == "instrument_settings"
             if spec.id == "current_experiment":
                 allowed = allowed and self._experiment_active
                 self._actions[spec.id].setVisible(self._experiment_active)

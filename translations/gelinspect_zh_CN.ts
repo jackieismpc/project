@@ -2064,10 +2064,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>选择模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>校验试剂</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2077,30 +2073,6 @@
     </message>
     <message>
         <source>确认启动</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>选择检测模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>模板决定试管数量和每管的用途、样品、稀释倍数和外加内毒素。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>还没有可用的模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>从空白配置开始</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>编辑本次试管配置</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>下一步：校验试剂</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2117,10 +2089,6 @@
     </message>
     <message>
         <source>模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>更换模板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2369,6 +2337,10 @@
     </message>
     <message>
         <source>请先为试管分配管位再保存模板。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>返回模板管理</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2789,7 +2761,7 @@
 <context>
     <name>QuickToolbar</name>
     <message>
-        <source>新建实验</source>
+        <source>模板管理</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4561,10 +4533,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>新建实验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>实验记录</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5053,7 +5021,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>实验运行中不可执行此操作</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>内置模板只读，可以复制后修改。自定义模板保存后，新建实验向导里立即可选。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>运行</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>空白配置运行</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5114,10 +5094,6 @@
     </message>
     <message>
         <source>删除</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>使用此模板新建实验</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
