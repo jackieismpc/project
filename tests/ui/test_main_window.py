@@ -453,6 +453,10 @@ def test_default_idle_timeout_is_fifteen_minutes(
         animations_enabled=False,
     )
     assert win.idle._timeout_s == 900
+    win.apply_idle_lock_minutes(5)
+    assert win.idle._timeout_s == 300
+    win.apply_idle_lock_minutes(0)
+    assert win.idle._timeout_s == 0
     win.bridge.close()
     win.deleteLater()
 

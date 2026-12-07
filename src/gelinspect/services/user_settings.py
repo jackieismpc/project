@@ -83,6 +83,7 @@ class InstrumentSettings:
     encrypt_exports: bool = False
     camera_exposure_auto: str = ""
     camera_exposure_us: float | None = None
+    idle_lock_minutes: int = 15
 
     @property
     def temperature_range_c(self) -> tuple[float, float]:
@@ -117,10 +118,11 @@ NUMBER_LIMITS: dict[str, tuple[float, float]] = {
     "temperature_hold_s": (0.0, 3600.0),
     "retention_days": (0, 36500),
     "camera_exposure_us": (10.0, 1_000_000.0),
+    "idle_lock_minutes": (0, 1440),
 }
 """数值项的允许范围（含两端）。"""
 
-_INTEGER_FIELDS = frozenset({"retention_days"})
+_INTEGER_FIELDS = frozenset({"retention_days", "idle_lock_minutes"})
 
 
 class SettingsProblemCode(StrEnum):
@@ -191,6 +193,7 @@ class SettingsDraft:
     encrypt_exports: bool = False
     camera_exposure_auto: str = ""
     camera_exposure_us: str = ""
+    idle_lock_minutes: str = "15"
 
     @classmethod
     def from_settings(cls, settings: InstrumentSettings) -> SettingsDraft:
@@ -217,6 +220,7 @@ class SettingsDraft:
             camera_exposure_us=(
                 "" if settings.camera_exposure_us is None else f"{settings.camera_exposure_us:g}"
             ),
+            idle_lock_minutes=str(settings.idle_lock_minutes),
         )
 
 
@@ -375,6 +379,7 @@ def parse_draft(
             encrypt_exports=draft.encrypt_exports,
             camera_exposure_auto=exposure_mode,
             camera_exposure_us=exposure_us,
+            idle_lock_minutes=int(numbers["idle_lock_minutes"] or 0),
         ),
         [],
     )
@@ -407,6 +412,7 @@ def settings_of(config: AppConfig) -> InstrumentSettings:
         encrypt_exports=config.exports.encrypt,
         camera_exposure_auto=video.exposure_auto or "",
         camera_exposure_us=video.exposure_us,
+        idle_lock_minutes=int(round(config.security.idle_lock_minutes)),
     )
 
 
@@ -455,6 +461,9 @@ def apply_settings(base: AppConfig, settings: InstrumentSettings) -> AppConfig:
                 update={"copyright_holder": settings.copyright_holder}
             ),
             "exports": base.exports.model_copy(update={"encrypt": settings.encrypt_exports}),
+            "security": base.security.model_copy(
+                update={"idle_lock_minutes": float(settings.idle_lock_minutes)}
+            ),
         }
     )
 
@@ -479,6 +488,7 @@ class _Overrides(BaseModel):
     encrypt_exports: bool
     camera_exposure_auto: ExposureAutoMode | Literal[""]
     camera_exposure_us: float | None = Field(ge=10.0, le=1_000_000.0)
+    idle_lock_minutes: int = Field(ge=0, le=1440)
 
 
 def settings_file(data_dir: Path) -> Path:
@@ -547,6 +557,7 @@ _FILLERS: dict[str, Any] = {
     "encrypt_exports": False,
     "camera_exposure_auto": "",
     "camera_exposure_us": None,
+    "idle_lock_minutes": 15,
 }
 """校验用的占位值：让只写了部分项的文件也能过模型的必填检查，占位值不会被返回。"""
 

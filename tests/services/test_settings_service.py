@@ -591,3 +591,23 @@ def test_preview_current_uses_live_probe_when_pipeline_is_running(context: AppCo
         assert caught.value.code is ServiceErrorCode.SETTINGS_BUSY
     finally:
         context.pipeline.stop()
+
+
+def test_idle_lock_minutes_validation_persistence_and_disable(context: AppContext) -> None:
+    session = admin(context)
+    with pytest.raises(SettingsError) as caught:
+        context.settings.save(session, draft_of(context, idle_lock_minutes="-1"))
+    assert [p.name for p in caught.value.problems] == ["idle_lock_minutes"]
+
+    with pytest.raises(SettingsError) as caught:
+        context.settings.save(session, draft_of(context, idle_lock_minutes="1441"))
+    assert [p.name for p in caught.value.problems] == ["idle_lock_minutes"]
+
+    saved = context.settings.save(session, draft_of(context, idle_lock_minutes="5"))
+    assert saved.settings.idle_lock_minutes == 5
+    assert context.config.security.idle_lock_minutes == 5.0
+    assert any("自动锁屏时间" in line for line in audit_lines(context))
+
+    disabled = context.settings.save(session, draft_of(context, idle_lock_minutes="0"))
+    assert disabled.settings.idle_lock_minutes == 0
+    assert any("不自动锁屏" in line for line in audit_lines(context))

@@ -318,20 +318,26 @@ class _RuntimeApplier:
             PipelineStateError: 视频管线在运行。
         """
         old = self._config
-        source = _create_video_source(new)
-        self._engine.update_config(new.engine_config())
-        try:
-            self._pipeline.reconfigure(source, new.pipeline_config())
-        except BaseException:
-            self._engine.update_config(old.engine_config())
-            raise
+        engine_changed = old.engine_config() != new.engine_config()
+        video_changed = old.video != new.video or old.pipeline_config() != new.pipeline_config()
+        source = _create_video_source(new) if video_changed else None
+        if engine_changed:
+            self._engine.update_config(new.engine_config())
+        if source is not None:
+            try:
+                self._pipeline.reconfigure(source, new.pipeline_config())
+            except BaseException:
+                if engine_changed:
+                    self._engine.update_config(old.engine_config())
+                raise
         self._experiments.set_instrument_no(new.instrument_no)
         self._reports.set_copyright_holder(new.reports.copyright_holder)
         self._export_policy.set_encrypt(new.exports.encrypt)
         self._config = new
         if self._context is not None:
             self._context.config = new
-            self._context.video_source = source
+            if source is not None:
+                self._context.video_source = source
 
 
 def _probe_running_pipeline(pipeline: VideoPipeline) -> VideoProbe | None:

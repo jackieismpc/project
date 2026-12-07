@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
         self.bridge = EngineBridge(
             services.engine, services.instrument, self, video=services.monitor
         )
+        self._idle_timeout_override = idle_timeout_s
         timeout = idle_timeout_s if idle_timeout_s is not None else services.idle_lock_minutes * 60
         self.idle = IdleWatcher(timeout, parent=self)
         self.idle.idle.connect(self.lock_screen)
@@ -358,6 +359,12 @@ class MainWindow(QMainWindow):
         self.show_start_screen()
         return True
 
+    def apply_idle_lock_minutes(self, minutes: float) -> None:
+        """按设置更新自动锁屏超时（测试显式注入 ``idle_timeout_s`` 时不覆盖）。"""
+        if self._idle_timeout_override is not None:
+            return
+        self.idle.set_timeout(minutes * 60.0)
+
     def lock_screen(self) -> None:
         """锁屏：试验继续运行，输入密码解锁。没有登录时无操作。"""
         session = self._session
@@ -549,6 +556,7 @@ class MainWindow(QMainWindow):
         if route.key == "settings":
             settings = SettingsPage(self._services)
             settings.set_session(self._session)
+            settings.idleLockChanged.connect(self.apply_idle_lock_minutes)
             return settings
         raise KeyError(f"没有页面：{route.key}")
 

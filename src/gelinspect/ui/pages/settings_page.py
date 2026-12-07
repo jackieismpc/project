@@ -97,6 +97,7 @@ _TEXT_FIELDS = (
     "temperature_tolerance_c",
     "temperature_hold_s",
     "retention_days",
+    "idle_lock_minutes",
     "copyright_holder",
 )
 
@@ -140,6 +141,8 @@ class _Field(QWidget):
 
 class SettingsPage(QWidget):
     """仪器设置页。"""
+
+    idleLockChanged = Signal(float)  # noqa: N815
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         """创建页面。
@@ -221,7 +224,7 @@ class SettingsPage(QWidget):
         grid.setColumnStretch(1, 1)
 
         self.instrument_card = Card(" ")
-        for name in ("instrument_no", "copyright_holder", "retention_days"):
+        for name in ("instrument_no", "copyright_holder", "retention_days", "idle_lock_minutes"):
             self.instrument_card.body.addWidget(self.fields[name])
         self.encrypt_box = QCheckBox()
         self.encrypt_box.setMinimumHeight(44)
@@ -585,6 +588,7 @@ class SettingsPage(QWidget):
             encrypt_exports=self.encrypt_box.isChecked(),
             camera_exposure_auto=str(self.exposure_mode_box.currentData() or ""),
             camera_exposure_us=self.exposure_us_edit.text(),
+            idle_lock_minutes=text["idle_lock_minutes"],
         )
 
     def video_input(self) -> VideoInput:
@@ -780,6 +784,8 @@ class SettingsPage(QWidget):
             return False
         self._saved_draft = SettingsDraft.from_settings(result.settings)
         self._update_diagnostic_dates(result.settings.retention_days)
+        if "idle_lock_minutes" in names:
+            self.idleLockChanged.emit(float(result.settings.idle_lock_minutes))
         self._apply_enabled()
         self.save_message.setText(self.tr("本项已自动保存；对之后启动的实验生效。"))
         return True
@@ -1139,6 +1145,7 @@ class SettingsPage(QWidget):
             self.font_scale_box.setItemText(index, text)
         self.readonly_badge.set_text(self.tr("只读"))
         self.instrument_card.set_title(self.tr("仪器与数据"))
+        self.fields["idle_lock_minutes"].set_hint(self.tr("填 0 关闭自动锁屏，默认 15 分钟。"))
         self.run_card.set_title(self.tr("孵育"))
         self.temperature_card.set_title(self.tr("温度"))
         self.video_card.set_title(self.tr("视频输入"))

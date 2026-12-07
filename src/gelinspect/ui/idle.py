@@ -87,6 +87,19 @@ class IdleWatcher(QObject):
         """记录一次活动（手动重置计时）。"""
         self._last = self._clock()
 
+    def set_timeout(self, timeout_s: float) -> None:
+        """动态更新空闲锁屏超时秒数（不大于 0 表示关闭自动锁屏）。
+
+        Args:
+            timeout_s: 新的空闲锁屏秒数。
+        """
+        self._timeout_s = max(0.0, float(timeout_s))
+        self._last = self._clock()
+        if self._active and self._timeout_s > 0:
+            self._timer.start()
+        else:
+            self._timer.stop()
+
     def check(self) -> bool:
         """检查是否已空闲超时，超时则停止监视并发出 :attr:`idle`。
 

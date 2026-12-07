@@ -3862,6 +3862,10 @@
         <source>曝光时间（µs）</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>自动锁屏时间（分钟）</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -3987,6 +3991,10 @@
     </message>
     <message>
         <source>个人外观</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
