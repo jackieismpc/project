@@ -102,6 +102,11 @@ class MainWindow(QMainWindow):
             parent: 父控件。
         """
         super().__init__(parent)
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            from gelinspect.ui.widgets.util import install_wheel_guard
+
+            install_wheel_guard(app)
         self._services = services
         self._language = language
         self._session: Session | None = None

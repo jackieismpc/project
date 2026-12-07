@@ -247,3 +247,74 @@ def test_standard_qt_calendar_and_file_dialog_keep_valid_font_sizes(
     finally:
         qInstallMessageHandler(previous)
         apply_appearance(qapp, AppearancePreferences())
+
+
+def test_wheel_guard_blocks_accidental_switching_and_scrolls_parent(
+    qapp: QApplication, qtbot: QtBot
+) -> None:
+    from datetime import date
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QComboBox, QScrollArea, QSlider, QVBoxLayout, QWidget
+
+    from gelinspect.ui.widgets.date_edit import OptionalDateEdit
+    from gelinspect.ui.widgets.tabs import Tabs
+    from gelinspect.ui.widgets.util import install_wheel_guard
+
+    install_wheel_guard(qapp)
+
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.resize(360, 180)
+    container = QWidget()
+    layout = QVBoxLayout(container)
+    combo = QComboBox()
+    combo.addItems(["A", "B", "C"])
+    date_edit = OptionalDateEdit()
+    date_edit.set_value(date(2026, 12, 1))
+    slider = QSlider(Qt.Orientation.Horizontal)
+    slider.setRange(0, 100)
+    slider.setValue(50)
+    tabs = Tabs(["T1", "T2", "T3"])
+    spacer = QWidget()
+    spacer.setMinimumHeight(400)
+    for w in (combo, date_edit, slider, tabs, spacer):
+        layout.addWidget(w)
+    scroll.setWidget(container)
+    qtbot.addWidget(scroll)
+    scroll.show()
+    qapp.processEvents()
+
+    def send_wheel(target: QWidget, delta_y: int = -120) -> None:
+        event = QWheelEvent(
+            QPointF(10, 10),
+            QPointF(10, 10),
+            QPoint(0, 0),
+            QPoint(0, delta_y),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        qapp.sendEvent(target, event)
+
+    from PySide6.QtCore import QPoint
+
+    bar = scroll.verticalScrollBar()
+    assert bar.value() == 0
+
+    send_wheel(combo)
+    assert combo.currentIndex() == 0
+    assert bar.value() > 0
+
+    before = bar.value()
+    send_wheel(date_edit)
+    assert date_edit.value() == date(2026, 12, 1)
+    assert bar.value() >= before
+
+    send_wheel(slider)
+    assert slider.value() == 50
+
+    send_wheel(tabs._bar)
+    assert tabs.current() == 0
