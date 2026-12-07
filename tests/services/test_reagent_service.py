@@ -332,6 +332,10 @@ def test_consumables_library_crud_permissions_and_verification_fallback(stack: S
         expiry_date=date(2025, 1, 1),
         raw_code="GL-BET-W|WATOLD01|water|20250101|0001",
     )
+    assert [
+        c.batch_no for c in stack.reagents.quick_fill_consumables(viewer, ReagentKind.LAL_REAGENT)
+    ] == ["LALNEW01"]
+    assert stack.reagents.quick_fill_consumables(viewer, ReagentKind.WATER) == []
     scan_expired = stack.reagents.scan(manager, expired.raw_code, expected_kind=ReagentKind.WATER)
     assert not scan_expired.valid and scan_expired.outcome is ScanOutcome.EXPIRED
 

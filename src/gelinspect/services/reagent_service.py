@@ -677,6 +677,26 @@ class ReagentService:
         self._auth.authorize(session, Permission.REAGENT_VIEW)
         return self._storage.consumables.list_all(kind=kind, limit=limit)
 
+    def quick_fill_consumables(
+        self, session: Session | None, kind: ReagentKind
+    ) -> list[ConsumableRecord]:
+        """返回可用于新实验向导快捷填入的有效耗材列表（按最近更新倒序）。"""
+        self._auth.authorize(session, Permission.REAGENT_VIEW)
+        today = self.today()
+        records = self._storage.consumables.list_all(kind=kind)
+        return [
+            item
+            for item in records
+            if ReagentBatch(
+                kind=item.kind,
+                batch_no=item.batch_no,
+                expiry_date=item.expiry_date,
+                registered=True,
+                labeled_sensitivity=item.labeled_sensitivity,
+            ).check(today)
+            is ReagentCheckStatus.VALID
+        ]
+
     def get_consumable(self, session: Session | None, consumable_id: str) -> ConsumableRecord:
         """按标识读取单条耗材记录。"""
         self._auth.authorize(session, Permission.REAGENT_VIEW)

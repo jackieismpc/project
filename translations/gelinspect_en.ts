@@ -2899,6 +2899,10 @@
         <translation>Labeled sensitivity λ (LAL reagent only)</translation>
     </message>
     <message>
+        <source>点击快捷填入并校验：{code}</source>
+        <translation>Click to quick-fill and verify: {code}</translation>
+    </message>
+    <message>
         <source>点击填入并校验此扫码内容</source>
         <translation>Click to fill in and validate this code</translation>
     </message>
@@ -2947,8 +2951,8 @@
         <translation>Verify {name}</translation>
     </message>
     <message>
-        <source>示例码</source>
-        <translation>Sample codes</translation>
+        <source>耗材库快捷填入</source>
+        <translation>Quick-fill from Consumables</translation>
     </message>
 </context>
 <context>

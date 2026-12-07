@@ -2900,6 +2900,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>点击快捷填入并校验：{code}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>点击填入并校验此扫码内容</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2948,7 +2952,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>示例码</source>
+        <source>耗材库快捷填入</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -431,7 +432,7 @@ def test_keyboard_wedge_scanner_enter_triggers_the_check(
     assert page.reagent_cards[ReagentKind.ENDOTOXIN].scan() is None
     scan(qapp, page, ReagentKind.ENDOTOXIN, "  " + SAMPLE_CODES["endotoxin_valid"] + "  ")
     assert page.reagent_cards[ReagentKind.ENDOTOXIN].scan().valid  # type: ignore[union-attr]
-    # 示例码按钮（模拟配置）：点一下填入并校验
+    # 耗材库快捷填入按钮：点一下填入并校验
     water = page.reagent_cards[ReagentKind.WATER]
     sample_buttons = water.samples_box.count()
     assert sample_buttons == 1
@@ -441,6 +442,47 @@ def test_keyboard_wedge_scanner_enter_triggers_the_check(
     click(qapp, sample_button)
     assert water.scan() is not None and water.scan().valid  # type: ignore[union-attr]
     assert page.reagents_ok()
+
+
+def test_quick_fill_manual_consumable_and_disabled_state(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    session = app_context.services().auth.login("experimenter", "Gel@1234")
+    app_context.services().reagents.create_consumable(
+        session,
+        kind=ReagentKind.LAL_REAGENT,
+        product_code="GL-LAL-0.5",
+        batch_no="LALMAN01",
+        expiry_date=date(2028, 6, 30),
+        labeled_sensitivity=0.5,
+        raw_code="",
+    )
+    app_context.services().auth.logout(session)
+
+    page = open_wizard(qapp, window)
+    choose_template(qapp, page, "限度试验")
+    click(qapp, page.template_next)
+
+    lal = page.reagent_cards[ReagentKind.LAL_REAGENT]
+    assert not lal.sensitivity_input.isReadOnly()
+    from PySide6.QtWidgets import QAbstractButton
+
+    buttons = [
+        item.widget()
+        for i in range(lal.samples_box.count())
+        if (item := lal.samples_box.itemAt(i)) is not None
+    ]
+    manual_btn = next(
+        b for b in buttons if isinstance(b, QAbstractButton) and "LALMAN01" in b.text()
+    )
+    click(qapp, manual_btn)
+    assert lal._mode == "manual"
+    assert lal.batch_input.text() == "LALMAN01"
+    assert lal.sensitivity_input.text() == "0.5"
+    assert lal.scan() is not None and lal.scan().valid  # type: ignore[union-attr]
+
+    lal.set_scan_enabled(False)
+    assert not manual_btn.isEnabled()
 
 
 def test_manual_reagent_mode_and_editing_invalidate_old_pass(

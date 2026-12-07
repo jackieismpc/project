@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLineEdit,
+    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from gelinspect.domain.enums import ReagentKind
 from gelinspect.domain.templates import ExperimentTemplate
+from gelinspect.interfaces.storage import ConsumableRecord
 from gelinspect.interfaces.traceability import ReagentInput
 from gelinspect.services.reagent_service import ReagentScan
 from gelinspect.ui.labels import (
@@ -220,6 +222,8 @@ class ReagentCard(QFrame):
         self.setProperty("state", "idle")
         self._scan: ReagentScan | None = None
         self._samples: list[tuple[str, str]] = []
+        self._consumables: list[ConsumableRecord] = []
+        self._scan_enabled = True
         self._mode = "scan"
         self._updating = False
         layout = QVBoxLayout(self)
@@ -256,7 +260,7 @@ class ReagentCard(QFrame):
         self.batch_input = QLineEdit()
         self.expiry_input = QLineEdit()
         self.sensitivity_input = QLineEdit()
-        self.sensitivity_input.setReadOnly(True)
+        self.sensitivity_input.setReadOnly(kind is not ReagentKind.LAL_REAGENT)
         self.product_input.setPlaceholderText(self.tr("产品编码"))
         self.batch_input.setPlaceholderText(self.tr("批号"))
         self.expiry_input.setPlaceholderText(self.tr("有效期 YYYY-MM-DD（可由备案记录补全）"))
@@ -286,9 +290,17 @@ class ReagentCard(QFrame):
         layout.addWidget(self.result)
         self.samples_title = Label("", "lab")
         layout.addWidget(self.samples_title)
-        self.samples_box = QVBoxLayout()
-        self.samples_box.setSpacing(0)
-        layout.addLayout(self.samples_box)
+        self.samples_scroll = QScrollArea()
+        self.samples_scroll.setWidgetResizable(True)
+        self.samples_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.samples_scroll.setMaximumHeight(140)
+        samples_container = QWidget()
+        self.samples_box = QVBoxLayout(samples_container)
+        self.samples_box.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.samples_box.setContentsMargins(0, 0, 0, 0)
+        self.samples_box.setSpacing(2)
+        self.samples_scroll.setWidget(samples_container)
+        layout.addWidget(self.samples_scroll)
         layout.addStretch(1)
         self.retranslate()
 
@@ -395,13 +407,28 @@ class ReagentCard(QFrame):
         self._updating = False
         self._refresh_state()
 
-    def set_samples(self, samples: list[tuple[str, str]]) -> None:
-        """设置可用的快捷扫码示例。
+    def set_consumables(self, items: list[ConsumableRecord]) -> None:
+        """设置耗材库快捷填入列表。"""
+        self._consumables = list(items)
+        self._clear_samples_box()
+        for item in self._consumables:
+            label = (
+                f"{item.batch_no} ({item.expiry_date.isoformat()})"
+                if item.expiry_date
+                else item.batch_no
+            )
+            button = Button(label, ButtonVariant.SECONDARY)
+            button.setProperty("role", "link")
+            button.setMinimumHeight(32)
+            button.setEnabled(self._scan_enabled)
+            button.setToolTip(self.tr("点击快捷填入并校验：{code}").format(code=item.product_code))
+            button.clicked.connect(lambda _=False, rec=item: self._use_consumable(rec))
+            self.samples_box.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+        has_items = bool(self._consumables)
+        self.samples_title.setVisible(has_items)
+        self.samples_scroll.setVisible(has_items)
 
-        Args:
-            samples: ``(显示名称, 扫码原文)``。
-        """
-        self._samples = list(samples)
+    def _clear_samples_box(self) -> None:
         while self.samples_box.count():
             item = self.samples_box.takeAt(0)
             widget = item.widget() if item is not None else None
@@ -409,14 +436,26 @@ class ReagentCard(QFrame):
                 widget.hide()
                 widget.setParent(None)
                 widget.deleteLater()
+
+    def set_samples(self, samples: list[tuple[str, str]]) -> None:
+        """设置可用的快捷扫码示例。
+
+        Args:
+            samples: ``(显示名称, 扫码原文)``。
+        """
+        self._samples = list(samples)
+        self._clear_samples_box()
         for label, raw in self._samples:
             button = Button(label, ButtonVariant.SECONDARY)
             button.setProperty("role", "link")
             button.setMinimumHeight(32)
+            button.setEnabled(self._scan_enabled)
             button.setToolTip(self.tr("点击填入并校验此扫码内容"))
             button.clicked.connect(lambda _=False, text=raw: self._use_sample(text))
             self.samples_box.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
-        self.samples_title.setVisible(bool(self._samples))
+        has_items = bool(self._samples)
+        self.samples_title.setVisible(has_items)
+        self.samples_scroll.setVisible(has_items)
 
     def focus_input(self) -> None:
         """把光标放到输入框，方便直接扫码。"""
@@ -429,8 +468,14 @@ class ReagentCard(QFrame):
         Args:
             enabled: 是否可用。
         """
+        self._scan_enabled = enabled
         for widget in (self.input, self.scan_button):
             widget.setEnabled(enabled)
+        for i in range(self.samples_box.count()):
+            item = self.samples_box.itemAt(i)
+            btn = item.widget() if item is not None else None
+            if btn is not None:
+                btn.setEnabled(enabled)
         self.input.setToolTip("" if enabled else self.tr("当前角色无此权限"))
 
     # ------------------------------------------------------------------ 内部
@@ -443,6 +488,22 @@ class ReagentCard(QFrame):
     def _use_sample(self, raw: str) -> None:
         self.set_mode("scan")
         self.input.setText(raw)
+        self._emit_scan()
+
+    def _use_consumable(self, item: ConsumableRecord) -> None:
+        if self._mode == "scan" and item.raw_code:
+            self.input.setText(item.raw_code)
+            self._emit_scan()
+            return
+        self.set_mode("manual")
+        self._updating = True
+        self.product_input.setText(item.product_code)
+        self.batch_input.setText(item.batch_no)
+        self.expiry_input.setText(item.expiry_date.isoformat() if item.expiry_date else "")
+        self.sensitivity_input.setText(
+            "" if item.labeled_sensitivity is None else f"{item.labeled_sensitivity:g}"
+        )
+        self._updating = False
         self._emit_scan()
 
     def _refresh_state(self) -> None:
@@ -470,7 +531,7 @@ class ReagentCard(QFrame):
         self.input.setAccessibleName(self.tr("{name}试剂码").format(name=name))
         self.scan_button.setText(self.tr("校验"))
         self.scan_button.setAccessibleName(self.tr("校验{name}").format(name=name))
-        self.samples_title.setText(self.tr("示例码"))
+        self.samples_title.setText(self.tr("耗材库快捷填入"))
         self.setAccessibleName(name)
         if self._scan is not None and self.message.isVisible():
             self.message.setText(describe_scan(self._scan, self.kind))

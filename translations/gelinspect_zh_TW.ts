@@ -2899,6 +2899,10 @@
         <translation>標示靈敏度 λ（僅鱟試劑）</translation>
     </message>
     <message>
+        <source>点击快捷填入并校验：{code}</source>
+        <translation>點擊快捷填入並檢核：{code}</translation>
+    </message>
+    <message>
         <source>点击填入并校验此扫码内容</source>
         <translation>點擊填入並驗證此掃碼內容</translation>
     </message>
@@ -2947,8 +2951,8 @@
         <translation>驗證{name}</translation>
     </message>
     <message>
-        <source>示例码</source>
-        <translation>範例碼</translation>
+        <source>耗材库快捷填入</source>
+        <translation>耗材庫快捷填入</translation>
     </message>
 </context>
 <context>

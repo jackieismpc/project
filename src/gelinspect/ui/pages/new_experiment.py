@@ -565,8 +565,8 @@ class NewExperimentPage(QWidget):
             return
         self._load_templates()
         for kind, card in self.reagent_cards.items():
-            samples = self._services.reagents.sample_codes(kind)
-            card.set_samples(samples)
+            consumables = self._services.reagents.quick_fill_consumables(self._session, kind)
+            card.set_consumables(consumables)
         self._render()
 
     def use_template(self, template: ExperimentTemplate) -> None:
