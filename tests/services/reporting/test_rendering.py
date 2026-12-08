@@ -292,3 +292,86 @@ def test_default_copyright_holder_is_the_client_company_in_the_report_language(
         document_of(big_experiment(5), holder=CLIENT_COMPANY), ReportTexts(language)
     )
     assert expected in flat_text(pdf)
+
+
+def test_signature_area_is_fixed_at_bottom_and_borderless() -> None:
+    """签名区域固定位于页底且尺寸恒定，不受数据量或签名图影响，且不绘制表框。"""
+    from dataclasses import replace
+
+    from gelinspect.services.reporting.html import render_html
+    from gelinspect.services.reporting.renderer import PDF_RESOLUTION, SIGNATURE_MM
+    from tests.signature_helper import make_test_signature_png
+
+    texts = ReportTexts(ReportLanguage.ZH_CN)
+    renderer = ReportRenderer(zone=UTC)
+    expected_height = round(SIGNATURE_MM / 25.4 * PDF_RESOLUTION)
+
+    rects = []
+    for tubes in (3, 12, TUBE_COUNT):
+        doc = document_of(big_experiment(tubes))
+        # HTML 正文不包含签名表格框
+        html = render_html(doc, texts, include_images=False)
+        assert "实验操作人" not in html and "报告签署人" not in html
+        pdf, pages = renderer.render_pdf(doc, texts)
+        rects.append(renderer.last_signature_rect)
+        assert renderer.last_signature_rect.height() == expected_height
+        page_texts = pdf_pages_text(pdf)
+        sig_text = page_texts[renderer.last_signature_page - 1]
+        assert "实验操作人" in sig_text and "报告签署人" in sig_text
+        assert pages == len(page_texts)
+
+    # 带电子签名图的已签署报告，签名区域位置和大小与未签署完全一致
+    base_doc = document_of(big_experiment(5))
+    signed_section = replace(
+        base_doc.sections[0],
+        signer_name="李工",
+        signed_at=SIGN_TIME,
+        signer_signature_png=make_test_signature_png("李工"),
+    )
+    signed_doc = ReportDocument(
+        scope=base_doc.scope,
+        sections=(signed_section,),
+        copyright_holder=base_doc.copyright_holder,
+        signed_by="李工",
+        signed_at=SIGN_TIME,
+    )
+    signed_pdf, _ = renderer.render_pdf(signed_doc, texts)
+    rects.append(renderer.last_signature_rect)
+    assert b"/Subtype /Image" in signed_pdf or b"/Subtype/Image" in signed_pdf
+
+    # 所有场景下签名区域矩形完全一致
+    first_rect = rects[0]
+    for rect in rects[1:]:
+        assert rect == first_rect
+
+
+def test_signature_moves_to_next_page_at_same_bottom_position_when_data_fills_page() -> None:
+    """当末页数据过多导致签名区放不下时，顺延到下一页同样位置展示且尺寸不变。"""
+    texts = ReportTexts(ReportLanguage.ZH_CN)
+    renderer = ReportRenderer(zone=UTC)
+
+    # 先测 3 管单页报告的固定签名矩形
+    _, single_pages = renderer.render_pdf(document_of(big_experiment(3)), texts)
+    assert single_pages == 1
+    assert renderer.last_signature_page == 1
+    fixed_rect = renderer.last_signature_rect
+
+    # 找到恰好把第 1 页正文填到超过签名安全线、但正文自身仍在第 1 页的管数
+    overflow_result = None
+    for tubes in range(18, 40):
+        pdf, pages = renderer.render_pdf(document_of(big_experiment(tubes)), texts)
+        page_texts = pdf_pages_text(pdf)
+        if (
+            pages == 2
+            and renderer.last_signature_page == 2
+            and f"SN{tubes:04d}" in page_texts[0]
+            and f"SN{tubes:04d}" not in page_texts[1]
+        ):
+            overflow_result = (tubes, page_texts, renderer.last_signature_rect)
+            break
+
+    assert overflow_result is not None, "未能构造正文在第一页、签名区顺延到第二页的边界场景"
+    _, page_texts, overflow_rect = overflow_result
+    assert overflow_rect == fixed_rect
+    assert "实验操作人" not in page_texts[0] and "报告签署人" not in page_texts[0]
+    assert "实验操作人" in page_texts[1] and "报告签署人" in page_texts[1]

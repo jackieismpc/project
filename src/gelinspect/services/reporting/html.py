@@ -272,13 +272,13 @@ class _Builder:
 
     # ------------------------------------------------------------------ 8 连图
 
-    def images(self, section: ExperimentSection, width_px: int) -> str:
+    def images(self, section: ExperimentSection, width_px: int, *, page_break: bool = True) -> str:
         pairs = self.doc.images.get(section.experiment_id, ())
         if not pairs:
             return ""
         each = max(1, (width_px - self.px(24)) // 2)
         out = [
-            self.heading(_e(self.s(S.IMAGES_TITLE)), page_break=True),
+            self.heading(_e(self.s(S.IMAGES_TITLE)), page_break=page_break),
             f'<p style="margin:0 0 {self.px(6)}px 0;color:{MUTED}"><span style="font-size:8pt">'
             f"{_e(section.experiment_id)}</span></p>",
         ]
@@ -306,77 +306,38 @@ class _Builder:
 
     # ------------------------------------------------------------------ 整份报告
 
-    def signature_block(self, section: ExperimentSection) -> str:
-        """结果表下方的标准化电子签名落款区，固定槽位高度以确保分页和版式一致。"""
-        border = f"border:{self.px(1)}px solid {HAIRLINE};"
-        pad = f"padding:{self.px(6)}px {self.px(8)}px;"
-        sig_w = self.px(135)
-        sig_h = self.px(45)
-        box_h = self.px(52)
-        is_signed = self.doc.signed or section.state is ExperimentState.SIGNED
-        if is_signed and section.signer_signature_png:
-            sig_url = _e(signature_resource_name(section.experiment_id))
-            sig_visual = f'<img src="{sig_url}" width="{sig_w}" height="{sig_h}">'
-        elif is_signed:
-            sig_visual = f'<span style="font-weight:700">{_e(section.signer_name or _BLANK)}</span>'
-        else:
-            sig_visual = f'<span style="color:{WARN}">{_e(self.s(S.UNSIGNED))}</span>'
+    def section_body(
+        self, section: ExperimentSection, width_px: int, *, include_images: bool = True
+    ) -> str:
+        parts = [
+            self.header(section),
+            self.gap(10),
+            self.results(section),
+        ]
+        if include_images:
+            parts.append(self.images(section, width_px))
+        return "".join(parts)
 
-        signer_meta = (
-            f"{_e(section.signer_name)} · {_mono(_stamp(section.signed_at, self.zone))}"
-            if section.signer_name is not None and section.signed_at is not None
-            else _BLANK
-        )
-        operator_meta = (
-            f"{_e(section.operator_name)} · {_mono(_stamp(section.started_at, self.zone))}"
-        )
-        return (
-            f'<table width="100%" cellspacing="0" cellpadding="0" '
-            f'style="font-size:8.5pt;border-collapse:collapse">'
-            f"<tr>"
-            f'<td width="50%" valign="top" style="{border}{pad}">'
-            f'<div style="color:{MUTED};margin-bottom:{self.px(4)}px">'
-            f"{_e(self.s(S.SIG_OPERATOR))}</div>"
-            f'<div style="height:{box_h}px;line-height:{box_h}px;font-weight:600">'
-            f"{_e(section.operator_name)}</div>"
-            f'<div style="color:{MUTED};font-size:8pt">{operator_meta}</div>'
-            f"</td>"
-            f'<td width="50%" valign="top" style="{border}{pad}">'
-            f'<div style="color:{MUTED};margin-bottom:{self.px(4)}px">'
-            f"{_e(self.s(S.SIG_SIGNER))}</div>"
-            f'<div style="height:{box_h}px">{sig_visual}</div>'
-            f'<div style="color:{MUTED};font-size:8pt">{signer_meta}</div>'
-            f"</td>"
-            f"</tr></table>"
-        )
-
-    def section_body(self, section: ExperimentSection, width_px: int) -> str:
-        return (
-            self.header(section)
-            + self.gap(10)
-            + self.results(section)
-            + self.gap(10)
-            + self.signature_block(section)
-            + self.images(section, width_px)
-        )
-
-    def build(self, width_px: int) -> str:
-        section = self.doc.sections[0]
-        body = (
-            self.title(self.s(S.TITLE))
-            + self.subtitle(_e(self.type_name(section.experiment_type)))
-            + self.section_body(section, width_px)
-        )
+    def _wrap(self, body: str) -> str:
         return (
             "<html><head><meta charset='utf-8'></head>"
             f"<body style=\"font-family:'{SANS}','{CJK}';font-size:9pt;color:{INK}\">"
             f"{body}</body></html>"
         )
 
+    def build(self, width_px: int, *, include_images: bool = True) -> str:
+        section = self.doc.sections[0]
+        body = (
+            self.title(self.s(S.TITLE))
+            + self.subtitle(_e(self.type_name(section.experiment_type)))
+            + self.section_body(section, width_px, include_images=include_images)
+        )
+        return self._wrap(body)
 
-def signature_resource_name(experiment_id: str) -> str:
-    """电子签名图片在 ``QTextDocument`` 里的资源名。"""
-    return f"gelinspect-sig://{experiment_id}"
+    def build_images(self, width_px: int) -> str:
+        section = self.doc.sections[0]
+        body = self.images(section, width_px, page_break=False)
+        return self._wrap(body) if body else ""
 
 
 def image_resource_name(experiment_id: str, row_index: int, phase: str) -> str:
@@ -399,16 +360,29 @@ def render_html(
     *,
     width_px: int = 1000,
     zone: tzinfo | None = None,
+    include_images: bool = True,
 ) -> str:
-    """生成整份报告的 HTML。
+    """生成报告正文的 HTML（不含底部固定签名落款区）。
 
     Args:
         document: 报告内容。
         texts: 报告语言的文字。
         width_px: 版心宽度（逻辑像素，96 dpi），用来确定图像尺寸。
         zone: 显示时间用的时区，默认本机时区。
+        include_images: 是否在正文后附带 8 连图。
 
     Returns:
         HTML 文本。
     """
-    return _Builder(document, texts, zone).build(width_px)
+    return _Builder(document, texts, zone).build(width_px, include_images=include_images)
+
+
+def render_images_html(
+    document: ReportDocument,
+    texts: ReportTexts,
+    *,
+    width_px: int = 1000,
+    zone: tzinfo | None = None,
+) -> str:
+    """生成 8 连图附图页的 HTML；没有附图时返回空字符串。"""
+    return _Builder(document, texts, zone).build_images(width_px)
