@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from gelinspect.bootstrap import Argon2Hasher, DatabaseFirstAdminSeeder, initialize_accounts
-from gelinspect.domain.entities import User
+from gelinspect.domain.entities import Experiment, User
 from gelinspect.domain.enums import AuditAction, Role
 from gelinspect.domain.permissions import Permission
 from gelinspect.infrastructure.db import Database, open_database
@@ -76,6 +76,47 @@ def test_login_success_writes_audit(auth: AuthService, database: Database) -> No
     assert session.user.role is Role.USER
     assert not session.must_change_password
     assert audit_of(database, AuditAction.LOGIN, "experimenter") == ["登录成功"]
+
+
+def test_existing_database_updates_demo_password_once_and_preserves_records(
+    database: Database,
+) -> None:
+    from gelinspect.domain.enums import ExperimentType
+    from gelinspect.domain.state_machine import ExperimentState
+    from gelinspect.infrastructure.db.passwords import verify_password
+
+    # 代表导入过历史记录的数据库，保留一条记录跨启动初始化。
+    database.experiments.save(
+        Experiment(
+            experiment_id="HISTORY-1",
+            experiment_type=ExperimentType.GENERAL,
+            template_id="template",
+            instrument_no="instrument",
+            operator="admin",
+            created_at=T0,
+            assignments=(),
+            state=ExperimentState.DRAFT,
+        )
+    )
+    credentials = database.users.get_credentials("admin")
+    assert credentials is not None
+    database.users.set_password_hash(
+        credentials.user.user_id, hash_password("Old@1234"), must_change_password=True
+    )
+
+    initialize_accounts(database, DemoAccounts())
+    updated = database.users.get_credentials("admin")
+    assert updated is not None
+    assert verify_password(updated.password_hash, "Gel@1234")
+    assert updated.must_change_password is False
+    assert database.experiments.get("HISTORY-1").experiment_id == "HISTORY-1"
+
+    database.users.set_password_hash(
+        updated.user.user_id, hash_password("Custom@1234"), must_change_password=False
+    )
+    initialize_accounts(database, DemoAccounts())
+    final = database.users.get_credentials("admin")
+    assert final is not None and verify_password(final.password_hash, "Custom@1234")
 
 
 def test_wrong_password_is_rejected_and_audited(auth: AuthService, database: Database) -> None:

@@ -61,6 +61,10 @@ class AccountProvisioner(Protocol):
         """
         ...
 
+    def update_demo_password(self, *, username: str, password: str) -> bool:
+        """同步受控演示账号的默认凭据。"""
+        ...
+
 
 @runtime_checkable
 class BootstrapHook(Protocol):

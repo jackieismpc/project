@@ -10,6 +10,8 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import text
+
 from gelinspect.domain.entities import AuditEvent, User
 from gelinspect.domain.enums import AuditAction, Role
 from gelinspect.domain.permissions import PermissionGroup
@@ -21,6 +23,7 @@ from gelinspect.interfaces.storage import DuplicateError
 from gelinspect.services.config import AppConfig, load_backend
 
 _log = logging.getLogger(__name__)
+_DEMO_PASSWORD_UPGRADE = "demo-password-gel-1234-v1"
 
 
 class Argon2Hasher:
@@ -71,6 +74,52 @@ class DatabaseProvisioner:
             database: 已打开的数据库。
         """
         self._database = database
+
+    def update_demo_password(
+        self,
+        *,
+        username: str,
+        password: str,
+    ) -> bool:
+        """同步受控演示账号的密码；不存在的账号保持不变。"""
+        credentials = self._database.users.get_credentials(username)
+        if credentials is None:
+            return False
+        # 仅在首次部署该版本升级时同步密码；此后保留用户主动修改的密码。
+        with self._database.unit_of_work() as uow:
+            uow.session.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS app_migrations "
+                    "(migration_id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
+                )
+            )
+            if uow.session.execute(
+                text("SELECT 1 FROM app_migrations WHERE migration_id = :id"),
+                {"id": _DEMO_PASSWORD_UPGRADE},
+            ).first():
+                return False
+            uow.users.set_password_hash(
+                credentials.user.user_id,
+                hash_password(password),
+                must_change_password=False,
+            )
+            uow.audit.append(
+                AuditEvent(
+                    occurred_at=datetime.now(UTC),
+                    actor=SYSTEM_ACTOR,
+                    actor_role=None,
+                    action=AuditAction.USER_CHANGED,
+                    detail=f"更新演示账号 {username} 的默认凭据",
+                )
+            )
+            uow.session.execute(
+                text(
+                    "INSERT OR IGNORE INTO app_migrations (migration_id, applied_at) "
+                    "VALUES (:id, :at)"
+                ),
+                {"id": _DEMO_PASSWORD_UPGRADE, "at": datetime.now(UTC).isoformat()},
+            )
+        return True
 
     def create_user(
         self,
@@ -192,7 +241,7 @@ def initialize_accounts(database: Database, hook: BootstrapHook | None) -> bool:
     added = seed_builtin_templates(database)
     if added:
         _log.info("已写入内置模板：%s", ", ".join(added))
-    if first_run and hook is not None:
+    if hook is not None:
         hook.initialize(DatabaseProvisioner(database))
-        _log.info("首次启动：已运行初始化钩子 %s", type(hook).__name__)
+        _log.info("已运行初始化钩子 %s", type(hook).__name__)
     return first_run

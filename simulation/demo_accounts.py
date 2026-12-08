@@ -1,4 +1,4 @@
-"""默认测试账号：数据目录首次初始化时创建，不要求改密。已存在账号时不会覆盖。"""
+"""演示账号：启动时补齐缺失账号，并将受控演示账号的密码同步到当前版本。"""
 
 from __future__ import annotations
 
@@ -40,13 +40,13 @@ class DemoAccounts:
         return DEMO_ACCOUNTS
 
     def initialize(self, provisioner: AccountProvisioner) -> None:
-        """创建演示账号与默认开发账号，已存在的不覆盖。
+        """补齐演示账号，并同步受控演示账号的默认密码。
 
         Args:
             provisioner: 账号创建接口。
         """
         for account in (*DEMO_ACCOUNTS, DEFAULT_DEVELOPER_ACCOUNT):
-            provisioner.create_user(
+            created = provisioner.create_user(
                 username=account.username,
                 display_name=account.display_name,
                 role=account.role,
@@ -54,3 +54,8 @@ class DemoAccounts:
                 password=account.password,
                 must_change_password=False,
             )
+            if not created:
+                provisioner.update_demo_password(
+                    username=account.username,
+                    password=account.password,
+                )

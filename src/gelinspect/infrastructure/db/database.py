@@ -99,6 +99,11 @@ class SqlUnitOfWork:
         self._reports = SqlReportRepository(self._bound)
         self._users = SqlUserRepository(self._bound)
 
+    @property
+    def session(self) -> Session:
+        """当前工作单元的事务会话，用于内部原子迁移。"""
+        return self._session
+
     @contextmanager
     def _bound(self) -> Iterator[Session]:
         """交出本事务的会话；异常穿过时记下，防止调用方吞掉后提交半截写入。
