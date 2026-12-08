@@ -1,10 +1,15 @@
 # 未完成任务与验证记录
 
-更新日期：2026-11-18。本文件登记当前仍需完成的工作、目标机器跳过项及实际验证证据；接口资料和外部接入约定见[待接入文档](internal-integration-checklist.md)。此前的阶段计划、收尾记录、截图和设计稿已删除，历史由Git保存，不再维护重复的完成状态。
+更新日期：2026-12-08。本文件登记当前仍需完成的工作、目标机器跳过项及实际验证证据；接口资料和外部接入约定见[待接入文档](internal-integration-checklist.md)。此前的阶段计划、收尾记录、截图和设计稿已删除，历史由Git保存，不再维护重复的完成状态。
 
-当前行为以本文件最新反馈修复记录为准；前轮涉及实验级规则结论、手动保存设置等记录仅说明当时状态，不再代表当前功能。
-
-> **0.2.0 版本更新摘要**：软件适配层与判读规则已调整为“部分凝固默认判读为阳性，未检测到凝胶等异常统一标记为待复核；未复核展示机器判读，人工复核后展示人工判读并统一标注 `阳性（人工）` / `阴性（人工）`”；编译版本号已升级至 `0.2.0`。
+> **0.2.0 版本更新摘要**（分支 `fix/v0.1.0-feedback`）：
+> - 已签署报告彻底锁定，禁止任何修改、编辑限值或人工复核；如需调整须由具备签署权限的用户在报告中心输入登录密码并填写原因取消签署（全程审计，保留已撤销历史版本）。
+> - 支持个人电子签名（手绘或上传图片，归一化为透明 PNG）及标准化嵌入报告；用户仅可管理本人签名。
+> - 实验运行期间锁定切换用户、退出登录、打开/保存设置与发起新实验，顶部快捷栏提供“返回当前实验”。
+> - 设置页支持配置自动锁屏时间（0–1440 分钟），改用显式“保存设置 / 放弃修改”交互并禁用选项滚轮误触；密码创建/修改强制“数字/字母/特殊符号”三选二复杂度；演示账号默认密码更新为 `Gel@1234`。
+> - “历史记录”与“报告中心”合并为“实验记录”；“新建实验”并入“模板管理”（3 步向导保存完整配置，确认页提供保存模板/复制模板/启动三按钮）；“试剂记录”升级为“耗材库”并支持向导快捷填入。
+> - 判读规则与标识：部分凝固默认判读为阳性，未检测到凝胶等异常一律标为待复核；未复核展示机器判读，人工复核后在界面、PDF 报告与 Excel 导出中统一标注 `阳性（人工）` / `阴性（人工）`。
+> - 已完成陈旧代码/文档/脚本清理与回归缺陷修复，版本号升级至 `0.2.0`。
 
 ## 当前实施范围
 
@@ -24,7 +29,7 @@
 | 审计、日志与诊断包 | 业务动作记账、日志保留、容量提示、白名单诊断、校验清单、进度与取消已实现，审查失败和并发路径 |
 | 外观与布局 | 按界面反馈收敛为两套配色、跟随系统／较小／较大三项字号；外观按账号保存，设置统一入口；温度读数和说明文字按内容布局，结果颜色保留 |
 | 发行与最终验证 | 单一启动／构建路径已实现；按用户最新要求，Mac仅开发和静态检查；最终自动化、压力验证、构建、安装及产物测试全部留在目标机 |
-| 文档收敛 | docs仅保留本文件和待接入文档；README保留启动、开发和维护入口，源码保持接口说明 |
+| 文档收敛 | docs仅保留本文件、待接入文档和诊断包说明三份文档；README保留启动、开发和维护入口，源码保持接口说明 |
 
 上述“已实现”表示代码具备功能，不表示真实设备、正式方法或目标平台已经验收。发现的实际缺陷由本轮修复和回归验证；不以“未发现问题”承诺所有环境绝无故障。
 
@@ -132,15 +137,15 @@ Windows安装追加要求已在代码落实：安装向导始终允许自选位�
 
 ## ONNX Runtime YOLOv8-seg 算法后端接入、`post_flip_span` 抓拍与生产配置（2026-11-26）
 
-- **纯 ONNX Runtime YOLOv8-seg 算法后端（`yolo_onnx`）**：从 `yolov8seg_tubegel`（`cleanup/onnx-export-gel-seg`）移植推理与三特征判读逻辑至 `src/gelinspect/infrastructure/analysis/gel_inspection_core.py` 与 `yolo_onnx.py`，通过 `pyproject.toml` + `uv.lock` 统一管理 `onnxruntime>=1.20.0`（支持 CUDA 优先、CPU 自动回退；Windows 目标机如需 GPU 加速可额外安装 `onnxruntime-gpu`）。默认加载 `ckpt/gel-seg-v1.onnx`（`ckpt/` 不入库，目标机需手动拷贝）。
+- **纯 ONNX Runtime YOLOv8-seg 算法后端（`yolo_onnx`）**：从 `yolov8seg_tubegel`（`cleanup/onnx-export-gel-seg`）移植推理与三特征判读逻辑至 `src/gelinspect/infrastructure/analysis/gel_inspection/` 与 `yolo_onnx.py`，通过 `pyproject.toml` + `uv.lock` 统一管理 `onnxruntime>=1.20.0`（支持 CUDA 优先、CPU 自动回退；Windows 目标机如需 GPU 加速可额外安装 `onnxruntime-gpu`）。默认加载 `ckpt/gel-seg-v1.onnx`（`ckpt/` 不入库，目标机需手动拷贝）。
 - **`post_flip_span` 帧对抓拍与 UI/仿真同步**：`SnapshotConfig` 新增 `after_span_s`，支持翻转后采集 `t0`（`frames_after[0]`）与 `t2`（`frames_after[-1]`）帧对；`MediaService`、`TubeDetailPage`（展示翻转后 t0/t2 对比）及 `InspectionVideoSource` 仿真回放同步更新。
 - **海康相机链路加固与生产配置**：修复 `hikvision_source.py` 曝光先于帧率设置、帧率超限自动钳位及分辨率错误提示；`SettingsService` 预览复用运行中的 `VideoPipeline` 避免双句柄冲突；新增 `packaging/config/production.yaml` 与 `analyzer.yolo_onnx.yaml`，`--diagnose` 新增 `onnxruntime`、`analysis_backend`、`analysis_model` 探测输出，Nuitka 构建脚本支持打包生产配置与 `onnxruntime`。
 - **待目标机/真机验证**：真实海康相机在 Windows 目标机的实机取流、断流重连、曝光与 `after_span_s` 节拍标定，以及放置 `ckpt/gel-seg-v1.onnx` 后的端到端准确率与长时稳定性验收，仍须在目标硬件环境执行。
 
 ## 海康相机自动发现、`inspection/` 回放与算法 JSON 预适配（2026-11-25）
 
-- **海康威视 MVS SDK 跨平台自动发现与接入**：新增 `src/gelinspect/infrastructure/video/hikvision_sdk.py` 与 `hikvision_source.py`（`video.source: hikvision`，配置样例 `packaging/config/hikvision.yaml`），移除已过时的空模板 `industrial_template.py`。Mac 与 Windows 部署机均支持自动探测 SDK 动态库并按 `auto`/序列号连接相机；`--diagnose` 新增 `hikvision_sdk` 探测输出。
-- **设置页相机曝光控制**：在“视频输入”卡片仅保留原有三项视频类型，针对配置文件相机模式新增“曝光模式”与“曝光时间（µs）”控制，支持自动保存、审计与实时预览生效（不含增益 dB）。
+- **海康威视 MVS SDK 跨平台自动发现与接入**：新增 `src/gelinspect/infrastructure/video/hikvision_sdk.py` 与 `hikvision_source.py`（`video.source: hikvision`，现配置样例见 `packaging/config/production.yaml` 与 `packaging/config/manual_test.yaml`），移除已过时的空模板 `industrial_template.py`。Mac 与 Windows 部署机均支持自动探测 SDK 动态库并按 `auto`/序列号连接相机；`--diagnose` 新增 `hikvision_sdk` 探测输出。
+- **设置页相机曝光控制**：在“视频输入”卡片仅保留原有三项视频类型，针对配置文件相机模式新增“曝光模式”与“曝光时间（µs）”控制，现已并入统一显式“保存设置”流程，支持审计与实时预览生效（不含增益 dB）。
 - **算法 JSON 协议预适配与 `inspection/` 替换模拟数据**：在 `GelFeatures` 增加 `extra` 扩展字典，新增通用协议适配器 `src/gelinspect/infrastructure/analysis/algorithm_json.py`（含 `tube_inst`/`gel_inst` 空间防错位匹配与 v1/v2 兼容），并提供 `simulation/inspection_replay.py` 与 `simulation/config.inspection.yaml` 用于本地真实样本回放。开发联调期间临时将 `inspection/` 纳入仓库并由 `scripts/build.py` 一并打包至发布包（生成 `config/config.inspection.yaml` 供直接在设置页选择切换），同时演示模式默认初始化 `developer` 账号（密码 `Gel@1234`）。
 - **待目标机/真机验证**：真实海康相机在 Windows 目标机的实机取流、断流重连与曝光范围标定，以及正式算法模型权重接入后的端到端准确率与节拍验收，仍须在目标硬件环境执行。
 
@@ -177,7 +182,7 @@ Windows安装追加要求已在代码落实：安装向导始终允许自选位�
 目标机源码验证入口（在仓库根目录执行，先记录`git rev-parse HEAD`）：
 
 ```text
-uv sync
+uv sync --frozen
 uv run --with coverage coverage run --branch --source=gelinspect,simulation -m pytest -q
 uv run --with coverage coverage report -m
 uv run pytest -m video_perf -s

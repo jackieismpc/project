@@ -1,6 +1,5 @@
 # 在 Windows 和 macOS 上构建唯一正式发布包，冒烟测试后上传产物。
-# 本仓库只在本地提交、不推送；推送到 GitHub 后手动触发（Actions → build → Run workflow）
-# 或推送 v* 标签时运行。
+# 推送到 GitHub 后可手动触发（Actions → build → Run workflow）或推送 v* 标签时运行。
 name: build
 
 on:
@@ -39,8 +38,9 @@ jobs:
       - name: 代码检查
         run: |
           uv run ruff check .
-          uv run ruff format --check .
-          uv run mypy
+          uv run ruff format --check --exclude "src/gelinspect/infrastructure/analysis/gel_inspection/**" src simulation tests scripts
+          uv run mypy src simulation tests
+          uv run python scripts/update_translations.py --check
 
       - name: 构建
         shell: bash

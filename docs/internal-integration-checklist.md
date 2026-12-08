@@ -1,6 +1,6 @@
 # 待接入文档
 
-更新日期：2026-11-18。本文件是当前接入约定及外部输入的唯一登记；软件自身未完成任务和验证结果见[未完成任务](remaining-work.md)。旧阶段计划及已失效截图已移除，历史内容可从Git历史追溯。
+更新日期：2026-12-08。本文件是当前接入约定及外部输入的唯一登记；软件自身未完成任务和验证结果见[未完成任务](remaining-work.md)。旧阶段计划及已失效截图已移除，历史内容可从Git历史追溯。
 
 当前发行只有一种启动／构建路径。默认设备、视频、分析和试剂校验仍为用于流程联调的替代实现；固定结果可重复，但不证明真实检测结论、准确率或整机节拍。当前界面与报告按已批准方案不显示实现来源，因此这些边界必须在交付接入时核对。
 
@@ -9,8 +9,8 @@
 | 项目 | 当前实现与接入位置 | 还需提供与验收 |
 |---|---|---|
 | 设备控制 | `interfaces/device.py`；模板`infrastructure/device/adapter_template.py`；当前`simulation/sim_device.py` | 控制器型号、通信协议、动作／状态／故障码、急停与门禁、超时重试和恢复边界；真实机械翻转、温控与运动由硬件／下位团队负责 |
-| 工业相机 | `interfaces/video.py`；已实现海康威视 MVS 适配器 `infrastructure/video/hikvision_sdk.py` + `hikvision_source.py`（别名 `hikvision`，配置样例 `packaging/config/hikvision.yaml`）；默认替代实现仍为 `simulation/sim_video.py` | 现场真机（镜头／照明／序列号或 `auto`）、触发与曝光参数标定、成像坐标、分辨率、时钟同步；在目标 Windows 机验收断流、重连、掉帧、抓拍、录像与长时运行 |
-| 判读算法 | `interfaces/analysis.py`；已实现 ONNX Runtime YOLOv8-seg 推理后端 `infrastructure/analysis/yolo_onnx.py` + `gel_inspection_core.py`（别名 `yolo_onnx`，配置样例 `packaging/config/production.yaml`、`packaging/config/analyzer.yolo_onnx.yaml`，配合 `post_flip_span` + `after_span_s` 获取 `t0`/`t2` 帧对）；通用 JSON 协议适配 `infrastructure/analysis/algorithm_json.py`；`inspection/` 离线回放 `simulation/inspection_replay.py`；默认模拟 `simulation/mock_analyzer.py` | 目标部署机手动放置 `ckpt/gel-seg-v1.onnx`（Windows GPU 可选安装 `onnxruntime-gpu`），结合真机现场样本标定 `after_span_s` 窗口及特征阈值，并完成端到端准确率与节拍验收 |
+| 工业相机 | `interfaces/video.py`；已实现海康威视 MVS 适配器 `infrastructure/video/hikvision_sdk.py` + `hikvision_source.py`（别名 `hikvision`，配置样例 `packaging/config/production.yaml`、`packaging/config/manual_test.yaml`）；默认替代实现仍为 `simulation/sim_video.py` | 现场真机（镜头／照明／序列号或 `auto`）、触发与曝光参数标定、成像坐标、分辨率、时钟同步；在目标 Windows 机验收断流、重连、掉帧、抓拍、录像与长时运行 |
+| 判读算法 | `interfaces/analysis.py`；已实现 ONNX Runtime YOLOv8-seg 推理后端 `infrastructure/analysis/yolo_onnx.py` + vendored `infrastructure/analysis/gel_inspection/`（配置样例 `packaging/config/production.yaml`、`packaging/config/analyzer.yolo_onnx.yaml`，配合 `post_flip_span` + `after_span_s` 获取 `t0`/`t2` 帧对）；通用 JSON 协议适配 `infrastructure/analysis/algorithm_json.py`；`inspection/` 离线回放 `simulation/inspection_replay.py`；默认模拟 `simulation/mock_analyzer.py` | 目标部署机手动放置 `ckpt/gel-seg-v1.onnx`（Windows GPU 可选安装 `onnxruntime-gpu`），结合真机现场样本标定 `after_span_s` 窗口及特征阈值，并完成端到端准确率与节拍验收 |
 | 试剂与政府接口 | `interfaces/traceability.py`；当前`simulation/reagents.py` | 正式编码规范、可信产品／备案数据、鉴权、网络接口、撤销／过期／不可用处理；在资料与授权到位前不声称已连接真实政府平台 |
 | 检测规程与报告 | `domain/templates.py`及报告服务 | 实际检测方法、管位、复试方式由使用人员确定；内置模板仅作起点，软件不按固定药典布局自动作整次实验合规判定。验收逐管结果、人工复核和报告字段 |
 | 现场账号和数据 | 当前新数据目录按配置初始化，原数据目录保留账号 | 现场名单及权限、初始凭据交付／轮换、备份恢复、存储位置及保留期；最终清库／重建必须在交付窗口确认，不在本轮执行 |
@@ -29,7 +29,7 @@
 - 图像写入管线后按只读共享，不得由适配器或消费者原地修改。预览、录像、抓拍使用有界缓冲或队列，实际内存与磁盘容量在目标设备确认。
 - 文件、图像序列视频输入已有实现，可先独立验证相机，再接控制器和正式算法。海康威视相机适配器已实现跨平台 MVS SDK 自动发现：
   - `macOS` 开发环境自动探测 `/Library/Frameworks/MvCameraControl.framework/MvCameraControl`（及用户目录 / `MVS.app`）；
-  - `Windows` 部署环境自动探测 `GELINSPECT_HIKVISION_SDK`、应用目录 `sdk/`、`%MVCAM_COMMON_RUNENV%\Win64_x64\MvCameraControl.dll`、`Common Files\MVS\Runtime\Win64_x64\MvCameraControl.dll` 及 `MVS\Development\Bin\win64\MvCameraControl.dll`，加载前通过 `os.add_dll_directory()` 登记依赖目录；
+  - `Windows` 部署环境按 `video.options.sdk_path` → 应用目录 `sdk/` → `GELINSPECT_HIKVISION_SDK` → `%MVCAM_COMMON_RUNENV%\Win64_x64\MvCameraControl.dll` → `Common Files\MVS\Runtime\Win64_x64\MvCameraControl.dll` 及 `MVS\Development\Bin\win64\MvCameraControl.dll` 顺序自动探测，加载前通过 `os.add_dll_directory()` 登记依赖目录；
   - `video.source` 配置为 `"hikvision"`，`video.device` 支持 `"auto"`、序列号、IP 或自定义名；支持 `exposure_auto`（`off`/`once`/`continuous`）与 `exposure_us`（设置页支持直接调整并实时预览）；可用 `gelinspect --diagnose` 查看 `hikvision_sdk` 自动发现结果。
 
 ## 算法 JSON 协议预适配（`algorithm_json.py`）
@@ -214,7 +214,7 @@ class GelAnalyzer(Protocol):
 
 - **Python 3.11**（`requires-python = ">=3.11,<3.13"`），用 `uv` 管理。
 - **不要在运行环境依赖 `ultralytics`。** 它依赖非 headless 的 OpenCV，会与 PySide6 的 Qt 冲突。训练在独立环境中进行，交付时导出 ONNX。
-- **推理走 ONNX：** 运行环境使用 `onnxruntime`，它是可选依赖组 `[inference]`，用 `uv sync --extra inference` 安装。请在 `load` 内部导入 `onnxruntime`，这样没有安装它时模块仍能导入。
+- **推理走 ONNX：** 运行环境默认依赖 `onnxruntime>=1.20.0`（`[inference]` 保留为兼容别名）。请在 `load` 内部按需导入 `onnxruntime`，这样未加载模型时模块仍可导入。
 - **OpenCV 只能用 `opencv-python-headless`**（项目已依赖，`>=4.10,<5`）。不要引入 `opencv-python` 或 `opencv-contrib-python`。
 - 新增其他依赖前请先沟通，并说明许可证。导出权重和新增依赖的许可来源、分发条件需要在正式交付前确认，不将历史文档中的判断作为法律结论。
 - 模型文件和阈值 YAML 归算法侧管理，软件只记录你在 `AnalyzerInfo` 中返回的版本号。
@@ -402,15 +402,15 @@ class MinimalAnalyzer:
 
 ## 9. 待算法同事确认的问题
 
-下面的问题都先按“当前默认”开发，不阻塞接入。前 4 项来自 `docs/remaining-work.md` 第 7 节。
+下面的问题都先按“当前默认”开发，不阻塞接入。
 
 | # | 问题 | 当前默认 | 如果答案不同 |
 |---|---|---|---|
 | PLAN-5 | 算法方案说“三类指标”，权重却有 4 个（ω1–ω4） | 按 ΔA、Δs、σ_A、σ_s 四项 | 只影响 `GelFeatures` 的字段，需要同步修改接口 |
 | PLAN-8 | 输入是整排大图还是单管裁剪图？文档未写明 | 整排大图加管位信息，单管切分由算法完成 | 要在软件侧增加裁剪，并修改 `RowAnalysisRequest` |
 | PLAN-9 | Score 的方向是什么（越大越凝固，还是相反）？Δs 的单位是像素还是归一化？ | 软件只存储和展示，不用于计算。Score 按 0–1 校验 | Score 超出 0–1 时需要放宽校验 |
-| PLAN-10 | 凝胶缺失时如何判定？未凝固样本的 Δs 无法计算 | 算法输出 `state`，软件不补判 | 无 |
-| A | 缺失一侧的面积和 ΔA 必须为 `None`，这是否可接受？算法方案只说缺失帧不参与 Δs 计算，而 ΔA 是主判据，算法内部可能仍然需要它 | 按 `docs/remaining-work.md` 要求，对外输出 `None`；算法内部可以照常使用 | 如需存档 ΔA，可放宽校验器 |
+| PLAN-10 | 凝胶缺失时如何判定？未凝固样本的 Δs 无法计算 | 软件侧 `gel_missing` 一律转待复核（不采信 `state`，不默认判阴性） | 无 |
+| A | 缺失一侧的面积和 ΔA 必须为 `None`，这是否可接受？算法方案只说缺失帧不参与 Δs 计算，而 ΔA 是主判据，算法内部可能仍然需要它 | 对外输出 `None`；算法内部可以照常使用 | 如需存档 ΔA，可放宽校验器 |
 | B | `position_in_row=1` 在图像的哪一侧？翻转后左右顺序是否变化？这取决于相机安装和翻转方向 | 暂定位置 1 在最左侧，翻转前后顺序不变 | 需要在标定配置中声明方向 |
 | C | 掩码按整张原图输出，4000×3000 下每排最多约 384 MB（8 支×4 个×12 MB）。是否要改成“裁剪框加局部掩码”？ | 按整图输出，软件收到后尽快压缩存档 | 修改 `TubeMasks`，契约测试同步调整 |
 | D | 8 支 ≤2 秒是否可行？算法方案写的是“2 支 / 5–6 秒”，其中包含翻转和取图 | 按 2 秒告警，不中断流程 | 调整 `analysis.timeout_ms` |

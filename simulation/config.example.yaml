@@ -1,4 +1,4 @@
-# 把三个后端指向 simulation 里的模拟实现。格式见 docs/architecture.md 第 3 节。
+# 把三个后端指向 simulation 里的模拟实现（配置模型见 src/gelinspect/services/config.py）。
 # 接入真实后端时，把下面的类路径换成真实实现，并删除 engine.time_scale（真实设备不加速）。
 # 不指定配置文件时，程序使用 services/config.py 里内容相同的默认配置。
 data_dir: "data"          # 相对路径都相对仓库根目录
@@ -36,14 +36,14 @@ engine:
   incubation_minutes: 60
   time_scale: 600         # 模拟环境 60 分钟约 6 秒；实际设备配置必须设为 1
 
-# 首次启动（数据库里还没有账号）时运行的初始化钩子：创建演示账号 admin / experimenter / analyst，
+# 首次启动（数据库里还没有账号）时运行的初始化钩子：创建演示账号 admin / experimenter / analyst / developer，
 # 密码见 simulation/demo_accounts.py，也显示在登录页的“演示账号”提示里。
 # 真实配置删掉整个 bootstrap 段：首次启动时界面会要求创建管理员，数据库里不会有任何默认密码。
 bootstrap:
   hook: "simulation.demo_accounts:DemoAccounts"
 
 # 试剂溯源：试剂码解析、备案清单、政府溯源平台（接入预留）。三项都可以换成真实实现。
-# 不写这一段时，试剂无法校验，新试验向导会停在“校验试剂”并说明原因，不会放行。
+# 不写这一段时，试剂无法校验，实验向导会停在“校验试剂”并说明原因，不会放行。
 traceability:
   parser:
     backend: "simulation.reagents:SimReagentCodeParser"
@@ -60,6 +60,6 @@ traceability:
 
 # 账号安全（可选，下面是默认值，不属于默认配置的必写项）：
 # security:
-#   idle_lock_minutes: 15     # 空闲多久自动锁屏，0 表示不锁；锁屏时试验在后台继续
+#   idle_lock_minutes: 15     # 空闲多久自动锁屏（1–1440 分钟，0 表示关闭，也可在设置页调整）；锁屏时实验在后台继续
 #   max_login_attempts: 5     # 连续失败几次后锁定
 #   lockout_minutes: 5        # 锁定多久
