@@ -113,12 +113,6 @@ QHeaderView::section {
 }
 QTableCornerButton::section { background: $surface; border: 0; }
 
-QFrame[role="option"] {
-    background: $surface; border: 2px solid $border; border-radius: ${card}px;
-}
-QFrame[role="option"]:hover { border-color: $border_strong; }
-QFrame[role="option"][selected="true"] { background: $primary_soft; border-color: $primary; }
-QFrame[role="option"]:focus { border-color: $focus; }
 QFrame[role="reagent"] {
     background: $surface; border: 1px solid $border; border-radius: ${card}px;
 }

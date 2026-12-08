@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from typing import Literal
 
@@ -239,7 +240,7 @@ class ConsumableDialog(QDialog):
                 except ValueError:
                     self._show_error(self.tr("标示灵敏度必须是大于 0 的数字"))
                     return
-                if sensitivity <= 0:
+                if not math.isfinite(sensitivity) or sensitivity <= 0:
                     self._show_error(self.tr("标示灵敏度必须是大于 0 的数字"))
                     return
 

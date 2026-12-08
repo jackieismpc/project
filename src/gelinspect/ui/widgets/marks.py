@@ -12,7 +12,6 @@ from enum import Enum
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 
-from gelinspect.domain.enums import Interpretation
 from gelinspect.ui.theme.tokens import Tokens
 
 
@@ -82,22 +81,6 @@ class StateCell:
     def label(self) -> str:
         """单元格显示文字。"""
         return state_label(self.state, manual=self.manual)
-
-
-def well_state_from_interpretation(value: Interpretation) -> WellState:
-    """把判读结果映射为孔的显示状态。
-
-    Args:
-        value: 软件侧判读结果。
-
-    Returns:
-        对应的 :class:`WellState`。
-    """
-    return {
-        Interpretation.POSITIVE: WellState.POSITIVE,
-        Interpretation.NEGATIVE: WellState.NEGATIVE,
-        Interpretation.PENDING_REVIEW: WellState.REVIEW,
-    }[value]
 
 
 def paint_well(

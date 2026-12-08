@@ -89,7 +89,6 @@ QUICK_ACTION_ROUTES: dict[str, str] = {
     "history": "history",
     "current_experiment": "monitor",
     "instrument_settings": "settings",
-    "about": "about",
 }
 """快捷栏操作到页面的映射。"""
 

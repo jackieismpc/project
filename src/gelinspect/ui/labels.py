@@ -15,13 +15,11 @@ from gelinspect.domain.enums import (
     Role,
     TubeRole,
 )
-from gelinspect.domain.permissions import Permission
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.services.auth import AuthError, AuthErrorCode
 from gelinspect.services.engine_types import AlertCode
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.reagent_service import ReagentLockedError, ReagentScan, ScanOutcome
-from gelinspect.services.settings_service import SettingsError
 from gelinspect.services.user_settings import SettingsProblem, SettingsProblemCode
 from gelinspect.services.video.events import VideoEventCode
 
@@ -392,7 +390,7 @@ _SERVICE_MESSAGES: dict[ServiceErrorCode, str] = {
     ),
     ServiceErrorCode.EXPERIMENT_SIGNED: str(
         QT_TRANSLATE_NOOP(
-            "ServiceError", "已签署的报告版本会保留；后续复核将生成修订版，需重新签署"
+            "ServiceError", "报告已签署锁定，禁止修改或人工复核；如需调整请先取消签署"
         )
     ),
     ServiceErrorCode.SIGN_NOT_ALLOWED: str(
@@ -495,42 +493,6 @@ def describe_service_error(error: ServiceError) -> str:
         return template
 
 
-_PERMISSIONS: dict[Permission, str] = {
-    Permission.COMPANY_CONFIGURE: str(QT_TRANSLATE_NOOP("Permission", "公司与版权设置")),
-    Permission.SETTINGS_VIEW: str(QT_TRANSLATE_NOOP("Permission", "查看设置")),
-    Permission.REAGENT_VIEW: str(QT_TRANSLATE_NOOP("Permission", "查看试剂记录")),
-    Permission.REPORT_PRINT: str(QT_TRANSLATE_NOOP("Permission", "打印报告")),
-    Permission.AUDIT_EXPORT: str(QT_TRANSLATE_NOOP("Permission", "导出审计记录")),
-    Permission.DIAGNOSTICS_EXPORT: str(QT_TRANSLATE_NOOP("Permission", "导出诊断包")),
-    Permission.USER_MANAGE: str(QT_TRANSLATE_NOOP("Permission", "管理用户和角色")),
-    Permission.INSTRUMENT_CONFIGURE: str(QT_TRANSLATE_NOOP("Permission", "修改设置")),
-    Permission.AUDIT_VIEW: str(QT_TRANSLATE_NOOP("Permission", "查看审计追踪")),
-    Permission.TEMPLATE_VIEW: str(QT_TRANSLATE_NOOP("Permission", "查看检测模板")),
-    Permission.TEMPLATE_MANAGE: str(QT_TRANSLATE_NOOP("Permission", "新建和修改检测模板")),
-    Permission.REAGENT_MANAGE: str(QT_TRANSLATE_NOOP("Permission", "录入和校验试剂批次")),
-    Permission.EXPERIMENT_VIEW: str(QT_TRANSLATE_NOOP("Permission", "查看实验和结果")),
-    Permission.EXPERIMENT_CREATE: str(QT_TRANSLATE_NOOP("Permission", "新建实验")),
-    Permission.EXPERIMENT_RUN: str(QT_TRANSLATE_NOOP("Permission", "启动实验")),
-    Permission.EXPERIMENT_STOP: str(QT_TRANSLATE_NOOP("Permission", "停止实验")),
-    Permission.RESULT_REVIEW: str(QT_TRANSLATE_NOOP("Permission", "人工复核单管结果")),
-    Permission.EXPERIMENT_SIGN: str(QT_TRANSLATE_NOOP("Permission", "签署实验和报告")),
-    Permission.REPORT_VIEW: str(QT_TRANSLATE_NOOP("Permission", "预览和打印报告")),
-    Permission.DATA_EXPORT: str(QT_TRANSLATE_NOOP("Permission", "导出报告和数据")),
-}
-
-
-def permission_label(permission: Permission) -> str:
-    """权限的当前语言说明。
-
-    Args:
-        permission: 权限。
-
-    Returns:
-        例如“查看审计追踪”。
-    """
-    return QCoreApplication.translate("Permission", _PERMISSIONS[permission])
-
-
 SETTING_LABELS: dict[str, str] = {
     "instrument_no": str(QT_TRANSLATE_NOOP("Settings", "仪器编号")),
     "incubation_minutes": str(QT_TRANSLATE_NOOP("Settings", "孵育时间（分钟）")),
@@ -607,18 +569,6 @@ def describe_settings_problem(problem: SettingsProblem) -> str:
         return template.format(**params)
     except (KeyError, IndexError, ValueError):
         return template
-
-
-def describe_settings_error(error: SettingsError) -> list[str]:
-    """设置校验失败的逐项提示。
-
-    Args:
-        error: 服务层抛出的异常。
-
-    Returns:
-        每个不合法项一行。
-    """
-    return [describe_settings_problem(p) for p in error.problems]
 
 
 _BUILTIN_NAMES: tuple[str, ...] = (

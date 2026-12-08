@@ -12,7 +12,6 @@ from __future__ import annotations
 import logging
 import shutil
 import time
-from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -530,7 +529,7 @@ class SettingsPage(QWidget):
         self.preview_current()
 
     def _load_appearance(self, session: Session) -> None:
-        """读取账号偏好，避免控件初始化触发自动保存。"""
+        """读取账号外观偏好（初始化控件时不标记为脏状态）。"""
         try:
             preferences = self._services.appearance.get(session.user.username)
         except (OSError, AppearanceSettingsError):
@@ -539,7 +538,6 @@ class SettingsPage(QWidget):
             self.appearance_message.setText(self.tr("无法读取外观设置。"))
         else:
             self.appearance_message.setText("")
-        self._refresh_signature_status(session)
         self._appearance_preferences = preferences
         self._loading_appearance = True
         try:
@@ -570,7 +568,7 @@ class SettingsPage(QWidget):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
             self._refresh_signature_status(session)
 
     def _current_appearance(self) -> AppearancePreferences:
@@ -663,50 +661,60 @@ class SettingsPage(QWidget):
         if session is None:
             return False
         saved_any = False
-        appearance_target = self._current_appearance()
-        if appearance_target != self._appearance_preferences:
-            try:
-                self._services.appearance.save(session.user.username, appearance_target)
-            except (OSError, AppearanceSettingsError):
-                _log.exception("APPEARANCE_SAVE_FAILED")
-                self.appearance_message.setText(self.tr("外观设置保存失败。"))
-                return False
-            self._appearance_preferences = appearance_target
-            app = QApplication.instance()
-            if isinstance(app, QApplication):
-                apply_appearance(app, appearance_target)
-            self.appearance_message.setText("")
-            saved_any = True
-
-        if self._editable and self._saved_draft is not None:
-            self._clear_errors()
-            entered = self.draft()
-            if entered != self._saved_draft:
+        runtime_saved = False
+        try:
+            appearance_target = self._current_appearance()
+            if appearance_target != self._appearance_preferences:
                 try:
-                    result = self._services.settings.save(session, entered)
-                except SettingsError as error:
-                    self._show_problems(list(error.problems))
+                    self._services.appearance.save(session.user.username, appearance_target)
+                except (OSError, AppearanceSettingsError):
+                    _log.exception("APPEARANCE_SAVE_FAILED")
+                    self.appearance_message.setText(self.tr("外观设置保存失败。"))
                     return False
-                except (AuthError, ServiceError, StorageBusyError) as error:
-                    self._fail(error)
-                    self.save_message.setText(self._error_text(error))
-                    return False
-                idle_changed = entered.idle_lock_minutes != self._saved_draft.idle_lock_minutes
-                self._saved_draft = SettingsDraft.from_settings(result.settings)
-                self._update_diagnostic_dates(result.settings.retention_days)
-                if idle_changed:
-                    self.idleLockChanged.emit(float(result.settings.idle_lock_minutes))
+                self._appearance_preferences = appearance_target
+                app = QApplication.instance()
+                if isinstance(app, QApplication):
+                    apply_appearance(app, appearance_target)
+                self.appearance_message.setText("")
                 saved_any = True
 
-            if self._current_runtime() != self._saved_runtime:
-                if not self.save_runtime_selection():
-                    return False
-                saved_any = True
+            if self._editable and self._saved_draft is not None:
+                self._clear_errors()
+                entered = self.draft()
+                if entered != self._saved_draft:
+                    try:
+                        result = self._services.settings.save(session, entered)
+                    except SettingsError as error:
+                        self._show_problems(list(error.problems))
+                        return False
+                    except (AuthError, ServiceError, StorageBusyError) as error:
+                        self._fail(error)
+                        self.save_message.setText(self._error_text(error))
+                        return False
+                    idle_changed = entered.idle_lock_minutes != self._saved_draft.idle_lock_minutes
+                    self._saved_draft = SettingsDraft.from_settings(result.settings)
+                    self._fill(self._saved_draft)
+                    self._update_diagnostic_dates(result.settings.retention_days)
+                    if idle_changed:
+                        self.idleLockChanged.emit(float(result.settings.idle_lock_minutes))
+                    saved_any = True
 
-        self._apply_enabled()
-        self._update_dirty_buttons()
+                if self._current_runtime() != self._saved_runtime:
+                    if not self.save_runtime_selection():
+                        return False
+                    saved_any = True
+                    runtime_saved = True
+        finally:
+            self._apply_enabled()
+            self._update_dirty_buttons()
+
         if saved_any:
-            self.save_message.setText(self.tr("设置已保存。"))
+            if runtime_saved:
+                self.save_message.setText(
+                    self.tr("设置已保存；启动配置变更将在重启后生效。现有数据不会移动或删除。")
+                )
+            else:
+                self.save_message.setText(self.tr("设置已保存。"))
             Toast.show_message(self.window(), self.tr("设置已保存"), ToastKind.SUCCESS)
         return True
 
@@ -891,44 +899,6 @@ class SettingsPage(QWidget):
 
     # ------------------------------------------------------------------ 保存
 
-    def _save_fields(self, names: set[str]) -> bool:
-        """只提交本次完成编辑的字段，避免半输入或无关草稿覆盖已保存值。"""
-        if self._loading_settings or not names:
-            return False
-        session = self._session
-        base = self._saved_draft
-        if session is None or base is None or not self._editable:
-            return False
-        # 温度目标与偏差、视频类型与路径彼此依赖，必须作为完整有效的一组提交。
-        if names & {"temperature_target_c", "temperature_tolerance_c"}:
-            names = names | {"temperature_target_c", "temperature_tolerance_c"}
-        if names & {"video_input", "video_path"}:
-            names = names | {"video_input", "video_path"}
-        if names & {"camera_exposure_auto", "camera_exposure_us"}:
-            names = names | {"camera_exposure_auto", "camera_exposure_us"}
-        self._clear_errors(names)
-        entered = self.draft()
-        candidate = replace(base, **{name: getattr(entered, name) for name in names})
-        if candidate == base:
-            return True
-        try:
-            result = self._services.settings.save(session, candidate)
-        except SettingsError as error:
-            self._show_problems(list(error.problems))
-            self.save_message.setText(self.tr("设置未保存，请修正标出的内容。"))
-            return False
-        except (AuthError, ServiceError, StorageBusyError) as error:
-            self._fail(error)
-            self.save_message.setText(self._error_text(error))
-            return False
-        self._saved_draft = SettingsDraft.from_settings(result.settings)
-        self._update_diagnostic_dates(result.settings.retention_days)
-        if "idle_lock_minutes" in names:
-            self.idleLockChanged.emit(float(result.settings.idle_lock_minutes))
-        self._apply_enabled()
-        self.save_message.setText(self.tr("本项已自动保存；对之后启动的实验生效。"))
-        return True
-
     def _show_problems(self, problems: list[SettingsProblem]) -> None:
         for problem in problems:
             text = describe_settings_problem(problem)
@@ -952,41 +922,6 @@ class SettingsPage(QWidget):
             self.path_error.setVisible(False)
         if names is None or bool(names & {"camera_exposure_auto", "camera_exposure_us"}):
             self.exposure_error.setVisible(False)
-
-    def _save_pending_fields(self) -> None:
-        """页面离开前逐项提交已完成且有效的输入。"""
-        if self._session is None or not self._editable:
-            return
-        base = self._saved_draft
-        if base is None:
-            return
-        for name in _TEXT_FIELDS:
-            if getattr(self.draft(), name) != getattr(base, name):
-                self._save_fields({name})
-                if self._saved_draft is not None:
-                    base = self._saved_draft
-        if self.encrypt_box.isChecked() != base.encrypt_exports:
-            self._save_fields({"encrypt_exports"})
-            if self._saved_draft is not None:
-                base = self._saved_draft
-        if (self.video_input(), self.path_edit.text()) != (base.video_input, base.video_path):
-            self._save_fields({"video_input", "video_path"})
-        if (
-            str(self.exposure_mode_box.currentData() or ""),
-            self.exposure_us_edit.text(),
-        ) != (base.camera_exposure_auto, base.camera_exposure_us):
-            self._save_fields({"camera_exposure_auto", "camera_exposure_us"})
-        selection = self._services.settings.runtime_selection()
-        current_profile = str(self.runtime_profile_box.currentData() or "simulation")
-        if (
-            current_profile != selection.get("profile")
-            or self.runtime_paths["data_dir"].text() != selection.get("data_dir")
-            or (
-                current_profile == "custom"
-                and self.runtime_paths["config_path"].text() != selection.get("config_path")
-            )
-        ):
-            self.save_runtime_selection()
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """离开设置页时停止后台容量统计刷新。"""
@@ -1057,13 +992,14 @@ class SettingsPage(QWidget):
             detail = str(error) if isinstance(error, ServiceError) else self._error_text(error)
             self.save_message.setText(self.tr("启动配置无法保存：{reason}").format(reason=detail))
             return False
+        saved = self._services.settings.runtime_selection()
+        self._loading_settings = True
+        try:
+            self.runtime_paths["config_path"].setText(saved.get("config_path", ""))
+        finally:
+            self._loading_settings = False
         self._saved_runtime = self._current_runtime()
         return True
-        saved = self._services.settings.runtime_selection()
-        self.runtime_paths["config_path"].setText(saved.get("config_path", ""))
-        self.save_message.setText(
-            self.tr("已自动保存启动配置；关闭并重新启动后生效。现有数据不会移动或删除。")
-        )
 
     def preview_current(self) -> None:
         """预览当前生效的视频源（进入页面时）。"""

@@ -1,6 +1,6 @@
-"""试剂记录页：已录入的批次、校验记录和扫码查询。
+"""试剂记录页：耗材库管理、校验记录和扫码查询。
 
-所有角色可以查看和查询（查询只校验、不写记录）。批次和校验记录来自新试验向导里的扫码；
+所有角色可以查看和查询（查询只校验、不写记录）；有试剂管理权限的用户可在耗材库新增、编辑与删除耗材。
 过期的批次整行高亮并写明“已过期”，剩余天数不超过 30 天的提示“即将到期”。
 """
 
@@ -429,7 +429,7 @@ class ReagentsPage(QWidget):
         self.query_input.setAccessibleName(self.tr("试剂码"))
         self.query_button.setText(self.tr("查询"))
         self.query_hint.setText(
-            self.tr("查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。")
+            self.tr("查询只检查备案和效期，不会录入耗材库；如需保存请点击下方“新建录入”。")
         )
         self.batch_card.set_title(self.tr("耗材库"))
         self.add_button.setText(self.tr("新建录入"))

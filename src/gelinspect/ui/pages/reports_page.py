@@ -123,7 +123,6 @@ class ReportsPage(QWidget):
         self._ui_language = ReportLanguage.ZH_CN
         self._record: ReportRecord | None = None
         self._verification: tuple[SignatureVerification, str, bool] | None = None
-        self._busy = False
         self._loading = False
         self.setProperty("role", "root")
 
@@ -687,6 +686,7 @@ class ReportsPage(QWidget):
             self._load_experiment(self.experiment_id)
 
     def _after_preview(self) -> None:
+        self.preview_widget.show()
         self._render()
         self.preview_widget.updatePreview()
 
@@ -916,7 +916,7 @@ class ReportsPage(QWidget):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
             experiment_id = self._preview.experiment_id if self._preview else None
             self.refresh()
             if experiment_id is not None:
@@ -1109,6 +1109,7 @@ class ReportsPage(QWidget):
         self.list_export.setText(self.tr("批量导出…"))
         self.import_pdf_button.setText(self.tr("验证外部 PDF…"))
         self.import_open.setText(self.tr("打开匹配的报告"))
+        self.report_table.set_empty_text(self.tr("没有匹配的实验报告"))
         self.report_table.set_columns(
             [
                 Column("experiment_id", self.tr("实验"), mono=True),

@@ -44,7 +44,6 @@ from gelinspect.ui.pages.monitor_page import MonitorPage
 from gelinspect.ui.pages.new_experiment import NewExperimentPage
 from gelinspect.ui.pages.reagents_page import ReagentsPage
 from gelinspect.ui.pages.records_page import RecordsPage
-from gelinspect.ui.pages.reports_page import ReportsPage
 from gelinspect.ui.pages.settings_page import SettingsPage
 from gelinspect.ui.pages.templates_page import TemplatesPage
 from gelinspect.ui.pages.tube_detail_page import TubeDetailPage
@@ -515,10 +514,11 @@ class MainWindow(QMainWindow):
             | UsersPage
             | SettingsPage
         )
-        if isinstance(page, RecordsPage) and self._pending_report_experiment is not None:
-            page.show_reports(self._pending_report_experiment)
-            self._pending_report_experiment = None
-        if isinstance(page, refreshable):
+        if isinstance(page, RecordsPage):
+            page.show_history()
+        if isinstance(page, SettingsPage) and key == self._current_route and page.is_dirty():
+            pass
+        elif isinstance(page, refreshable):
             page.refresh()
         elif isinstance(page, MonitorPage):
             if page.experiment_id is None:
@@ -634,6 +634,8 @@ class MainWindow(QMainWindow):
         page = self._pages.get("new")
         if isinstance(page, NewExperimentPage):
             page.start_blank()
+            if page.draft().template is None:
+                self.navigate("templates")
 
     def _on_own_role_changed(self) -> None:
         """管理员改了自己的角色：会话已经换成新角色，立即刷新入口，当前页没有权限就回工作台。"""
@@ -739,10 +741,6 @@ class MainWindow(QMainWindow):
         key = QUICK_ACTION_ROUTES.get(action_id)
         if key is not None:
             self.navigate(key)
-            if key == "reports":
-                page = self._pages.get("reports")
-                if isinstance(page, ReportsPage):
-                    page.show_report_list()
 
     def _on_user_action(self, action: str) -> None:
         if action == "logout":
@@ -762,7 +760,7 @@ class MainWindow(QMainWindow):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
             Toast.show_message(self, self.tr("电子签名已更新"), ToastKind.SUCCESS)
             settings = self._pages.get("settings")
             if isinstance(settings, SettingsPage):
@@ -798,12 +796,17 @@ class MainWindow(QMainWindow):
         _log.info(
             "试验 %s：%s → %s", event.experiment_id, event.previous.value, event.current.value
         )
-        running_now = event.current in {
+        if event.current in {
             ExperimentState.INCUBATING,
             ExperimentState.READING,
             ExperimentState.ANALYZING,
-            ExperimentState.FAULTED,
-        }
+        }:
+            running_now = True
+        elif event.current is ExperimentState.FAULTED:
+            running_now = self._services.monitor.active_experiment_id() is not None
+            QTimer.singleShot(0, self._sync_running_guards)
+        else:
+            running_now = False
         self._sync_running_guards(running_now)
         if self._screen is not Screen.SHELL:
             return

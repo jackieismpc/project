@@ -1878,6 +1878,10 @@
         <translation>實驗資料紀錄</translation>
     </message>
     <message>
+        <source>在“模板管理”里启动实验后，这里显示实时画面、孔板和结果；也可以到“实验记录”回看已完成的实验。</source>
+        <translation>在“範本管理”裡啟動實驗後，這裡顯示即時畫面、孔板和結果；也可以到“實驗紀錄”回看已完成的實驗。</translation>
+    </message>
+    <message>
         <source>这个实验没有录像</source>
         <translation>這個實驗沒有錄影</translation>
     </message>
@@ -1976,10 +1980,6 @@
     <message>
         <source>当前没有进行中的实验</source>
         <translation>目前沒有進行中的實驗</translation>
-    </message>
-    <message>
-        <source>在“新建实验”里启动实验后，这里显示实时画面、孔板和结果；也可以到历史记录回看已完成的实验。</source>
-        <translation>在“新增實驗”中啟動實驗後，這裡會顯示即時畫面、孔板和結果；也可以到歷史記錄回看已完成的實驗。</translation>
     </message>
     <message>
         <source>打开历史记录</source>
@@ -2130,10 +2130,6 @@
     <message>
         <source>复制模板</source>
         <translation>複製範本</translation>
-    </message>
-    <message>
-        <source>当前配置与源模板相同，无需重复保存。</source>
-        <translation>目前設定與來源範本相同，無需重複儲存。</translation>
     </message>
     <message>
         <source>保存</source>
@@ -2290,22 +2286,6 @@
     <message>
         <source>保留本次配置</source>
         <translation>保留本次設定</translation>
-    </message>
-    <message>
-        <source>更换模板？</source>
-        <translation>更換範本？</translation>
-    </message>
-    <message>
-        <source>更换模板会清空已录入的样品和已选的管位。确定要更换吗？</source>
-        <translation>更換範本會清空已輸入的樣品和已選的管位。確定要更換嗎？</translation>
-    </message>
-    <message>
-        <source>更换</source>
-        <translation>更換</translation>
-    </message>
-    <message>
-        <source>保留当前模板</source>
-        <translation>保留目前範本</translation>
     </message>
     <message>
         <source>修改本次配置？</source>
@@ -2562,89 +2542,6 @@
     </message>
 </context>
 <context>
-    <name>Permission</name>
-    <message>
-        <source>公司与版权设置</source>
-        <translation>公司與版權設定</translation>
-    </message>
-    <message>
-        <source>查看试剂记录</source>
-        <translation>查看試劑紀錄</translation>
-    </message>
-    <message>
-        <source>打印报告</source>
-        <translation>列印報告</translation>
-    </message>
-    <message>
-        <source>导出审计记录</source>
-        <translation>匯出稽核紀錄</translation>
-    </message>
-    <message>
-        <source>导出诊断包</source>
-        <translation>匯出診斷套件</translation>
-    </message>
-    <message>
-        <source>管理用户和角色</source>
-        <translation>管理使用者和角色</translation>
-    </message>
-    <message>
-        <source>查看实验和结果</source>
-        <translation>查看實驗和結果</translation>
-    </message>
-    <message>
-        <source>新建实验</source>
-        <translation>新增實驗</translation>
-    </message>
-    <message>
-        <source>启动实验</source>
-        <translation>啟動實驗</translation>
-    </message>
-    <message>
-        <source>停止实验</source>
-        <translation>停止實驗</translation>
-    </message>
-    <message>
-        <source>签署实验和报告</source>
-        <translation>簽署實驗和報告</translation>
-    </message>
-    <message>
-        <source>查看设置</source>
-        <translation>檢視設定</translation>
-    </message>
-    <message>
-        <source>修改设置</source>
-        <translation>修改設定</translation>
-    </message>
-    <message>
-        <source>查看审计追踪</source>
-        <translation>查看稽核軌跡</translation>
-    </message>
-    <message>
-        <source>查看检测模板</source>
-        <translation>查看檢測範本</translation>
-    </message>
-    <message>
-        <source>新建和修改检测模板</source>
-        <translation>新增和修改檢測範本</translation>
-    </message>
-    <message>
-        <source>录入和校验试剂批次</source>
-        <translation>登錄和驗證試劑批次</translation>
-    </message>
-    <message>
-        <source>人工复核单管结果</source>
-        <translation>人工複核單管結果</translation>
-    </message>
-    <message>
-        <source>预览和打印报告</source>
-        <translation>預覽和列印報告</translation>
-    </message>
-    <message>
-        <source>导出报告和数据</source>
-        <translation>匯出報告和資料</translation>
-    </message>
-</context>
-<context>
     <name>PermissionDialog</name>
     <message>
         <source>用户权限</source>
@@ -2880,10 +2777,6 @@
         <translation>點擊快捷填入並檢核：{code}</translation>
     </message>
     <message>
-        <source>点击填入并校验此扫码内容</source>
-        <translation>點擊填入並驗證此掃碼內容</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation>目前角色無此權限</translation>
     </message>
@@ -3083,10 +2976,6 @@
         <translation>有效</translation>
     </message>
     <message>
-        <source>查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。</source>
-        <translation>查詢只檢查備案和效期，不會登錄批次。批次在新實驗精靈裡掃描驗證後登錄。</translation>
-    </message>
-    <message>
         <source>通过</source>
         <translation>通過</translation>
     </message>
@@ -3165,6 +3054,10 @@
     <message>
         <source>查询</source>
         <translation>查詢</translation>
+    </message>
+    <message>
+        <source>查询只检查备案和效期，不会录入耗材库；如需保存请点击下方“新建录入”。</source>
+        <translation>查詢只檢查備案和效期，不會錄入耗材庫；如需儲存請點擊下方“新建錄入”。</translation>
     </message>
     <message>
         <source>耗材库</source>
@@ -3578,6 +3471,10 @@
         <translation>已取消簽署，報告退回未簽署狀態</translation>
     </message>
     <message>
+        <source>没有匹配的实验报告</source>
+        <translation>沒有符合的實驗報告</translation>
+    </message>
+    <message>
         <source>时间</source>
         <translation>時間</translation>
     </message>
@@ -3679,33 +3576,6 @@
     <message>
         <source>管理身份</source>
         <translation>管理權限</translation>
-    </message>
-</context>
-<context>
-    <name>RoleDialog</name>
-    <message>
-        <source>修改角色</source>
-        <translation>修改角色</translation>
-    </message>
-    <message>
-        <source>修改 {name} 的角色</source>
-        <translation>修改 {name} 的角色</translation>
-    </message>
-    <message>
-        <source>角色</source>
-        <translation>角色</translation>
-    </message>
-    <message>
-        <source>改动立即生效：对方已登录的会话马上按新角色的权限工作。</source>
-        <translation>改動立即生效：對方已登入的工作階段馬上按新角色的權限工作。</translation>
-    </message>
-    <message>
-        <source>取消</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>保存</source>
-        <translation>儲存</translation>
     </message>
 </context>
 <context>
@@ -3894,8 +3764,8 @@
         <translation>耗材庫中已存在相同種類與批號的紀錄</translation>
     </message>
     <message>
-        <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署</source>
-        <translation>已簽署的報告版本會保留；後續複核將產生修訂版，需重新簽署</translation>
+        <source>报告已签署锁定，禁止修改或人工复核；如需调整请先取消签署</source>
+        <translation>報告已簽署鎖定，禁止修改或人工覆核；如需調整請先取消簽署</translation>
     </message>
     <message>
         <source>现在不能签署这个实验</source>
@@ -4074,10 +3944,6 @@
     <message>
         <source>图片文件夹的完整路径</source>
         <translation>圖片資料夾的完整路徑</translation>
-    </message>
-    <message>
-        <source>本项已自动保存；对之后启动的实验生效。</source>
-        <translation>此項設定已自動儲存；套用至之後啟動的實驗。</translation>
     </message>
     <message>
         <source>有 {count} 项设置不合法，没有保存。</source>
@@ -4268,14 +4134,6 @@
         <translation>設定已儲存</translation>
     </message>
     <message>
-        <source>设置未保存，请修正标出的内容。</source>
-        <translation>設定未儲存，請修正標示的內容。</translation>
-    </message>
-    <message>
-        <source>已自动保存启动配置；关闭并重新启动后生效。现有数据不会移动或删除。</source>
-        <translation>已自動儲存啟動設定；關閉並重新啟動後生效。現有資料不會移動或刪除。</translation>
-    </message>
-    <message>
         <source>温度</source>
         <translation>溫度</translation>
     </message>
@@ -4382,6 +4240,10 @@
     <message>
         <source>无法读取外观设置。</source>
         <translation>無法讀取外觀設定。</translation>
+    </message>
+    <message>
+        <source>设置已保存；启动配置变更将在重启后生效。现有数据不会移动或删除。</source>
+        <translation>設定已儲存；啟動設定變更將在重新啟動後生效。現有資料不會移動或刪除。</translation>
     </message>
     <message>
         <source>当前账号只能查看设置，修改需要仪器与维护权限。</source>
@@ -4678,8 +4540,8 @@
 <context>
     <name>Signing</name>
     <message>
-        <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署。</source>
-        <translation>已簽署的報告版本會保留；後續複核將產生修訂版，需重新簽署。</translation>
+        <source>报告已签署锁定，禁止重复签署；如需修改请先取消签署。</source>
+        <translation>報告已簽署鎖定，禁止重複簽署；如需修改請先取消簽署。</translation>
     </message>
     <message>
         <source>实验还没有完成（当前状态：{state}），完成并复核后才能签署。</source>
@@ -4918,25 +4780,6 @@
     </message>
 </context>
 <context>
-    <name>TemplateOption</name>
-    <message>
-        <source>内置</source>
-        <translation>內建</translation>
-    </message>
-    <message>
-        <source>自定义</source>
-        <translation>自訂</translation>
-    </message>
-    <message>
-        <source>{type} · {count} 管 · {source}</source>
-        <translation>{type} · {count} 管 · {source}</translation>
-    </message>
-    <message>
-        <source>模板 {name}，{count} 管</source>
-        <translation>範本 {name}，{count} 管</translation>
-    </message>
-</context>
-<context>
     <name>TemplatesPage</name>
     <message>
         <source>名称</source>
@@ -5031,10 +4874,6 @@
         <translation>實驗執行中不可執行此操作</translation>
     </message>
     <message>
-        <source>内置模板只读，可以复制后修改。自定义模板保存后，新建实验向导里立即可选。</source>
-        <translation>內建範本為唯讀，可複製後修改。自訂範本儲存後，會立即出現在新增實驗精靈中。</translation>
-    </message>
-    <message>
         <source>运行</source>
         <translation>執行</translation>
     </message>
@@ -5073,6 +4912,10 @@
     <message>
         <source>隐藏</source>
         <translation>隱藏</translation>
+    </message>
+    <message>
+        <source>内置模板只读，可以复制后修改。在模板列表点击“运行”即可发起新实验。</source>
+        <translation>內建範本唯讀，可以複製後修改。在範本清單點擊“執行”即可發起新實驗。</translation>
     </message>
     <message>
         <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>
@@ -5328,6 +5171,10 @@
     <message>
         <source>报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。</source>
         <translation>報告已簽署鎖定，禁止人工覆核或修改；如需調整，請先在報告頁取消簽署。</translation>
+    </message>
+    <message>
+        <source>实验已停止，禁止人工复核。</source>
+        <translation>實驗已停止，禁止人工覆核。</translation>
     </message>
     <message>
         <source>判读过程</source>
@@ -5683,6 +5530,10 @@
     <message>
         <source>本机还没有签名证书，无法判断证书是否可信。</source>
         <translation>本機還沒有簽章憑證，無法判斷憑證是否可信。</translation>
+    </message>
+    <message>
+        <source>该报告版本已取消签署，不再有效。</source>
+        <translation>該報告版本已取消簽署，不再有效。</translation>
     </message>
     <message>
         <source>验签通过：签名完整、覆盖整个文件，证书是本机信任的那张，文件与库内记录一致。</source>

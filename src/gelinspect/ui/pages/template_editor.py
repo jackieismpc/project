@@ -79,6 +79,7 @@ class TemplateEditorDialog(QDialog):
         self._submit = submit
         self._editing = editing
         self._per_run = per_run
+        self._initial = initial
         self.saved: ExperimentTemplate | None = None
         draft = initial or TemplateDraft(
             "", ExperimentType.SENSITIVITY_CONFIRMATION, [TemplateItemInput("")]
@@ -232,9 +233,23 @@ class TemplateEditorDialog(QDialog):
             模板输入，保留每行对应的物理管号。
         """
         self.table.commit_editor()
+        if self._initial is not None:
+            init_tubes = (
+                self._initial.tube_numbers
+                if self._initial.tube_numbers is not None
+                and len(self._initial.tube_numbers) == len(self._initial.items)
+                else tuple(range(1, len(self._initial.items) + 1))
+            )
+            initial_batches = {
+                tube_no: item.sample_batch_no
+                for tube_no, item in zip(init_tubes, self._initial.items, strict=True)
+            }
+        else:
+            initial_batches = {}
         items = [
             TemplateItemInput(
                 sample_name=self.table.cell_text(r, COL_SAMPLE),
+                sample_batch_no=initial_batches.get(self._tube_numbers[r], ""),
                 role=TubeRole(self.table.cell_choice(r, COL_ROLE) or TubeRole.TEST.value),
                 dilution_factor=_number(self.table.cell_text(r, COL_DILUTION)),
                 spiked_endotoxin=_number(self.table.cell_text(r, COL_SPIKE)),
@@ -247,6 +262,9 @@ class TemplateEditorDialog(QDialog):
             experiment_type=ExperimentType(str(self.type_box.currentData())),
             items=items,
             tube_numbers=tuple(self._tube_numbers),
+            reagent_presets=self._initial.reagent_presets if self._initial is not None else (),
+            mvd=self._initial.mvd if self._initial is not None else None,
+            endotoxin_limit=self._initial.endotoxin_limit if self._initial is not None else None,
         )
 
     # ------------------------------------------------------------------ 保存

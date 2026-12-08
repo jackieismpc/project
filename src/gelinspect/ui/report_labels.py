@@ -14,7 +14,7 @@ from gelinspect.ui.punctuation import join_items
 
 _BLOCKS: dict[SigningBlocker, str] = {
     SigningBlocker.ALREADY_SIGNED: str(
-        QT_TRANSLATE_NOOP("Signing", "已签署的报告版本会保留；后续复核将生成修订版，需重新签署。")
+        QT_TRANSLATE_NOOP("Signing", "报告已签署锁定，禁止重复签署；如需修改请先取消签署。")
     ),
     SigningBlocker.NOT_COMPLETED: str(
         QT_TRANSLATE_NOOP("Signing", "实验还没有完成（当前状态：{state}），完成并复核后才能签署。")
@@ -73,6 +73,7 @@ _FAILURES: dict[VerifyFailure, str] = {
     VerifyFailure.NO_LOCAL_CERTIFICATE: str(
         QT_TRANSLATE_NOOP("Verify", "本机还没有签名证书，无法判断证书是否可信。")
     ),
+    VerifyFailure.REVOKED: str(QT_TRANSLATE_NOOP("Verify", "该报告版本已取消签署，不再有效。")),
 }
 
 _VERIFY_OK = str(

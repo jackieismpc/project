@@ -310,9 +310,7 @@ class TubeDetailPage(QWidget):
         self._tube_no = 0
         self._images: TubeImages | None = None
         self._runner = BackgroundRunner(self)
-        self._token: int | None = None
         self._pick: Interpretation | None = None
-        self._submitted_note = ""
         self._guide_dialog: JudgmentGuideDialog | None = None
 
         self.setProperty("role", "root")
@@ -668,7 +666,7 @@ class TubeDetailPage(QWidget):
         post_flip = _is_post_flip_span(self._result())
         crop_paths = _tube_crop_paths(self._result())
         tube_mask_paths = _tube_mask_paths(self._result())
-        self._token = self._runner.submit(
+        self._runner.submit(
             lambda: self._services.media.tube_images(
                 session,
                 experiment_id,
@@ -985,7 +983,8 @@ class TubeDetailPage(QWidget):
         result = self._result()
         can_review = self._session is not None and self._session.can(Permission.RESULT_REVIEW)
         signed = self._view is not None and self._view.state is ExperimentState.SIGNED
-        editable = can_review and result is not None and not signed
+        stopped = self._view is not None and self._view.state is ExperimentState.STOPPED
+        editable = can_review and result is not None and not signed and not stopped
         for widget in (
             self.positive_button,
             self.negative_button,
@@ -996,6 +995,8 @@ class TubeDetailPage(QWidget):
         hint = ""
         if signed:
             hint = self.tr("报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。")
+        elif stopped:
+            hint = self.tr("实验已停止，禁止人工复核。")
         elif result is None:
             hint = self.tr("这支试管还没有分析结果，不能复核")
         elif not can_review:

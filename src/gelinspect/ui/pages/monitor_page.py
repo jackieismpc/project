@@ -137,14 +137,12 @@ class MonitorPage(QWidget):
         """
         super().__init__(parent)
         self._services = services
-        self._bridge = bridge
         self._session: Session | None = None
         self._view: ExperimentView | None = None
         self._status: dict[int, WellStatus | None] = {}
         self._rows: dict[int, tuple[RowPhase | None, float | None]] = {}
         self._recordings: list[int] = []
         self._selected_video_row: int | None = None
-        self._tube_focus: int | None = None
         self._reload_pending = False
         self._dirty = False
         self._closed = False
@@ -496,7 +494,6 @@ class MonitorPage(QWidget):
         """
         self.replay_player.unload()
         self._selected_video_row = None
-        self._tube_focus = None
         self.plate.set_active_row(None)
         try:
             target = experiment_id or self._services.monitor.default_experiment_id(self._session)
@@ -913,14 +910,12 @@ class MonitorPage(QWidget):
         if stage.stage is CaptureStage.SWITCHING:
             if stage.next_row_index is not None:
                 next_row = row_label(stage.next_row_index)
-                prompt = self.tr(
-                    "{row} 采集完成 · 请更换为 {next_row}（缓冲倒计时 {rem}）"
-                ).format(row=row, next_row=next_row, rem=rem)
+                prompt = self.tr("{row} 采集完成 · 请更换为 {next_row}（缓冲倒计时 {rem}）").format(
+                    row=row, next_row=next_row, rem=rem
+                )
                 left = f"{row} → {next_row} · " + self.tr("换排缓冲")
             else:
-                prompt = self.tr("{row} 采集完成 · 排间缓冲（剩余 {rem}）").format(
-                    row=row, rem=rem
-                )
+                prompt = self.tr("{row} 采集完成 · 排间缓冲（剩余 {rem}）").format(row=row, rem=rem)
                 left = f"{row} · " + self.tr("换排缓冲")
             return self.tr("换排缓冲中"), left, prompt
         return self.tr("孵育中"), self.tr("待机"), ""
@@ -1006,7 +1001,6 @@ class MonitorPage(QWidget):
 
     def focus_tube(self, tube_no: int) -> None:
         """返回监控页时重新选中原管位。"""
-        self._tube_focus = tube_no
         self.plate.set_current_tube(tube_no)
         row = (
             next(
@@ -1167,7 +1161,7 @@ class MonitorPage(QWidget):
         self.empty_title.setText(self.tr("当前没有进行中的实验"))
         self.empty_hint.setText(
             self.tr(
-                "在“新建实验”里启动实验后，这里显示实时画面、孔板和结果；也可以到历史记录回看已完成的实验。"
+                "在“模板管理”里启动实验后，这里显示实时画面、孔板和结果；也可以到“实验记录”回看已完成的实验。"
             )
         )
         self.empty_history.setText(self.tr("打开历史记录"))

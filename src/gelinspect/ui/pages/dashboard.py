@@ -51,9 +51,9 @@ from gelinspect.ui.widgets.stat_card import ReadoutCard
 TARGET_C = 37.0
 TOLERANCE_C = 1.0
 MAX_POINTS = 120
+"""曲线最多保留的采样点数。"""
 RUNNING_REFRESH_MS = 250
 """进行中试验卡片的最短刷新间隔。"""
-"""曲线最多保留的采样点数。"""
 
 
 def _local(value: datetime) -> str:
@@ -477,10 +477,6 @@ class DashboardPage(QWidget):
                 button.setProperty("role", "link")
                 button.clicked.connect(lambda _c=False, t=target: self.experimentRequested.emit(t))
                 self.attention_box.addWidget(button)
-            else:
-                label = Label(text, role)
-                label.setWordWrap(True)
-                self.attention_box.addWidget(label)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         """语言切换时刷新文字。

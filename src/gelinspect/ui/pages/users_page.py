@@ -353,7 +353,7 @@ class UsersPage(QWidget):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
             self.refresh()
             self._toast(self.tr("已更新 {name} 的电子签名"), session.user.username)
 

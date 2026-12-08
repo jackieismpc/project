@@ -31,7 +31,6 @@ class RecordsPage(QWidget):
             parent: 父控件。
         """
         super().__init__(parent)
-        self._services = services
         self._session: Session | None = None
 
         root = QVBoxLayout(self)
@@ -97,10 +96,11 @@ class RecordsPage(QWidget):
         self.reports_page.set_ui_language(code)
 
     def show_history(self) -> None:
-        """切换到历史记录标签页并刷新。"""
-        self.tabs.set_current(0)
-        self.stack.setCurrentIndex(0)
-        self.history_page.refresh()
+        """切换到历史记录标签页；若从报告页切回则刷新，保留原历史列表选择上下文。"""
+        if self.stack.currentIndex() != 0 or self.tabs.current() != 0:
+            self.tabs.set_current(0)
+            self.stack.setCurrentIndex(0)
+            self.history_page.refresh()
 
     def show_reports(self, experiment_id: str | None = None) -> None:
         """切换到报告中心标签页，必要时打开指定试验的报告。"""
@@ -124,8 +124,8 @@ class RecordsPage(QWidget):
     def retranslate(self) -> None:
         """按当前语言刷新标题和标签页文字。"""
         self.title.setText(self.tr("实验记录"))
-        self.tabs._bar.setTabText(0, self.tr("历史记录"))
-        self.tabs._bar.setTabText(1, self.tr("报告中心"))
+        self.tabs.set_tab_text(0, self.tr("历史记录"))
+        self.tabs.set_tab_text(1, self.tr("报告中心"))
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         """语言切换时刷新文字。"""

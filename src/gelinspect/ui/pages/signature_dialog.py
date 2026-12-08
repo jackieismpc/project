@@ -19,8 +19,8 @@ from PySide6.QtWidgets import (
 from gelinspect.interfaces.storage import StorageBusyError
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
-from gelinspect.services.errors import ServiceError
-from gelinspect.services.signature_image import normalize_signature_image
+from gelinspect.services.errors import ServiceError, ServiceErrorCode
+from gelinspect.services.signature_image import MAX_SIGNATURE_BYTES, normalize_signature_image
 from gelinspect.ui.labels import describe_auth_error, describe_service_error, describe_storage_busy
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.label import Label
@@ -49,6 +49,7 @@ class SignatureDialog(QDialog):
         self._session = session
         self._uploaded_bytes: bytes | None = None
         self._has_saved = False
+        self.changed = False
         self.setProperty("role", "dialog")
         self.setModal(True)
         self.setMinimumWidth(540)
@@ -196,7 +197,10 @@ class SignatureDialog(QDialog):
         if not chosen:
             return
         try:
-            raw = Path(chosen).read_bytes()
+            chosen_path = Path(chosen)
+            if chosen_path.stat().st_size > MAX_SIGNATURE_BYTES:
+                raise ServiceError("签名图片文件过大（上限 5 MB）", ServiceErrorCode.INVALID_INPUT)
+            raw = chosen_path.read_bytes()
             normalized, _ = normalize_signature_image(raw)
         except OSError as exc:
             self._show_error(self.tr("无法读取文件：{reason}").format(reason=exc))
@@ -234,6 +238,7 @@ class SignatureDialog(QDialog):
         except StorageBusyError:
             self._show_error(describe_storage_busy())
             return
+        self.changed = True
         self.accept()
 
     def _clear_saved(self) -> None:
@@ -247,6 +252,7 @@ class SignatureDialog(QDialog):
             self._show_error(describe_storage_busy())
             return
         self._has_saved = False
+        self.changed = True
         self._show_pixmap(self.preview_box, None)
         self.retranslate()
         self._sync_buttons()

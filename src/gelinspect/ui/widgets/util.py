@@ -45,8 +45,9 @@ class WheelGuardFilter(QObject):
         if scroll_area is not None:
             viewport = scroll_area.viewport()
             if viewport is not None:
+                local_pos = viewport.mapFromGlobal(event.globalPosition())
                 forwarded = QWheelEvent(
-                    event.position(),
+                    local_pos,
                     event.globalPosition(),
                     event.pixelDelta(),
                     event.angleDelta(),
