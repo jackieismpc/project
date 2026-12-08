@@ -126,7 +126,6 @@ class ReadoutCard(Card):
         self._value.setText(
             f'{escape(value)}<span style="font-size:{unit_px}px"> {escape(unit)}</span>'
         )
-        self._value_text = (value, unit)
         self.setAccessibleName(f"{self._label_text} {value} {unit}")
 
     def set_note(self, note: str) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -57,7 +58,6 @@ from tests.ui.wizard_helpers import (
     STEP_CONFIRM,
     STEP_REAGENTS,
     STEP_SAMPLES,
-    STEP_TEMPLATE,
     choose_template,
     click,
     open_wizard,
@@ -87,7 +87,6 @@ def reach_samples(
     app: QApplication, page: NewExperimentPage, name: str = "灵敏度复核 (2λ:1)"
 ) -> None:
     choose_template(app, page, name)
-    click(app, page.template_next)
     pass_reagents(app, page)
     click(app, page.reagent_next)
     assert page.current_step() == STEP_SAMPLES
@@ -232,7 +231,7 @@ def test_full_flow_starts_the_engine_with_the_selected_tubes(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
     page = open_wizard(qapp, window)
-    assert page.current_step() == STEP_TEMPLATE and not page.template_next.isEnabled()
+    assert page.current_step() == STEP_REAGENTS
     reach_samples(qapp, page)
 
     # 第 3 步：孔板默认选中模板管位；改为 10–27 号后编辑首个样品批号
@@ -255,7 +254,7 @@ def test_full_flow_starts_the_engine_with_the_selected_tubes(
     # 第 4 步：汇总，确认后启动
     assert page.current_step() == STEP_CONFIRM
     assert page.summary_table.row_count() == 18
-    assert page.confirm_start.isEnabled() and page.confirm_start.text() == "直接启动"
+    assert page.confirm_start.isEnabled() and page.confirm_start.text() == "启动"
     click(qapp, page.confirm_start)
     assert wait_for(qapp, lambda: window.current_route == "monitor", 30.0)
 
@@ -273,7 +272,7 @@ def test_full_flow_starts_the_engine_with_the_selected_tubes(
     assert stored.assignments[0].sample.batch_no == "S2611-01"
     assert stored.operator == "experimenter"
     # 向导回到干净的第一步；扫码、创建都留了审计
-    assert page.current_step() == STEP_TEMPLATE and not page.is_dirty()
+    assert page.current_step() == STEP_REAGENTS and not page.is_dirty()
     assert len(audit_actions(app_context, AuditAction.REAGENT_CHECKED)) >= 4
     assert any("创建试验" in d for d in audit_actions(app_context, AuditAction.EXPERIMENT_CREATED))
     app_context.engine.stop(window.session.user, "测试结束")  # type: ignore[union-attr]
@@ -284,23 +283,24 @@ def test_full_flow_starts_the_engine_with_the_selected_tubes(
 
 
 def test_templates_are_listed_with_type_and_count(qapp: QApplication, window: MainWindow) -> None:
+    from gelinspect.ui.pages.templates_page import TemplatesPage
+
+    sign_in(qapp, window, "experimenter")
+    assert window.navigate("templates")
+    tpage = window.page("templates")
+    assert isinstance(tpage, TemplatesPage)
+    names = [str(r["name"]) for r in tpage.list_table.model.rows]
+    for name in (
+        "灵敏度复核 (2λ:1)",
+        "干扰试验",
+        "半定量试验",
+        "限度试验",
+        "限度试验（复试）",
+        "通用检测（96 管）",
+    ):
+        assert name in names
     page = open_wizard(qapp, window)
-    options = {o.template.name: o for o in page._options}
-    assert len(options) == 6
-    for name, count in [
-        ("灵敏度复核 (2λ:1)", 18),
-        ("干扰试验", 28),
-        ("半定量试验", 20),
-        ("限度试验", 8),
-        ("限度试验（复试）", 10),
-        ("通用检测（96 管）", 96),
-    ]:
-        option = options[name]
-        assert f"{count} 管" in option.meta.text()
-        assert not hasattr(option, "badge")  # 没有“布局待确认”标记
     choose_template(qapp, page, "干扰试验")
-    assert page.template_next.isEnabled()
-    click(qapp, page.template_next)
     assert page.current_step() == STEP_REAGENTS and page.draft().expected_count == 28
 
 
@@ -316,10 +316,10 @@ def test_a_custom_template_made_by_the_admin_shows_up_in_the_wizard(
     )
     window.logout()
     page = open_wizard(qapp, window)
-    names = [o.template.name for o in page._options]
+    names = [t.template.name for t in page._templates]
     assert names[-1] == "我的限度"
-    custom = page._options[-1]
-    assert "自定义" in custom.meta.text()
+    custom = page._templates[-1]
+    assert not custom.builtin
 
 
 # ---------------------------------------------------------------------------- 步骤 2：试剂
@@ -338,7 +338,6 @@ def test_expired_or_unregistered_reagent_locks_the_flow_with_the_reason_and_audi
 ) -> None:
     page = open_wizard(qapp, window)
     choose_template(qapp, page, "灵敏度复核 (2λ:1)")
-    click(qapp, page.template_next)
     scan(qapp, page, ReagentKind.ENDOTOXIN, GOOD[ReagentKind.ENDOTOXIN])
     scan(qapp, page, ReagentKind.WATER, GOOD[ReagentKind.WATER])
     scan(qapp, page, ReagentKind.LAL_REAGENT, SAMPLE_CODES[key])
@@ -398,7 +397,6 @@ def test_wrong_kind_and_unreadable_codes_are_rejected_without_locking(
 ) -> None:
     page = open_wizard(qapp, window)
     choose_template(qapp, page, "限度试验")
-    click(qapp, page.template_next)
     scan(qapp, page, ReagentKind.WATER, SAMPLE_CODES["lal_valid"])  # 鲎试剂的码扫进了检查用水
     card = page.reagent_cards[ReagentKind.WATER]
     assert "不是检查用水" in card.message.text() and card.message.isVisibleTo(page)
@@ -413,7 +411,6 @@ def test_keyboard_wedge_scanner_enter_triggers_the_check(
 ) -> None:
     page = open_wizard(qapp, window)
     choose_template(qapp, page, "限度试验")
-    click(qapp, page.template_next)
     card = page.reagent_cards[ReagentKind.LAL_REAGENT]
     card.input.setFocus()
     QTest.keyClicks(card.input, SAMPLE_CODES["lal_valid"])  # 码打完但还没有回车：不触发
@@ -431,7 +428,7 @@ def test_keyboard_wedge_scanner_enter_triggers_the_check(
     assert page.reagent_cards[ReagentKind.ENDOTOXIN].scan() is None
     scan(qapp, page, ReagentKind.ENDOTOXIN, "  " + SAMPLE_CODES["endotoxin_valid"] + "  ")
     assert page.reagent_cards[ReagentKind.ENDOTOXIN].scan().valid  # type: ignore[union-attr]
-    # 示例码按钮（模拟配置）：点一下填入并校验
+    # 耗材库快捷填入按钮：点一下填入并校验
     water = page.reagent_cards[ReagentKind.WATER]
     sample_buttons = water.samples_box.count()
     assert sample_buttons == 1
@@ -443,12 +440,51 @@ def test_keyboard_wedge_scanner_enter_triggers_the_check(
     assert page.reagents_ok()
 
 
+def test_quick_fill_manual_consumable_and_disabled_state(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    session = app_context.services().auth.login("experimenter", "Gel@1234")
+    app_context.services().reagents.create_consumable(
+        session,
+        kind=ReagentKind.LAL_REAGENT,
+        product_code="GL-LAL-0.5",
+        batch_no="LALMAN01",
+        expiry_date=date(2028, 6, 30),
+        labeled_sensitivity=0.5,
+        raw_code="",
+    )
+    app_context.services().auth.logout(session)
+
+    page = open_wizard(qapp, window)
+    choose_template(qapp, page, "限度试验")
+
+    lal = page.reagent_cards[ReagentKind.LAL_REAGENT]
+    assert not lal.sensitivity_input.isReadOnly()
+    from PySide6.QtWidgets import QAbstractButton
+
+    buttons = [
+        item.widget()
+        for i in range(lal.samples_box.count())
+        if (item := lal.samples_box.itemAt(i)) is not None
+    ]
+    manual_btn = next(
+        b for b in buttons if isinstance(b, QAbstractButton) and "LALMAN01" in b.text()
+    )
+    click(qapp, manual_btn)
+    assert lal._mode == "manual"
+    assert lal.batch_input.text() == "LALMAN01"
+    assert lal.sensitivity_input.text() == "0.5"
+    assert lal.scan() is not None and lal.scan().valid  # type: ignore[union-attr]
+
+    lal.set_scan_enabled(False)
+    assert not manual_btn.isEnabled()
+
+
 def test_manual_reagent_mode_and_editing_invalidate_old_pass(
     qapp: QApplication, window: MainWindow
 ) -> None:
     page = open_wizard(qapp, window)
     choose_template(qapp, page, "限度试验")
-    click(qapp, page.template_next)
     card = page.reagent_cards[ReagentKind.LAL_REAGENT]
     scan(qapp, page, ReagentKind.LAL_REAGENT, SAMPLE_CODES["lal_valid"])
     original = card.scan()
@@ -556,12 +592,6 @@ def test_going_back_keeps_everything_that_was_entered(
     assert page.current_step() == STEP_REAGENTS and page.reagents_ok()
     lal = page.reagent_cards[ReagentKind.LAL_REAGENT]
     assert lal.scan() is not None and lal.result.batch.text() == "LAL2606A"
-    click(qapp, page.reagent_back)
-    assert page.current_step() == STEP_TEMPLATE
-    assert next(o for o in page._options if o.template.name == "灵敏度复核 (2λ:1)").property(
-        "selected"
-    )
-    click(qapp, page.template_next)
     click(qapp, page.reagent_next)
     assert page.current_step() == STEP_SAMPLES
     assert page.plate.selected_tubes() == list(range(20, 38))
@@ -796,15 +826,13 @@ def test_changing_the_template_asks_before_discarding_entered_samples(
         return False
 
     monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(decline))
-    click(qapp, page.change_template)
-    assert page.current_step() == STEP_TEMPLATE
-    choose_template(qapp, page, "限度试验（复试）")
-    assert asked == ["更换模板？"] and page.draft().template.name == "限度试验"  # type: ignore[union-attr]
+    retest = next(t.template for t in page._templates if t.template.name == "限度试验（复试）")
+    page.use_template(retest)
+    assert asked == ["离开新建实验向导？"] and page.draft().template.name == "限度试验"  # type: ignore[union-attr]
     monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(lambda *_a, **_k: True))
-    choose_template(qapp, page, "限度试验（复试）")
+    page.use_template(retest)
     assert page.draft().template.name == "限度试验（复试）"  # type: ignore[union-attr]
     assert page.draft().selected == list(range(1, 11))
-    assert page.reagents_ok()  # 试剂不受模板影响
 
 
 # ---------------------------------------------------------------------------- 离开确认
@@ -836,7 +864,7 @@ def test_leaving_an_unfinished_wizard_asks_for_confirmation(
     assert window.navigate("templates")  # 确认离开
     assert window.current_route == "templates"
     assert window.navigate("new")  # 回来是干净的第一步
-    assert page.current_step() == STEP_TEMPLATE and not page.is_dirty()
+    assert page.current_step() == STEP_REAGENTS and not page.is_dirty()
 
 
 def test_logging_out_with_an_unfinished_wizard_asks_too(
@@ -844,7 +872,7 @@ def test_logging_out_with_an_unfinished_wizard_asks_too(
 ) -> None:
     page = open_wizard(qapp, window)
     choose_template(qapp, page, "限度试验")
-    click(qapp, page.template_next)
+    page._draft.rows[0].batch_no = "LOT-MODIFIED"
     answers = iter([False, True])
     monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(lambda *_a, **_k: next(answers)))
     assert not window.logout() and window.session is not None
@@ -923,29 +951,40 @@ def test_save_template_and_start_uses_current_sparse_rows_and_reuses_saved_templ
         return int(QDialog.DialogCode.Accepted)
 
     monkeypatch.setattr(QInputDialog, "exec", accept_name)
-    page.confirm_save_start.click()
+    page.confirm_save_template.click()
     settle(qapp)
 
-    assert page._starting
-    assert page.confirm_start.text() == "直接启动"
-    assert len(saved_drafts) == len(requests) == len(started_ids) == 1
+    # 保存模板不启动试验
+    assert not page._starting
+    assert len(saved_drafts) == 1 and not requests and not started_ids
     [saved] = saved_drafts
-    [request] = requests
-    assert len(saved.items) == len(request.assignments) == 10
+    assert len(saved.items) == 10
     assert tuple(saved.tube_numbers or ()) == (1, *range(10, 19))
-    assert request.template_id == "custom.saved-wizard-template"
-    assert request.template_snapshot is not None
-    assert request.template_snapshot.template_id == request.template_id
+    assert saved.items[0].sample_batch_no == "BATCH-KEEP"
+
+    # 复制模板同样只保存副本不启动试验
+    page.confirm_copy_template.click()
+    settle(qapp)
+    assert len(saved_drafts) == 2 and not requests and not started_ids
+
+    # 点击“启动”自动保存自定义模板并启动试验
+    page.confirm_start.click()
+    settle(qapp)
+    assert page._starting
+    assert page.confirm_start.text() == "启动"
+    assert len(requests) == len(started_ids) == 1
+    [request] = requests
     assert next(a for a in request.assignments if a.tube_no == 1).batch_no == "BATCH-KEEP"
     assert page._draft.rows[0].batch_no == "BATCH-KEEP"
 
-    # 启动失败后点同一入口只重试启动，不重复保存或创建。
+    # 启动失败后点同一入口只重试启动，不重复创建。
     page._starting = False
     page._start_error = "模拟设备启动失败"
     page._render()
-    page.confirm_save_start.click()
+    assert page.confirm_start.text() == "重试启动"
+    page.confirm_start.click()
     settle(qapp)
-    assert len(saved_drafts) == len(requests) == 1
+    assert len(requests) == 1
     assert started_ids == ["experiment-saved-template", "experiment-saved-template"]
 
 
@@ -979,7 +1018,7 @@ def test_save_template_cancel_or_failure_never_starts_experiment(
         "exec",
         lambda _dialog: int(QDialog.DialogCode.Rejected),
     )
-    page._save_template_and_start()
+    page._save_template_only()
     assert not saves and not creates and not starts
 
     monkeypatch.setattr(
@@ -987,7 +1026,7 @@ def test_save_template_cancel_or_failure_never_starts_experiment(
         "exec",
         lambda _dialog: int(QDialog.DialogCode.Accepted),
     )
-    page._save_template_and_start()
+    page._save_template_only()
     assert len(saves) == 1
     assert not creates and not starts and not page._starting
 
@@ -1013,46 +1052,57 @@ def test_saved_launch_permission_requires_template_management(
     page.set_session(window.session)
     page._draft.choose_template(BUILTIN_TEMPLATES[ExperimentType.LIMIT])
     assert page.can_start() and page.confirm_start.isEnabled()
-    assert not page.confirm_save_start.isEnabled()
-    assert page.confirm_save_start.toolTip() == "需要模板管理、创建和启动权限"
+    assert not page.confirm_save_template.isEnabled()
+    assert not page.confirm_copy_template.isEnabled()
+    assert page.confirm_save_template.toolTip() == "需要模板管理权限"
     page.deleteLater()
 
 
-def test_save_template_button_requires_effective_template_changes(
-    qapp: QApplication,
-    window: MainWindow,
-    monkeypatch: pytest.MonkeyPatch,
+def test_template_full_persistence_restores_steps_and_reverifies_expired_reagents(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
-    page = open_wizard(qapp, window, "admin")
-    page._draft.choose_template(LIMIT)
-    page._show_step(STEP_CONFIRM)
-    assert not page.confirm_save_start.isEnabled()
+    from gelinspect.domain.templates import TemplateReagentPreset
+    from gelinspect.services.template_service import TemplateItemInput
 
-    page._draft.rows[0].batch_no = "BATCH-ONLY"
-    page._draft.sort_rows("tube_no", reverse=True)
-    page._render()
-    assert not page.confirm_save_start.isEnabled()
-
-    calls: list[TemplateDraft] = []
-    monkeypatch.setattr(
-        page._services.templates,
-        "create_template",
-        lambda _session, draft: calls.append(draft),
+    session = app_context.services().auth.login("admin", "Gel@1234")
+    saved = app_context.services().templates.create_template(
+        session,
+        TemplateDraft(
+            name="含过期试剂模板",
+            experiment_type=ExperimentType.LIMIT,
+            items=(
+                TemplateItemInput(
+                    sample_name="供试品X",
+                    role=TubeRole.TEST,
+                    lambda_multiple=1.0,
+                    sample_batch_no="SX-01",
+                ),
+            ),
+            tube_numbers=(1,),
+            reagent_presets=(
+                TemplateReagentPreset(
+                    kind=ReagentKind.LAL_REAGENT,
+                    mode="scan",
+                    raw_code=SAMPLE_CODES["lal_expired"],
+                    product_code="GL-LAL-0.25",
+                    batch_no="LAL2501B",
+                    expiry_date=date(2026, 1, 31),
+                    labeled_sensitivity=0.25,
+                ),
+            ),
+            mvd=120.0,
+            endotoxin_limit=0.25,
+        ),
     )
-    page._save_template_and_start()
-    assert not calls and page._created_id is None
+    app_context.services().auth.logout(session)
 
-    page._draft.rows[0].name = "更改样品名"
-    page._render()
-    assert page.confirm_save_start.isEnabled()
-
-    blank_draft = replace(LIMIT, template_id="draft.blank-configuration")
-    page._draft.choose_template(blank_draft)
-    page._render()
-    assert page.confirm_save_start.isEnabled()
-    page._draft.clear_selection()
-    page._render()
-    assert not page.confirm_save_start.isEnabled()
+    page = open_wizard(qapp, window, "admin")
+    page.use_template(saved)
+    settle(qapp)
+    assert page._draft.mvd == 120.0 and page._draft.endotoxin_limit == 0.25
+    assert page._draft.rows[0].batch_no == "SX-01"
+    lal_scan = page.reagent_cards[ReagentKind.LAL_REAGENT].scan()
+    assert lal_scan is not None and not lal_scan.valid and lal_scan.locks
 
 
 def test_save_template_change_detection_uses_effective_values_not_row_order(
@@ -1156,12 +1206,19 @@ def test_confirm_actions_are_grouped_on_the_right_at_common_window_widths(
             window.resize(width, 828)
             settle(qapp)
             back_x = page.confirm_back.mapTo(page, QPoint(0, 0)).x()
-            save_pos = page.confirm_save_start.mapTo(page, QPoint(0, 0))
+            save_pos = page.confirm_save_template.mapTo(page, QPoint(0, 0))
+            copy_pos = page.confirm_copy_template.mapTo(page, QPoint(0, 0))
             start_pos = page.confirm_start.mapTo(page, QPoint(0, 0))
             assert back_x < save_pos.x()
-            assert save_pos.y() == start_pos.y()
-            assert save_pos.x() + page.confirm_save_start.width() + 24 <= start_pos.x()
-            assert page.confirm_save_start.width() >= page.confirm_save_start.sizeHint().width()
+            assert save_pos.y() == copy_pos.y() == start_pos.y()
+            assert save_pos.x() + page.confirm_save_template.width() <= copy_pos.x()
+            assert copy_pos.x() + page.confirm_copy_template.width() <= start_pos.x()
+            assert (
+                page.confirm_save_template.width() >= page.confirm_save_template.sizeHint().width()
+            )
+            assert (
+                page.confirm_copy_template.width() >= page.confirm_copy_template.sizeHint().width()
+            )
             assert page.confirm_start.width() >= page.confirm_start.sizeHint().width()
             assert start_pos.x() + page.confirm_start.width() <= page.width()
     finally:
@@ -1203,7 +1260,7 @@ def test_experiment_group_users_can_open_the_wizard(qapp: QApplication, window: 
     for username, allowed in (("experimenter", True), ("analyst", True), ("admin", True)):
         sign_in(qapp, window, username)
         assert window.navigate("new") is allowed, username
-        assert window.shell.toolbar.button("new_experiment").isEnabled() is allowed
+        assert window.shell.toolbar.button("templates").isEnabled() is allowed
         if allowed:
             assert window.current_route == "new"
         else:
@@ -1233,8 +1290,9 @@ def test_without_the_run_permission_the_confirm_button_is_disabled(
     assert not page.reagent_cards[ReagentKind.WATER].input.isEnabled()
     assert not page.confirm_start.isEnabled()
     assert page.confirm_start.toolTip() == "当前角色无此权限"
-    assert not page.confirm_save_start.isEnabled()
-    assert page.confirm_save_start.toolTip() == "需要模板管理、创建和启动权限"
+    assert not page.confirm_save_template.isEnabled()
+    assert not page.confirm_copy_template.isEnabled()
+    assert page.confirm_save_template.toolTip() == "需要模板管理权限"
     page.deleteLater()
 
 
@@ -1281,12 +1339,12 @@ def test_reediting_configuration_preserves_source_and_current_sample_text(
 
     monkeypatch.setattr(TemplateEditorDialog, "exec", save_dialog)
     monkeypatch.setattr(ConfirmDialog, "ask", lambda *_args, **_kwargs: True)
-    page._configure_selected()
+    page._open_tube_editor(page.draft().template)
     first = page.draft().template
     assert first is not None and page.draft().source_template_id == LIMIT.template_id
     page.draft().rows[0].name = "样品最新值"
     page._sync_samples()
-    page._configure_selected()
+    page._open_tube_editor(page.draft().template)
     request = page.draft().to_request()
     assert dialogs == 2
     assert request.source_template_id == LIMIT.template_id
@@ -1356,7 +1414,7 @@ def test_save_template_and_start_rejects_invalidated_draft(
     page._draft.set_selected([])
     called: list[bool] = []
     monkeypatch.setattr(QInputDialog, "exec", lambda _dialog: called.append(True))
-    page._save_template_and_start()
+    page._save_template_only()
     assert called == []
     assert page._created_id is None
     assert page._confirm_error is not None
@@ -1393,27 +1451,12 @@ def test_admin_blank_template_saves_and_is_selected_via_dialog(
             dialog.reject()
 
     QTimer.singleShot(0, fill_dialog)
-    QTest.mouseClick(page.blank_button, Qt.MouseButton.LeftButton)
+    page._configure_blank()
     assert not errors, errors
     template = page.draft().template
     assert template is not None and template.template_id.startswith("custom.")
     stored = app_context.database.templates.get(template.template_id)
     assert stored is not None and [item.sample_name for item in stored.items] == ["one", "two"]
-    assert any(
-        option.template.template_id == template.template_id and option.property("selected")
-        for option in page._options
-    )
-    page._load_templates()
-    assert any(
-        option.template.template_id == template.template_id and option.property("selected")
-        for option in page._options
-    )
-    assert page.template_next.isEnabled()
-    settle(qapp, 8)
-    screenshot_dir = os.environ.get("GELINSPECT_UI_SCREENSHOTS")
-    if screenshot_dir:
-        assert window.grab().save(str(Path(screenshot_dir) / "template-selected.png"))
-    click(qapp, page.template_next)
     assert page.current_step() == STEP_REAGENTS
 
 
@@ -1476,7 +1519,7 @@ def test_blank_template_save_failure_stays_open_and_retry_saves_once(
             dialog.reject()
 
     QTimer.singleShot(0, fill_dialog)
-    QTest.mouseClick(page.blank_button, Qt.MouseButton.LeftButton)
+    page._configure_blank()
     assert not errors, errors
     assert attempts == ["Retry template", "Retry template"]
     matches = [
@@ -1485,3 +1528,72 @@ def test_blank_template_save_failure_stays_open_and_retry_saves_once(
         if info.template.name == "Retry template"
     ]
     assert len(matches) == 1 and page.draft().template == matches[0].template
+
+
+def test_template_editor_preserves_step2_to_4_fields_and_reagent_clear_resets_mode(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from gelinspect.domain.templates import TemplateReagentPreset
+    from gelinspect.services.template_service import TemplateItemInput
+
+    session = app_context.auth.login("admin", "Gel@1234")
+    tpl = app_context.templates.create_template(
+        session,
+        TemplateDraft(
+            name="含预设与批号",
+            experiment_type=ExperimentType.LIMIT,
+            items=(
+                TemplateItemInput(sample_name="样品A", sample_batch_no="SB-001"),
+                TemplateItemInput(sample_name="样品B", sample_batch_no="SB-002"),
+            ),
+            tube_numbers=(1, 2),
+            reagent_presets=(
+                TemplateReagentPreset(
+                    kind=ReagentKind.WATER,
+                    mode="manual",
+                    product_code="W-01",
+                    batch_no="WAT2607A",
+                ),
+            ),
+            mvd=1280.0,
+            endotoxin_limit=0.25,
+        ),
+    )
+    editor = TemplateEditorDialog(
+        lambda d: app_context.templates.update_template(session, tpl.template_id, d),
+        initial=TemplateDraft(
+            name=tpl.name,
+            experiment_type=tpl.experiment_type,
+            items=tuple(
+                TemplateItemInput(
+                    sample_name=i.sample_name,
+                    sample_batch_no=i.sample_batch_no,
+                    role=i.role,
+                    dilution_factor=i.dilution_factor,
+                    spiked_endotoxin=i.spiked_endotoxin,
+                    lambda_multiple=i.lambda_multiple,
+                )
+                for i in tpl.items
+            ),
+            tube_numbers=(1, 2),
+            reagent_presets=tpl.reagent_presets,
+            mvd=tpl.mvd,
+            endotoxin_limit=tpl.endotoxin_limit,
+        ),
+        editing=True,
+    )
+    editor.name.setText("改名后仍保留")
+    saved_draft = editor.draft()
+    assert saved_draft.mvd == 1280.0 and saved_draft.endotoxin_limit == 0.25
+    assert saved_draft.reagent_presets == tpl.reagent_presets
+    assert [i.sample_batch_no for i in saved_draft.items] == ["SB-001", "SB-002"]
+    editor.deleteLater()
+
+    page = open_wizard(qapp, window)
+    card = page.reagent_cards[ReagentKind.WATER]
+    card.set_mode("manual")
+    card.batch_input.setText("WAT2607A")
+    card.clear()
+    assert card._mode == "scan"
+    assert card.batch_input.text() == ""
+    assert card.input.text() == ""

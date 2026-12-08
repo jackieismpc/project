@@ -153,10 +153,8 @@ def test_full_review_flow_from_wizard_to_signable(
         assert result.reviewed_interpretation is Interpretation.POSITIVE
         assert result.reviewed_by == "experimenter" and result.review_note == f"复核意见 {number}"
         assert result.auto_interpretation is Interpretation.PENDING_REVIEW  # 算法结果不被覆盖
-        assert (
-            "检测结果：" in detail.verdict_title.text()
-            and "复核结论：阳性" in detail.verdict_title.text()
-        )
+        assert detail.verdict_title.text() == "阳性（人工）"
+        assert "机器原判：" in detail.verdict_sub.text()
         # 提交后按钮保持选中状态，显示复核结果
         assert detail.positive_button.isChecked() and not detail.negative_button.isChecked()
     final = context.database.experiments.get(experiment_id)
@@ -169,6 +167,20 @@ def test_full_review_flow_from_wizard_to_signable(
     reopened = window.page("monitor")
     assert isinstance(reopened, MonitorPage)
     assert wait_for(qapp, lambda: "已完成" in reopened.badge.text())
+    reviewed_tube = pending[0]
+    assert reopened.plate.is_reviewed(reviewed_tube)
+    reviewed_row = next(
+        index
+        for index, item in enumerate(reopened.view_model.tubes)  # type: ignore[union-attr]
+        if item.tube_no == reviewed_tube
+    )
+    result_col = next(
+        i for i, col in enumerate(reopened.table.model.columns) if col.key == "result"
+    )
+    assert (
+        reopened.table.model.data(reopened.table.model.index(reviewed_row, result_col))
+        == "阳性（人工）"
+    )
 
 
 def check_judgment(
@@ -189,4 +201,15 @@ def check_judgment(
     assert guide.isVisible()
     assert [r[1] for r in guide.mapping_rows] == ["阳性", "待复核", "阴性"]
     guide.close()
+    settle(qapp)
+
+
+def test_default_judgment_guide_maps_partially_gelled_to_positive(qapp: QApplication) -> None:
+    """默认映射下，判读依据对话框将部分凝固展示为阳性。"""
+    from gelinspect.domain.interpretation import GelStateMapping
+    from gelinspect.ui.pages.judgment_guide import JudgmentGuideDialog
+
+    guide = JudgmentGuideDialog(GelStateMapping())
+    assert [r[1] for r in guide.mapping_rows] == ["阳性", "阳性", "阴性"]
+    guide.deleteLater()
     settle(qapp)

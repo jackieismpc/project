@@ -58,6 +58,8 @@ class VerifyFailure(StrEnum):
     """签名证书不是本机信任的那张。"""
     NO_LOCAL_CERTIFICATE = "no_local_certificate"
     """本机还没有签名证书，无法判断证书是否可信。"""
+    REVOKED = "revoked"
+    """该报告版本已取消签署，不再有效。"""
 
 
 @dataclass(frozen=True, slots=True)

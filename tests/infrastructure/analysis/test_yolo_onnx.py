@@ -215,8 +215,8 @@ def test_analyzer_lifecycle_and_all_status_branches(
     assert by_no[2].features.delta_area_pct is None
 
     assert by_no[3].status is TubeAnalysisStatus.GEL_MISSING
-    assert by_no[3].state is GelState.NOT_GELLED
-    assert by_no[3].message == "未检测到凝胶，判为阴性"
+    assert by_no[3].state is None
+    assert by_no[3].message == "未检测到凝胶，需人工复核"
     assert by_no[3].masks is not None
     assert "crop_paths" in by_no[3].features.extra
 
@@ -454,7 +454,7 @@ def test_end_to_end_pipeline_engine_yolo_onnx_and_media_service(
     ctx = build_app_context(cfg)
     try:
         assert isinstance(ctx.analyzer, YoloOnnxAnalyzer)
-        session = ctx.auth.login("analyst", "12345678")
+        session = ctx.auth.login("analyst", "Gel@1234")
         tpl = ctx.templates.get_template(session, "builtin.limit").template
         draft = ExperimentDraft()
         draft.choose_template(tpl)

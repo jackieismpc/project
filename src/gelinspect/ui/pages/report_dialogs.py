@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QPlainTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -148,7 +149,9 @@ class SignDialog(QDialog):
         )
         self._password_label.setText(self.tr("登录密码"))
         self._note.setText(
-            self.tr("签署后试验的结果和复核将被锁定，生成带数字签名的 PDF，不能撤销。")
+            self.tr(
+                "签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。"
+            )
         )
         self.cancel_button.setText(self.tr("取消"))
         self.ok_button.setText(self.tr("签署"))
@@ -163,6 +166,138 @@ class SignDialog(QDialog):
         Args:
             event: 事件。
         """
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate()
+
+
+class UnsignDialog(QDialog):
+    """取消签署对话框：填写原因并验证当前操作员登录密码。"""
+
+    def __init__(
+        self,
+        apply: Callable[[str, str], None],
+        *,
+        subject: str,
+        operator: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        """创建取消签署弹窗。
+
+        Args:
+            apply: 执行取消签署的回调，参数为 ``(password, reason)``。
+            subject: 试验标识。
+            operator: 当前操作员显示名称。
+            parent: 父控件。
+        """
+        super().__init__(parent)
+        self._apply = apply
+        self._subject = subject
+        self._operator = operator
+        self._error_factory: ErrorFactory | None = None
+        self.setProperty("role", "dialog")
+        self.setModal(True)
+        self.setMinimumWidth(460)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(12)
+        self._title = Label("", "h2")
+        self._intro = Label("", "body")
+        self._intro.setWordWrap(True)
+        self._reason_label = Label("", "lab")
+        self.reason_edit = QPlainTextEdit()
+        self.reason_edit.setFixedHeight(88)
+        self._password_label = Label("", "lab")
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password.setMinimumHeight(44)
+        self.error_label = Label("", "danger")
+        self.error_label.setWordWrap(True)
+        self.error_label.setVisible(False)
+        self._note = Label("", "meta")
+        self._note.setWordWrap(True)
+        for widget in (
+            self._title,
+            self._intro,
+            self._reason_label,
+            self.reason_edit,
+            self._password_label,
+            self.password,
+            self.error_label,
+            self._note,
+        ):
+            layout.addWidget(widget)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        buttons.addStretch(1)
+        self.cancel_button = Button("", ButtonVariant.SECONDARY)
+        self.ok_button = Button("", ButtonVariant.DANGER)
+        self.cancel_button.clicked.connect(self.reject)
+        self.ok_button.clicked.connect(self._submit)
+        self.password.returnPressed.connect(self._submit)
+        buttons.addWidget(self.cancel_button)
+        buttons.addWidget(self.ok_button)
+        layout.addLayout(buttons)
+        self.retranslate()
+        self.reason_edit.setFocus()
+
+    def _submit(self) -> None:
+        reason = self.reason_edit.toPlainText().strip()
+        if not reason:
+            self._show(lambda: self.tr("请填写取消签署的原因"))
+            self.reason_edit.setFocus()
+            return
+        password = self.password.text()
+        if not password:
+            self._show(lambda: self.tr("请输入当前登录密码"))
+            self.password.setFocus()
+            return
+        self.error_label.setVisible(False)
+        self.ok_button.setEnabled(False)
+        try:
+            self._apply(password, reason)
+        except (AuthError, ServiceError, StorageBusyError) as error:
+            self.password.clear()
+            self._show(partial(_error_text, error))
+            self.ok_button.setEnabled(True)
+            return
+        self.password.clear()
+        self.accept()
+
+    def _show(self, factory: ErrorFactory) -> None:
+        self._error_factory = factory
+        self.error_label.setText(factory())
+        self.error_label.setVisible(True)
+
+    def retranslate(self) -> None:
+        """按当前语言刷新全部文字。"""
+        self.setWindowTitle(self.tr("取消签署"))
+        self._title.setText(self.tr("取消签署"))
+        self._intro.setText(
+            self.tr(
+                "{operator} 即将取消 {subject} 的已签署状态。请填写原因并输入登录密码确认。"
+            ).format(operator=self._operator, subject=self._subject)
+        )
+        self._reason_label.setText(self.tr("取消签署原因（必填）"))
+        self.reason_edit.setPlaceholderText(self.tr("例如：发现单管人工复核有误，需要退回修改"))
+        self._password_label.setText(self.tr("登录密码"))
+        self._note.setText(
+            self.tr(
+                "原签署 PDF 与审计记录将完整保留；取消后试验退回已完成状态，"
+                "可重新复核并签署新版本。"
+            )
+        )
+        self.cancel_button.setText(self.tr("取消"))
+        self.ok_button.setText(self.tr("确认取消签署"))
+        for button in (self.cancel_button, self.ok_button):
+            button.setAccessibleName(button.text())
+        if self._error_factory is not None:
+            self.error_label.setText(self._error_factory())
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        """语言切换时刷新文字。"""
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()

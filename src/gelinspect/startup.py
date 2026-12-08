@@ -265,11 +265,7 @@ def resolve_runtime_paths(
                 selected_config = (
                     preset
                     if preset is not None and preset.is_file()
-                    else (
-                        Path(selection["config_path"])
-                        if selection.get("config_path")
-                        else None
-                    )
+                    else (Path(selection["config_path"]) if selection.get("config_path") else None)
                 )
             else:
                 selected_config = (
@@ -383,8 +379,10 @@ def run_gui(
     from gelinspect.ui.i18n import LanguageManager, MemoryLanguageSettings, detect_system_language
     from gelinspect.ui.theme.stylesheet import apply_theme
     from gelinspect.ui.widgets.app_shell import MemoryShellSettings
+    from gelinspect.ui.widgets.util import install_wheel_guard
 
     apply_theme(qapp)
+    install_wheel_guard(qapp)
     language = LanguageManager(
         qapp,
         settings=MemoryLanguageSettings() if smoke_test else None,

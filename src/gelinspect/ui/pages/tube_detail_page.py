@@ -30,6 +30,7 @@ from gelinspect.domain.enums import Interpretation, TubeAnalysisStatus
 from gelinspect.domain.judgment import JudgmentBasis, Thresholds, read_judgment
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import row_label, tube_to_position
+from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.errors import ServiceError
@@ -309,9 +310,7 @@ class TubeDetailPage(QWidget):
         self._tube_no = 0
         self._images: TubeImages | None = None
         self._runner = BackgroundRunner(self)
-        self._token: int | None = None
         self._pick: Interpretation | None = None
-        self._submitted_note = ""
         self._guide_dialog: JudgmentGuideDialog | None = None
 
         self.setProperty("role", "root")
@@ -667,7 +666,7 @@ class TubeDetailPage(QWidget):
         post_flip = _is_post_flip_span(self._result())
         crop_paths = _tube_crop_paths(self._result())
         tube_mask_paths = _tube_mask_paths(self._result())
-        self._token = self._runner.submit(
+        self._runner.submit(
             lambda: self._services.media.tube_images(
                 session,
                 experiment_id,
@@ -802,20 +801,21 @@ class TubeDetailPage(QWidget):
         if reviewed is not None:
             self.mark.set_state(interpretation_state(reviewed))
             self.verdict_title.setText(
-                self.tr("检测结果：{algo} · 复核结论：{human}").format(
-                    algo=algorithm, human=interpretation_label(reviewed)
+                self.tr("{human}（人工）").format(human=interpretation_label(reviewed))
+            )
+            self.verdict_sub.setText(
+                self.tr("机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准").format(
+                    algo=algorithm,
+                    auto=interpretation_label(result.auto_interpretation),
                 )
             )
-            self.verdict_sub.setText(self.tr("已人工复核，以人工结论为准；算法原始结果保留"))
         else:
             self.mark.set_state(interpretation_state(result.auto_interpretation))
-            self.verdict_title.setText(algorithm)
+            self.verdict_title.setText(interpretation_label(result.auto_interpretation))
             if result.needs_review:
-                sub = self.tr("检测结果 · 需要人工复核后才能签署")
+                sub = self.tr("机器判读：{algo} · 需要人工复核后才能签署").format(algo=algorithm)
             else:
-                sub = self.tr("检测结果 · {v}").format(
-                    v=interpretation_label(result.auto_interpretation)
-                )
+                sub = self.tr("机器判读 · {algo}").format(algo=algorithm)
             self.verdict_sub.setText(sub)
         basis = read_judgment(result.features)
         self.score_bar.set_value(result.score)
@@ -982,7 +982,9 @@ class TubeDetailPage(QWidget):
     def _render_review(self) -> None:
         result = self._result()
         can_review = self._session is not None and self._session.can(Permission.RESULT_REVIEW)
-        editable = can_review and result is not None
+        signed = self._view is not None and self._view.state is ExperimentState.SIGNED
+        stopped = self._view is not None and self._view.state is ExperimentState.STOPPED
+        editable = can_review and result is not None and not signed and not stopped
         for widget in (
             self.positive_button,
             self.negative_button,
@@ -991,7 +993,11 @@ class TubeDetailPage(QWidget):
         ):
             widget.setEnabled(editable)
         hint = ""
-        if result is None:
+        if signed:
+            hint = self.tr("报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。")
+        elif stopped:
+            hint = self.tr("实验已停止，禁止人工复核。")
+        elif result is None:
             hint = self.tr("这支试管还没有分析结果，不能复核")
         elif not can_review:
             hint = self.tr("当前角色没有复核权限，只有分析员可以复核")

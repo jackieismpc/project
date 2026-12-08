@@ -80,11 +80,13 @@ class UsersPage(QWidget):
         self.reset_button = Button("", ButtonVariant.SECONDARY, icon="key-round")
         self.role_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
         self.toggle_button = Button("", ButtonVariant.SECONDARY)
+        self.signature_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
         self.rule_note = Label("", "meta")
         self.rule_note.setWordWrap(True)
         actions.addWidget(self.reset_button)
         actions.addWidget(self.role_button)
         actions.addWidget(self.toggle_button)
+        actions.addWidget(self.signature_button)
         actions.addStretch(1)
         self.users_card.body.addLayout(actions)
         self.users_card.body.addWidget(self.rule_note)
@@ -103,6 +105,7 @@ class UsersPage(QWidget):
         self.reset_button.clicked.connect(self.request_reset_password)
         self.role_button.clicked.connect(self.request_change_role)
         self.toggle_button.clicked.connect(self.request_delete_user)
+        self.signature_button.clicked.connect(self.request_own_signature)
         self.users_table.selectionChanged.connect(self._update_buttons)
         self.retranslate()
 
@@ -179,6 +182,7 @@ class UsersPage(QWidget):
                     "name": name,
                     "role": role_label(user.role),
                     "state": state,
+                    "signature": (self.tr("已设置") if user.signature_path else self.tr("未设置")),
                     "groups": join_items(
                         group_label(g) for g in PermissionGroup if g in user.permission_groups
                     ),
@@ -222,6 +226,10 @@ class UsersPage(QWidget):
         self.toggle_button.setEnabled(manageable and not is_self)
         self.toggle_button.setToolTip(self.tr("不能删除自己的账号") if is_self else "")
         self.toggle_button.setText(self.tr("删除用户"))
+        self.signature_button.setEnabled(is_self)
+        self.signature_button.setToolTip(
+            "" if is_self else self.tr("仅可编辑本人的电子签名，不能修改他人签名")
+        )
 
     # ------------------------------------------------------------------ 操作
 
@@ -336,6 +344,19 @@ class UsersPage(QWidget):
         self._toast(self.tr("已删除 {name}"), record.user.username)
         return True
 
+    def request_own_signature(self) -> None:
+        """仅当选中本人行时，打开自己的电子签名管理弹窗。"""
+        session = self._session
+        record = self.selected()
+        if session is None or record is None or record.user.user_id != session.user.user_id:
+            return
+        from gelinspect.ui.pages.signature_dialog import SignatureDialog
+
+        dialog = SignatureDialog(self._services, session, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
+            self.refresh()
+            self._toast(self.tr("已更新 {name} 的电子签名"), session.user.username)
+
     def _show_credentials(self, issued: CredentialIssue) -> None:
         CredentialDialog(issued.user.username, issued.temporary_password, parent=self).exec()
 
@@ -367,6 +388,7 @@ class UsersPage(QWidget):
             Column("name", self.tr("显示名称")),
             Column("role", self.tr("角色")),
             Column("state", self.tr("状态")),
+            Column("signature", self.tr("电子签名")),
             Column("groups", self.tr("已授权权限组")),
         ]
 
@@ -381,6 +403,7 @@ class UsersPage(QWidget):
         self.users_card.set_title(self.tr("账号"))
         self.reset_button.setText(self.tr("重置密码"))
         self.role_button.setText(self.tr("授予／剥夺权限…"))
+        self.signature_button.setText(self.tr("我的电子签名"))
         self.rule_note.setText(
             self.tr(
                 "不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。"

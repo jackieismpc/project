@@ -123,7 +123,18 @@ def test_results_workbook_contains_samples_and_review_without_experiment_conclus
         for r in tubes.iter_rows(min_row=2)
         if r[columns.index("复核状态")].value == "reviewed"
     ]
-    assert reviewed and all(r["复核人"] == "analyst" and r["复核备注"] == "复核" for r in reviewed)
+    unreviewed = [
+        dict(zip(columns, [c.value for c in r], strict=True))
+        for r in tubes.iter_rows(min_row=2)
+        if r[columns.index("复核状态")].value != "reviewed"
+    ]
+    assert reviewed and all(
+        r["复核人"] == "analyst"
+        and r["复核备注"] == "复核"
+        and str(r["最终判读"]).endswith("（人工）")
+        for r in reviewed
+    )
+    assert unreviewed and all("（人工）" not in str(r["最终判读"]) for r in unreviewed)
     assert first["管号"] == 1 and first["排"] == "Row01"
 
 

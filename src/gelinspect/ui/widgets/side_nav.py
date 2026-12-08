@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QEvent, QRectF, QSize, Qt, Signal
@@ -47,11 +47,9 @@ def _nav(key: str, label: str, icon: str) -> NavEntry:
 
 DEFAULT_NAV: tuple[NavEntry, ...] = (
     _nav("dashboard", str(QT_TRANSLATE_NOOP("SideNav", "工作台")), "layout-dashboard"),
-    _nav("new", str(QT_TRANSLATE_NOOP("SideNav", "新建实验")), "circle-plus"),
-    _nav("history", str(QT_TRANSLATE_NOOP("SideNav", "历史记录")), "history"),
+    _nav("history", str(QT_TRANSLATE_NOOP("SideNav", "实验记录")), "history"),
     _nav("templates", str(QT_TRANSLATE_NOOP("SideNav", "模板管理")), "columns-2"),
     _nav("reagents", str(QT_TRANSLATE_NOOP("SideNav", "试剂记录")), "flask-conical"),
-    _nav("reports", str(QT_TRANSLATE_NOOP("SideNav", "报告中心")), "file-text"),
     _nav("settings", str(QT_TRANSLATE_NOOP("SideNav", "设置")), "settings"),
     _nav("audit", str(QT_TRANSLATE_NOOP("SideNav", "审计追踪")), "text-align-start"),
     _nav("users", str(QT_TRANSLATE_NOOP("SideNav", "用户管理")), "user"),
@@ -79,6 +77,7 @@ class NavItem(QAbstractButton):
         self.setMinimumHeight(current_tokens().space.touch)
         self._hover = False
         self._denied_reason = ""
+        self._running_locked = False
         self.retranslate()
 
     def retranslate(self) -> None:
@@ -86,7 +85,12 @@ class NavItem(QAbstractButton):
         label = QCoreApplication.translate("SideNav", self.entry.label)
         self.setText(label)
         self.setAccessibleName(label)
-        self.setToolTip(self._denied_reason and colon(label, self._denied_reason))
+        reason = self._denied_reason or (
+            QCoreApplication.translate("SideNav", "实验运行中不可访问")
+            if self._running_locked
+            else ""
+        )
+        self.setToolTip(reason and colon(label, reason))
 
     def set_denied(self, denied: bool) -> None:
         """标记当前角色无权进入：置灰并禁用，提示原因。
@@ -97,7 +101,14 @@ class NavItem(QAbstractButton):
         self._denied_reason = (
             QCoreApplication.translate("SideNav", "当前角色无此权限") if denied else ""
         )
-        self.setEnabled(not denied)
+        self.setEnabled(not self._denied_reason and not self._running_locked)
+        self.retranslate()
+        self.update()
+
+    def set_running_locked(self, locked: bool) -> None:
+        """标记实验运行期间临时禁用。"""
+        self._running_locked = locked
+        self.setEnabled(not self._denied_reason and not self._running_locked)
         self.retranslate()
         self.update()
 
@@ -355,6 +366,12 @@ class SideNav(QFrame):
             item.set_denied(key in denied)
             if key == "users":
                 item.setVisible(key not in denied)
+
+    def set_running_locked(self, locked_keys: Iterable[str]) -> None:
+        """实验运行期间临时禁用指定导航项。"""
+        locked = set(locked_keys)
+        for key, item in self._items.items():
+            item.set_running_locked(key in locked)
 
     def _on_clicked(self, key: str) -> None:
         """处理点击：先更新选中，再通知激活。

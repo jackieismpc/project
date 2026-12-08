@@ -43,6 +43,7 @@ EXPECTED_TRANSITIONS = {
     (S.PENDING_REVIEW, E.REVIEW_COMPLETED): S.COMPLETED,
     (S.COMPLETED, E.REOPEN_REVIEW): S.PENDING_REVIEW,
     (S.COMPLETED, E.SIGN): S.SIGNED,
+    (S.SIGNED, E.UNSIGN): S.COMPLETED,
     (S.FAULTED, E.RESUME_INCUBATION): S.INCUBATING,
     (S.FAULTED, E.RESUME_READING): S.READING,
     (S.FAULTED, E.RESUME_ANALYSIS): S.ANALYZING,
@@ -80,7 +81,7 @@ def test_every_state_is_reachable_from_draft() -> None:
 
 
 def test_terminal_states_accept_no_events() -> None:
-    assert set(TERMINAL_STATES) == {S.SIGNED, S.STOPPED}
+    assert set(TERMINAL_STATES) == {S.STOPPED}
     for state in TERMINAL_STATES:
         assert allowed_events(state) == frozenset()
 

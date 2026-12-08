@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
-from gelinspect.domain.enums import AuditAction, ReagentCheckStatus, ReagentKind
+from gelinspect.domain.enums import AuditAction, ReagentCheckStatus, ReagentKind, Role
+from gelinspect.domain.permissions import PermissionGroup
 from gelinspect.interfaces.storage import PageRequest
 from gelinspect.interfaces.traceability import ReagentInput
 from gelinspect.services.auth import PermissionDeniedError
+from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.reagent_service import ReagentService, ScanOutcome
+from gelinspect.services.user_service import UserService
 from simulation.reagents import SAMPLE_CODES, SimReagentRegistry, SimTraceabilityClient
 
 from .conftest import NOW, Stack, build_stack
@@ -246,3 +249,124 @@ def test_sample_codes_and_government_placeholder(stack: Stack) -> None:
     )
     status = wired.government_status()
     assert status.configured and not status.enabled
+
+
+def test_consumables_library_crud_permissions_and_verification_fallback(stack: Stack) -> None:
+    manager = stack.login("experimenter")
+    admin = stack.login("admin")
+    UserService(stack.auth, stack.database).create_user(
+        admin,
+        username="viewer_only",
+        display_name="只读观察员",
+        role=Role.USER,
+        permission_groups=frozenset({PermissionGroup.VIEW}),
+        password="Gel@1234",
+    )
+    viewer = stack.auth.login("viewer_only", "Gel@1234")
+
+    # 扫码直接录入
+    created = stack.reagents.create_consumable_from_scan(
+        manager,
+        "GL-LAL-0.5|LALNEW01|lal_reagent|20270831|0001",
+        manufacturer="测试厂商",
+        note="库内新增",
+    )
+    assert created.batch_no == "LALNEW01" and created.kind is ReagentKind.LAL_REAGENT
+    assert created.manufacturer == "测试厂商"
+
+    # 重复批号禁止创建
+    with pytest.raises(ServiceError) as dup:
+        stack.reagents.create_consumable(
+            manager,
+            kind=ReagentKind.LAL_REAGENT,
+            product_code="GL-LAL-0.5",
+            batch_no="LALNEW01",
+            expiry_date=date(2027, 8, 31),
+        )
+    assert dup.value.code is ServiceErrorCode.CONSUMABLE_DUPLICATE
+
+    # 编辑耗材（补充标示灵敏度）
+    updated = stack.reagents.update_consumable(
+        manager,
+        created.consumable_id,
+        kind=ReagentKind.LAL_REAGENT,
+        product_code="GL-LAL-0.5",
+        batch_no="LALNEW01",
+        expiry_date=date(2027, 8, 31),
+        labeled_sensitivity=0.5,
+        raw_code=created.raw_code,
+        manufacturer="测试厂商B",
+        note="已更新",
+    )
+    assert updated.labeled_sensitivity == 0.5 and updated.manufacturer == "测试厂商B"
+
+    # 只读用户可查看但不可增删改
+    items = stack.reagents.list_consumables(viewer)
+    assert len(items) == 1 and items[0].consumable_id == created.consumable_id
+    assert stack.reagents.get_consumable(viewer, created.consumable_id).batch_no == "LALNEW01"
+    with pytest.raises(PermissionDeniedError):
+        stack.reagents.create_consumable(
+            viewer,
+            kind=ReagentKind.WATER,
+            product_code="GL-BET-W",
+            batch_no="WATNEW01",
+            expiry_date=date(2028, 1, 1),
+        )
+    with pytest.raises(PermissionDeniedError):
+        stack.reagents.delete_consumable(viewer, created.consumable_id)
+
+    # 耗材库作为回退：未在外部备案清单但存在于耗材库且未过期时可以通过
+    scan_ok = stack.reagents.scan(
+        manager,
+        "GL-LAL-0.5|LALNEW01|lal_reagent|20270831|0001",
+        expected_kind=ReagentKind.LAL_REAGENT,
+    )
+    assert scan_ok.valid and scan_ok.labeled_sensitivity == 0.5
+
+    # 已过期的耗材库记录绝不允许通过
+    expired = stack.reagents.create_consumable(
+        manager,
+        kind=ReagentKind.WATER,
+        product_code="GL-BET-W",
+        batch_no="WATOLD01",
+        expiry_date=date(2025, 1, 1),
+        raw_code="GL-BET-W|WATOLD01|water|20250101|0001",
+    )
+    assert [
+        c.batch_no for c in stack.reagents.quick_fill_consumables(viewer, ReagentKind.LAL_REAGENT)
+    ] == ["LALNEW01"]
+    assert stack.reagents.quick_fill_consumables(viewer, ReagentKind.WATER) == []
+    scan_expired = stack.reagents.scan(manager, expired.raw_code, expected_kind=ReagentKind.WATER)
+    assert not scan_expired.valid and scan_expired.outcome is ScanOutcome.EXPIRED
+
+    # 手动输入未来效期也不能绕过耗材库已过期批次
+    from gelinspect.interfaces.traceability import ReagentInput
+
+    manual_bypass = stack.reagents.evaluate_input(
+        ReagentInput(
+            mode="manual",
+            product_code="GL-BET-W",
+            batch_no="WATOLD01",
+            expiry_date=date(2099, 1, 1),
+        ),
+        ReagentKind.WATER,
+    )
+    assert not manual_bypass.valid and manual_bypass.outcome is ScanOutcome.EXPIRED
+
+    # 非有限灵敏度（nan / inf）必须被拒绝
+    for bad_val in (float("nan"), float("inf")):
+        with pytest.raises(ServiceError) as bad_sens:
+            stack.reagents.create_consumable(
+                manager,
+                kind=ReagentKind.LAL_REAGENT,
+                product_code="GL-LAL-0.5",
+                batch_no="LALNAN01",
+                expiry_date=date(2027, 8, 31),
+                labeled_sensitivity=bad_val,
+            )
+        assert bad_sens.value.code is ServiceErrorCode.INVALID_INPUT
+
+    # 删除与审计追踪
+    stack.reagents.delete_consumable(manager, expired.consumable_id)
+    assert len(stack.reagents.list_consumables(viewer)) == 1
+    assert len(stack.audit(AuditAction.CONSUMABLE_CHANGED)) >= 4

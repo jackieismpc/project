@@ -23,6 +23,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -59,6 +60,9 @@ class UserRow(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    signature_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    signature_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signature_updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
 
 class TemplateRow(Base):
@@ -77,6 +81,11 @@ class TemplateRow(Base):
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     deleted_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reagent_presets_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default="[]"
+    )
+    mvd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    endotoxin_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class TemplateItemRow(Base):
@@ -93,6 +102,9 @@ class TemplateItemRow(Base):
     dilution_factor: Mapped[float | None] = mapped_column(Float, nullable=True)
     spiked_endotoxin: Mapped[float | None] = mapped_column(Float, nullable=True)
     lambda_multiple: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sample_batch_no: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="", server_default=""
+    )
 
 
 class ExperimentRow(Base):
@@ -204,6 +216,33 @@ class ReagentCheckRow(Base):
     experiment_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class ConsumableRow(Base):
+    """耗材库表。"""
+
+    __tablename__ = "consumables"
+    __table_args__ = (
+        UniqueConstraint("kind", "batch_no", name="uq_consumables_kind_batch"),
+        Index("ix_consumables_kind_updated", "kind", "updated_at"),
+    )
+
+    consumable_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    product_code: Mapped[str] = mapped_column(String(128), nullable=False)
+    batch_no: Mapped[str] = mapped_column(String(128), nullable=False)
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    labeled_sensitivity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    raw_code: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    manufacturer: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="", server_default=""
+    )
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    created_by: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="", server_default=""
+    )
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
 class MediaPurgeRow(Base):
     """受控媒体保留清理的持久结果。"""
 
@@ -307,6 +346,11 @@ class ReportRow(Base):
     content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     supersedes_report_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revocation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signer_signature_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    signer_signature_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AuditEventRow(Base):

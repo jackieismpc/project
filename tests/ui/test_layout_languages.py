@@ -373,7 +373,6 @@ def test_wizard_steps_fit(
     page = open_wizard(qapp, window)
     assert overflow_report(window) == [], "步骤 1"
     choose_template(qapp, page, "灵敏度复核 (2λ:1)")
-    click(qapp, page.template_next)
     scan(qapp, page, ReagentKind.LAL_REAGENT, SAMPLE_CODES["lal_expired"])
     assert page.is_locked()
     from gelinspect.ui.widgets.dialog import NoticeDialog

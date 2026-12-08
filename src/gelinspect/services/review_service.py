@@ -126,6 +126,17 @@ class ReviewService:
                 ServiceErrorCode.EXPERIMENT_NOT_FOUND,
                 id=experiment_id,
             )
+        if experiment.state is ExperimentState.SIGNED:
+            raise ServiceError(
+                "报告已签署锁定，禁止人工复核；如需修改请先取消签署",
+                ServiceErrorCode.EXPERIMENT_SIGNED,
+            )
+        if experiment.state is ExperimentState.STOPPED:
+            raise ServiceError(
+                "已停止的实验禁止人工复核",
+                ServiceErrorCode.REVIEW_NOT_ALLOWED,
+                state=experiment.state.value,
+            )
         if tube_no not in experiment.results:
             raise ServiceError(
                 f"管号 {tube_no} 没有结果", ServiceErrorCode.TUBE_NOT_FOUND, tube=tube_no
@@ -180,7 +191,9 @@ class ReviewService:
                 # BEGIN IMMEDIATE 使此处读取与后续写入处于同一写事务，比较完整复核历史，
                 # 防止同管覆盖和重复审计。
                 persisted = uow.experiments.get(experiment_id)
-                if persisted is None or review_snapshot(persisted) != expected_reviews:
+                if persisted is None or persisted.state is ExperimentState.SIGNED:
+                    raise StateConflictError(f"试验 {experiment_id} 已签署锁定")
+                if review_snapshot(persisted) != expected_reviews:
                     raise StateConflictError(f"试验 {experiment_id} 的复核历史已被其他操作修改")
                 uow.experiments.save_results(experiment_id, [reviewed])
                 if completed_now and experiment.completed_at is not None:

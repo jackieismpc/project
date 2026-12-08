@@ -97,14 +97,23 @@ def test_selected_template_can_be_sent_to_new_experiment(
     qapp: QApplication, window: MainWindow
 ) -> None:
     page = open_templates(qapp, window, "experimenter")
+    assert page.use_button.text() == "运行"
+    assert page.blank_run_button.text() == "空白配置运行"
     select_row(qapp, page, "限度试验")
     selected = page.selected()
     assert selected is not None
-    page.use_template_requested.connect(window._use_template_in_experiment)
     click(qapp, page.use_button)
     wizard = window.page("new")
     assert window.current_route == "new" and isinstance(wizard, NewExperimentPage)
     assert wizard.draft().template == selected.template
+    assert wizard.reagent_back.text() == "返回模板管理"
+    click(qapp, wizard.reagent_back)
+    assert window.current_route == "templates"
+
+    page.set_running_locked(True)
+    assert not page.use_button.isEnabled() and not page.blank_run_button.isEnabled()
+    page.set_running_locked(False)
+    assert page.use_button.isEnabled() and page.blank_run_button.isEnabled()
 
 
 def test_builtin_templates_are_read_only_but_can_be_copied(

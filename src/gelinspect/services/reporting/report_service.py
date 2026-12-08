@@ -3,8 +3,8 @@
 * 每个入口先校验权限：预览和验签需要 ``report_view``，打印需要 ``report_print``，
   签署需要 ``experiment_sign``，导出需要 ``data_export``。UI 不碰数据库，只通过这里取数据。
 * **签署**是一个原子操作：任一步失败都不留下半成品，试验状态不变（见 :meth:`ReportService.sign`）。
-* 已签署的原件保留；后续人工复核或语言变更生成独立修订版并重新签署。
-  同一份签名文件可以反复导出。
+* 已签署的原件保留且禁止直接修改；如需调整须先取消签署，之后方可重新复核并签署新修订版。
+  同一份有效签名文件可以反复导出。
 * 签名是本地自签证书的，只能“防篡改”，没有第三方 CA 的法律效力。
 """
 
@@ -21,7 +21,7 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
 from io import BytesIO
 from pathlib import Path
@@ -91,7 +91,6 @@ _STARTED_MARK = f"{ExperimentState.READY.value} → {ExperimentState.INCUBATING.
 """审计里“开始孵育”那条状态变化的开头，与监控页取开始时间的方式一致。"""
 THUMBNAIL_LONG_SIDE = 900
 """8 连图缩略图的长边（像素）。"""
-_SAFE = re.compile(r"[^A-Za-z0-9_.-]")
 
 
 class Signer(Protocol):
@@ -281,10 +280,6 @@ def bgr_to_qimage(image: NDArray[np.uint8]) -> QImage:
     return QImage(rgb.data, width, height, width * 3, QImage.Format.Format_RGB888).copy()
 
 
-def _safe_part(value: str, limit: int = 40) -> str:
-    return _SAFE.sub("_", value)[:limit] or "_"
-
-
 class ReportService:
     """报告的预览、签署、验签、打印记录和导出。"""
 
@@ -349,11 +344,6 @@ class ReportService:
             holder: 新的权利人名称。
         """
         self._holder = holder
-
-    @property
-    def images_available(self) -> bool:
-        """是否能附 8 连图（有媒体服务）。"""
-        return self._media is not None
 
     def certificate_info(self, session: Session | None) -> tuple[str, str] | None:
         """本机签名证书的主题和 SHA-256 指纹（不会生成证书）。
@@ -457,22 +447,6 @@ class ReportService:
             )
         return tuple(items)
 
-    def signed_reports(self, session: Session | None, *, limit: int = 200) -> list[ReportRecord]:
-        """已签署的报告，新的在前。
-
-        Args:
-            session: 调用者的会话，需要 ``report_view`` 权限。
-            limit: 最多条数。
-
-        Returns:
-            报告记录。
-
-        Raises:
-            PermissionDeniedError: 没有权限。
-        """
-        self._auth.authorize(session, Permission.REPORT_VIEW)
-        return self._storage.reports.list_recent(signed_only=True, limit=limit)
-
     # ------------------------------------------------------------------ 预览
 
     def preview(
@@ -504,15 +478,18 @@ class ReportService:
         self._auth.authorize(session, Permission.REPORT_VIEW)
         experiment = self._load(experiment_id)
         record = self._latest_signed(experiment_id)
-        allow_revision = (
-            record is not None
-            and experiment.state is ExperimentState.SIGNED
-            and (
-                language.value != record.language
-                or self._has_reviews_after(experiment, record.signed_at, record)
+        sig_png: bytes | None = None
+        sig_sha256: str | None = None
+        if record is not None and experiment.state is ExperimentState.SIGNED:
+            sig_png = self._read_signature_bytes(
+                record.signer_signature_path, expected_sha256=record.signer_signature_sha256
             )
+            sig_sha256 = record.signer_signature_sha256 if sig_png is not None else None
+        section = self._section(
+            experiment,
+            signer_signature_png=sig_png,
+            signer_signature_sha256=sig_sha256,
         )
-        section = self._section(experiment)
         images: dict[str, tuple[RowImagePair, ...]] = {}
         if self._wants_images(with_images) and session is not None:
             images[experiment_id] = self._images(session, experiment_id)
@@ -524,15 +501,15 @@ class ReportService:
             signed_at=experiment.signed_at,
             images=images,
         )
+        blocks = list(signing_blocks(experiment))
+        if not blocks and session is not None and self._load_user_signature(session.user) is None:
+            blocks.append(SigningBlock(SigningBlocker.SIGNATURE_MISSING))
         return ReportPreview(
             document=document,
             texts=ReportTexts(language),
             scope=ReportScope.EXPERIMENT,
             experiment_id=experiment_id,
-            blocks=signing_blocks(
-                experiment,
-                allow_signed_revision=allow_revision,
-            ),
+            blocks=tuple(blocks),
             record=record,
             digest=document.content_digest(),
         )
@@ -624,20 +601,19 @@ class ReportService:
         user = self._auth.authorize(session, Permission.EXPERIMENT_SIGN)
         assert session is not None
         experiment = self._load(experiment_id)
-        latest = self._latest_signed(experiment_id)
-        is_revision = experiment.state is ExperimentState.SIGNED
-        language_revision = latest is not None and language.value != latest.language
-        has_new_review = latest is not None and self._has_reviews_after(
-            experiment, latest.signed_at, latest
-        )
-        if is_revision and (latest is None or not (has_new_review or language_revision)):
+        if experiment.state is ExperimentState.SIGNED:
             raise SigningNotAllowedError((SigningBlock(SigningBlocker.ALREADY_SIGNED),))
-        blocks = signing_blocks(
-            experiment,
-            allow_signed_revision=is_revision,
-        )
+        blocks = list(signing_blocks(experiment))
+        signer_sig = self._load_user_signature(user)
+        if signer_sig is None:
+            blocks.append(SigningBlock(SigningBlocker.SIGNATURE_MISSING))
         if blocks:
-            raise SigningNotAllowedError(blocks)
+            raise SigningNotAllowedError(tuple(blocks))
+        assert signer_sig is not None
+        sig_path, sig_sha256, sig_png = signer_sig
+        latest = self._latest_signed(experiment_id)
+        is_revision = False
+        has_new_review = False
         self._auth.confirm_password(session, password, purpose="签署")
         before = experiment.state
         now = self._clock()
@@ -667,7 +643,12 @@ class ReportService:
         try:
             if self._wants_images(with_images):
                 images[experiment_id] = self._images(session, experiment_id)
-            section = self._section(experiment, signer=user)
+            section = self._section(
+                experiment,
+                signer=user,
+                signer_signature_png=sig_png,
+                signer_signature_sha256=sig_sha256,
+            )
             document = ReportDocument(
                 scope=ReportScope.EXPERIMENT,
                 sections=(section,),
@@ -678,8 +659,11 @@ class ReportService:
             )
             texts = ReportTexts(language)
             directory = experiment_dir(self._data_dir, "reports", experiment_id)
-            revision = (latest.revision + 1) if is_revision and latest is not None else 1
-            name = f"{experiment_id}_rev{revision}.pdf" if is_revision else f"{experiment_id}.pdf"
+            all_reports = self._storage.reports.list_for_experiment(experiment_id)
+            max_rev = max((item.revision for item in all_reports), default=0)
+            revision = max_rev + 1
+            prior_report = max(all_reports, key=lambda item: item.revision, default=None)
+            name = f"{experiment_id}_rev{revision}.pdf" if revision > 1 else f"{experiment_id}.pdf"
             signed, pages, identity = self._render_and_sign(
                 document,
                 texts,
@@ -713,7 +697,9 @@ class ReportService:
             certificate_sha256=identity.fingerprint,
             content_sha256=document.content_digest(),
             revision=revision,
-            supersedes_report_id=latest.report_id if is_revision and latest is not None else None,
+            supersedes_report_id=prior_report.report_id if prior_report is not None else None,
+            signer_signature_path=sig_path,
+            signer_signature_sha256=sig_sha256,
         )
         events = [
             audit_event(
@@ -739,14 +725,21 @@ class ReportService:
             with self._storage.unit_of_work() as uow:
                 uow.experiments.update_state(experiment_id, experiment.state, expected=before)
                 current = uow.experiments.get(experiment_id)
-                if current is None or review_snapshot(current) != review_snapshot(experiment):
-                    # 复核可在状态仍为已完成/已签署时进行；必须比较复核历史，
-                    # 才能阻止并发复核后仍提交旧内容生成的报告。
-                    raise StateConflictError(f"试验 {experiment_id} 的复核历史已在签署期间改变")
+                if (
+                    current is None
+                    or review_snapshot(current) != review_snapshot(experiment)
+                    or current.mvd != experiment.mvd
+                    or current.endotoxin_limit != experiment.endotoxin_limit
+                ):
+                    # 必须比较复核历史和实验级限值（MVD/内毒素限值），
+                    # 才能阻止并发修改后仍提交旧内容生成的报告。
+                    raise StateConflictError(f"试验 {experiment_id} 的内容已在签署期间改变")
                 # 状态和复核历史都可能不变（例如同一签署状态下的双语修订），
                 # 因此还要确认最新签署版本没有在本次渲染期间被其他操作推进。
                 current_signed = [
-                    item for item in uow.reports.list_for_experiment(experiment_id) if item.signed
+                    item
+                    for item in uow.reports.list_for_experiment(experiment_id)
+                    if item.signed and item.revoked_at is None
                 ]
                 current_latest = max(current_signed, key=lambda item: item.revision, default=None)
                 expected_version = None if latest is None else (latest.report_id, latest.revision)
@@ -795,6 +788,88 @@ class ReportService:
             raise
         verification = verify_pdf_bytes(signed, identity.certificate, expected_sha256=record.sha256)
         return SignedReport(record=record, path=final, pages=pages, verification=verification)
+
+    def unsign(
+        self,
+        session: Session | None,
+        experiment_id: str,
+        password: str,
+        *,
+        reason: str,
+    ) -> Experiment:
+        """验证登录密码后取消签署，将试验退回已完成状态并完整记入审计。
+
+        历史已签署 PDF 与报告记录均保留不删除，并标记取消签署元数据。
+
+        Args:
+            session: 当前会话，需要 ``experiment_sign`` 权限。
+            experiment_id: 试验标识。
+            password: 当前操作员登录密码。
+            reason: 取消签署原因（必填）。
+
+        Returns:
+            状态已回退为 ``COMPLETED`` 的试验对象。
+
+        Raises:
+            PermissionDeniedError: 没有签署权限。
+            InvalidCredentialsError: 密码错误。
+            ServiceError: 原因未填、试验不存在、未处于已签署状态或状态冲突。
+            StorageBusyError: 数据库正忙。
+        """
+        user = self._auth.authorize(session, Permission.EXPERIMENT_SIGN)
+        assert session is not None
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise ServiceError("取消签署原因必填", ServiceErrorCode.REVIEW_NOTE_REQUIRED)
+        if len(clean_reason) > 1000:
+            raise ServiceError("取消签署原因过长", ServiceErrorCode.REVIEW_NOTE_REQUIRED, max=1000)
+        experiment = self._load(experiment_id)
+        if experiment.state is not ExperimentState.SIGNED:
+            raise ServiceError(
+                "试验当前未处于已签署状态，无法取消签署",
+                ServiceErrorCode.SIGN_CONFLICT,
+            )
+        self._auth.confirm_password(session, password, purpose="取消签署")
+        before = experiment.state
+        previous_signer = experiment.signed_by or "-"
+        now = self._clock()
+        experiment.unsign()
+        try:
+            with self._storage.unit_of_work() as uow:
+                uow.experiments.update_state(experiment_id, experiment.state, expected=before)
+                uow.experiments.clear_signature(experiment_id)
+                revoked = uow.reports.revoke_for_experiment(
+                    experiment_id,
+                    revoked_by=user.username,
+                    revoked_at=now,
+                    reason=clean_reason,
+                )
+                revoked_ids = "、".join(f"{r.report_id}(v{r.revision})" for r in revoked) or "-"
+                uow.audit.append_many(
+                    [
+                        audit_event(
+                            user,
+                            AuditAction.EXPERIMENT_UNSIGNED,
+                            f"取消签署 {experiment_id}：原签署人 {previous_signer}，"
+                            f"撤销报告 {revoked_ids}；原因：{clean_reason}",
+                            experiment_id,
+                            now,
+                        ),
+                        audit_event(
+                            user,
+                            AuditAction.EXPERIMENT_STATE_CHANGED,
+                            f"{before.value} → {experiment.state.value}（unsign）："
+                            f"操作人 {user.username}；原因：{clean_reason}",
+                            experiment_id,
+                            now,
+                        ),
+                    ]
+                )
+        except StateConflictError as exc:
+            raise ServiceError(
+                "试验状态已被其他操作改变，请刷新后重试", ServiceErrorCode.SIGN_CONFLICT
+            ) from exc
+        return experiment
 
     # ------------------------------------------------------------------ 验签
 
@@ -869,7 +944,15 @@ class ReportService:
                 else:
                     trusted = self._keystore.trusted_certificate()
                     local = verify_pdf_bytes(pdf, trusted)
-                    if local.ok:
+                    if local.ok and record.revoked_at is not None:
+                        status = "invalid"
+                        reason = (
+                            f"PDF数字签名完整，但对应报告（第 {record.revision} 版）已于 "
+                            f"{record.revoked_at.astimezone().strftime('%Y-%m-%d %H:%M')} "
+                            f"由 {record.revoked_by or '-'} 取消签署"
+                            f"（原因：{record.revocation_reason or '-'}）"
+                        )
+                    elif local.ok:
                         status = "valid"
                         reason = (
                             f"数字签名有效，对应实验 {record.experiment_id} 的报告"
@@ -944,6 +1027,12 @@ class ReportService:
             result = verify_pdf_bytes(
                 data, self._keystore.trusted_certificate(), expected_sha256=record.sha256
             )
+            if record.revoked_at is not None and VerifyFailure.REVOKED not in result.failures:
+                result = replace(
+                    result,
+                    ok=False,
+                    failures=(*result.failures, VerifyFailure.REVOKED),
+                )
         self._audit_verification(user, record.experiment_id, path.name, result)
         return result
 
@@ -996,8 +1085,10 @@ class ReportService:
         """
         user = self._auth.authorize(session, Permission.DATA_EXPORT)
         record = self._storage.reports.get(report_id)
-        if record is None or not record.signed:
-            raise ServiceError(f"报告不存在：{report_id}", ServiceErrorCode.REPORT_NOT_FOUND)
+        if record is None or not record.signed or record.revoked_at is not None:
+            raise ServiceError(
+                f"报告不存在或已取消签署：{report_id}", ServiceErrorCode.REPORT_NOT_FOUND
+            )
         data = self._read_checked(record)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(data)
@@ -1060,7 +1151,23 @@ class ReportService:
             record = self._storage.reports.get(report_id)
             if record is None or not record.signed:
                 failures.append(ExportFailure(report_id, "not_found"))
-                rows.append([report_id, "", "", "", "", "", "", "", "", "", "not_found"])
+                rows.append([report_id, "", "", "", "", "", "", "", "not_found"])
+                continue
+            if record.revoked_at is not None:
+                failures.append(ExportFailure(report_id, "revoked"))
+                rows.append(
+                    [
+                        record.report_id,
+                        record.experiment_id or "",
+                        "",
+                        record.sha256,
+                        record.signed_by or "",
+                        record.signed_at.isoformat() if record.signed_at else "",
+                        record.language,
+                        record.content_sha256 or "",
+                        "revoked",
+                    ]
+                )
                 continue
             name = _unique_name(Path(record.path).name, used)
             status = "ok"
@@ -1152,42 +1259,9 @@ class ReportService:
         signed = [
             record
             for record in self._storage.reports.list_for_experiment(experiment_id)
-            if record.signed
+            if record.signed and record.revoked_at is None
         ]
         return max(signed, key=lambda item: item.revision, default=None)
-
-    def _has_reviews_after(
-        self,
-        experiment: Experiment,
-        signed_at: datetime | None,
-        latest_signed: ReportRecord | None,
-    ) -> bool:
-        if signed_at is None:
-            return False
-        review_page = self._storage.audit.query(
-            AuditQuery(experiment_id=experiment.experiment_id, action=AuditAction.TUBE_REVIEWED),
-            PageRequest(limit=1),
-        )
-        signature_page = self._storage.audit.query(
-            AuditQuery(
-                experiment_id=experiment.experiment_id, action=AuditAction.EXPERIMENT_SIGNED
-            ),
-            PageRequest(limit=1),
-        )
-        if (
-            review_page.items
-            and signature_page.items
-            and latest_signed is not None
-            and latest_signed.signed_at == signature_page.items[0].event.occurred_at
-        ):
-            # 审计序号表示操作先后，不受系统时钟同秒或回拨影响。
-            return review_page.items[0].seq > signature_page.items[0].seq
-        # 较早或不完整的审计数据可能缺少其中一类事件，此时谨慎回退到时间戳判断。
-        return any(
-            entry.reviewed_at > signed_at
-            for result in experiment.results.values()
-            for entry in result.review_history
-        )
 
     def _display_name(self, username: str | None) -> str | None:
         if username is None:
@@ -1205,7 +1279,43 @@ class ReportService:
         ]
         return min(times) if times else None
 
-    def _section(self, experiment: Experiment, *, signer: User | None = None) -> ExperimentSection:
+    def _read_signature_bytes(
+        self, rel_path: str | None, *, expected_sha256: str | None = None
+    ) -> bytes | None:
+        if not rel_path:
+            return None
+        path = Path(rel_path)
+        resolved = path if path.is_absolute() else self._data_dir / path
+        if not resolved.is_file():
+            return None
+        try:
+            data = resolved.read_bytes()
+        except OSError:
+            return None
+        if expected_sha256 is not None and hashlib.sha256(data).hexdigest() != expected_sha256:
+            _log.warning("电子签名文件哈希不匹配：%s", resolved)
+            return None
+        return data
+
+    def _load_user_signature(self, user: User) -> tuple[str, str, bytes] | None:
+        fresh = self._storage.users.get(user.user_id) or user
+        if not fresh.signature_path or not fresh.signature_sha256:
+            return None
+        png = self._read_signature_bytes(
+            fresh.signature_path, expected_sha256=fresh.signature_sha256
+        )
+        if png is None:
+            return None
+        return fresh.signature_path, fresh.signature_sha256, png
+
+    def _section(
+        self,
+        experiment: Experiment,
+        *,
+        signer: User | None = None,
+        signer_signature_png: bytes | None = None,
+        signer_signature_sha256: str | None = None,
+    ) -> ExperimentSection:
         signer_name = (
             signer.display_name if signer is not None else self._display_name(experiment.signed_by)
         )
@@ -1215,6 +1325,8 @@ class ReportService:
             signer_name=signer_name,
             started_at=self._started_at(experiment.experiment_id),
             temperature_range=self._storage.telemetry.temperature_range(experiment.experiment_id),
+            signer_signature_png=signer_signature_png,
+            signer_signature_sha256=signer_signature_sha256,
         )
 
     def _wants_images(self, flag: bool | None) -> bool:

@@ -224,8 +224,7 @@ def _assign_to_slots(
             best_dist[hole] = dist
 
     return {
-        slot.tube_no: by_hole.get(slot.position_in_row, (None, None, None))
-        for slot in slots_sorted
+        slot.tube_no: by_hole.get(slot.position_in_row, (None, None, None)) for slot in slots_sorted
     }
 
 
@@ -266,9 +265,9 @@ def _load_tube_mask_or_zeros(
         return None
     if raw.shape == target_shape:
         return raw
-    return LetterboxTransform.fit(
-        (int(raw.shape[0]), int(raw.shape[1])), target_shape
-    ).apply_mask(raw)
+    return LetterboxTransform.fit((int(raw.shape[0]), int(raw.shape[1])), target_shape).apply_mask(
+        raw
+    )
 
 
 def _tube_mask_paths(tube: TubeCorrespondenceEntry | None) -> dict[str, str] | None:

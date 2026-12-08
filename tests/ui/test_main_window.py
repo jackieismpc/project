@@ -42,7 +42,7 @@ def test_starts_on_the_login_page_with_demo_accounts(window: MainWindow) -> None
         "experimenter",
         "analyst",
     ]
-    assert window.shell.toolbar.button("new_experiment").isEnabled() is False
+    assert window.shell.toolbar.button("templates").isEnabled() is False
 
 
 def test_account_and_reagent_helpers_are_available_by_default(
@@ -67,7 +67,7 @@ def test_account_and_reagent_helpers_are_available_by_default(
         settle(qapp)
         wizard = win.page("new")
         assert isinstance(wizard, NewExperimentPage)
-        assert all(card._samples for card in wizard.reagent_cards.values())
+        assert all(card._consumables for card in wizard.reagent_cards.values())
     finally:
         win.close()
 
@@ -164,12 +164,10 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
             "admin",
             {
                 "dashboard",
-                "new",
                 "templates",
                 "audit",
                 "users",
                 "settings",
-                "reports",
                 "history",
                 "reagents",
                 "about",
@@ -180,9 +178,7 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
             "experimenter",
             {
                 "dashboard",
-                "new",
                 "templates",
-                "reports",
                 "history",
                 "reagents",
                 "settings",
@@ -196,9 +192,7 @@ def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
                 "dashboard",
                 "audit",
                 "history",
-                "reports",
                 "templates",
-                "new",
                 "reagents",
                 "settings",
                 "about",
@@ -223,7 +217,7 @@ def test_entries_follow_the_role(
     # 快捷栏与权限矩阵一致
     toolbar = window.shell.toolbar
     for action_id, permission in {
-        "new_experiment": Permission.EXPERIMENT_CREATE,
+        "templates": Permission.TEMPLATE_VIEW,
     }.items():
         assert toolbar.action(action_id).isEnabled() is (
             window.session is not None and window.session.can(permission)
@@ -239,12 +233,8 @@ def test_navigating_to_a_forbidden_page_is_refused(qapp: QApplication, window: M
 
 def test_quick_actions_navigate_to_their_pages(qapp: QApplication, window: MainWindow) -> None:
     sign_in(qapp, window, "experimenter")
-    window.shell.toolbar.action("new_experiment").trigger()
-    assert window.current_route == "new"
-    window.shell.navigationRequested.emit("templates")
+    window.shell.toolbar.action("templates").trigger()
     assert window.current_route == "templates"
-    window.shell.toolbar.action("reports").trigger()
-    assert window.current_route == "reports"
     window.shell.toolbar.action("history").trigger()
     assert window.current_route == "history"
     settings_button = window.shell.toolbar.button("instrument_settings")
@@ -392,7 +382,7 @@ def test_idle_lock_keeps_the_session_and_unlock_restores_it(
     assert screen_of(window) is Screen.LOCK
     assert window.lock_page.mode() is LoginMode.LOCKED
     assert window.session is not None and window.session.locked
-    assert not window.shell.toolbar.action("new_experiment").isEnabled()
+    assert not window.shell.toolbar.action("templates").isEnabled()
     window.lock_page.password.setText("wrong-password")
     window.lock_page.submit_button.click()
     assert screen_of(window) is Screen.LOCK
@@ -401,7 +391,7 @@ def test_idle_lock_keeps_the_session_and_unlock_restores_it(
     window.lock_page.submit_button.click()
     assert screen_of(window) is Screen.SHELL
     assert window.current_route == "templates"
-    assert window.shell.toolbar.action("new_experiment").isEnabled()
+    assert window.shell.toolbar.action("templates").isEnabled()
     assert audit_details(app_context, AuditAction.SCREEN_LOCKED, "experimenter")
     assert audit_details(app_context, AuditAction.SCREEN_UNLOCKED, "experimenter")
 
@@ -453,6 +443,10 @@ def test_default_idle_timeout_is_fifteen_minutes(
         animations_enabled=False,
     )
     assert win.idle._timeout_s == 900
+    win.apply_idle_lock_minutes(5)
+    assert win.idle._timeout_s == 300
+    win.apply_idle_lock_minutes(0)
+    assert win.idle._timeout_s == 0
     win.bridge.close()
     win.deleteLater()
 
@@ -563,3 +557,46 @@ def test_forced_password_change_still_applies_to_an_account_marked_for_it(
     settle(qapp)
     assert screen_of(window) is Screen.SHELL
     assert window.session is not None and not window.session.must_change_password
+
+
+def test_running_experiment_blocks_logout_and_settings_and_pins_return_button(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from gelinspect.ui.pages.monitor_page import MonitorPage
+    from tests.services.engine_helpers import ready_experiment
+
+    sign_in(qapp, window, "admin")
+    session = window.session
+    assert session is not None
+    app_context.database.experiments.save(ready_experiment(range(1, 9), "EXP-GUARD"))
+    app_context.engine.start("EXP-GUARD", session.user)
+    window._on_experiment_started("EXP-GUARD")
+    settle(qapp)
+
+    # 禁止退出登录、设置、用户管理、新建实验
+    assert not window.logout()
+    assert not window.navigate("settings")
+    assert not window.navigate("users")
+    assert not window.navigate("new")
+    assert not window.shell.toolbar._user_actions["logout"].isEnabled()
+    assert not window.shell.toolbar._actions["instrument_settings"].isEnabled()
+
+    # 锁屏允许，但锁屏页禁止退出登录
+    window.lock_screen()
+    assert screen_of(window) is Screen.LOCK
+    assert not window.lock_page.logout_button.isEnabled()
+    window.lock_page.password.setText("Gel@1234")
+    window.lock_page.submit_button.click()
+    assert screen_of(window) is Screen.SHELL
+
+    # 切到工作台后，“返回当前实验”按钮置顶可见且不进溢出菜单，点击回到运行中的实验
+    assert window.navigate("dashboard")
+    assert "current_experiment" not in window.shell.toolbar.overflow_ids()
+    assert window.shell.toolbar._actions["current_experiment"].isVisible()
+    assert window.shell.toolbar._actions["current_experiment"].text() == "返回当前实验"
+    window.shell.toolbar._actions["current_experiment"].trigger()
+    monitor = window.page("monitor")
+    assert isinstance(monitor, MonitorPage) and monitor.experiment_id == "EXP-GUARD"
+
+    app_context.engine.stop(session.user)
+    app_context.engine.wait(30.0)

@@ -40,11 +40,10 @@ from gelinspect.ui.pages.about import AboutPage
 from gelinspect.ui.pages.audit_page import AuditPage
 from gelinspect.ui.pages.auth_pages import ChangePasswordDialog, LoginMode, LoginPage, SetupPage
 from gelinspect.ui.pages.dashboard import DashboardPage
-from gelinspect.ui.pages.history_page import HistoryPage
 from gelinspect.ui.pages.monitor_page import MonitorPage
 from gelinspect.ui.pages.new_experiment import NewExperimentPage
 from gelinspect.ui.pages.reagents_page import ReagentsPage
-from gelinspect.ui.pages.reports_page import ReportsPage
+from gelinspect.ui.pages.records_page import RecordsPage
 from gelinspect.ui.pages.settings_page import SettingsPage
 from gelinspect.ui.pages.templates_page import TemplatesPage
 from gelinspect.ui.pages.tube_detail_page import TubeDetailPage
@@ -78,6 +77,10 @@ class Screen(StrEnum):
     LOCK = "lock"
 
 
+_RUNNING_BLOCKED_ROUTES = frozenset({"settings", "users", "new"})
+"""实验运行期间禁止进入的页面（设置、用户管理、新建实验）。"""
+
+
 class MainWindow(QMainWindow):
     """应用主窗口。"""
 
@@ -102,6 +105,11 @@ class MainWindow(QMainWindow):
             parent: 父控件。
         """
         super().__init__(parent)
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            from gelinspect.ui.widgets.util import install_wheel_guard
+
+            install_wheel_guard(app)
         self._services = services
         self._language = language
         self._session: Session | None = None
@@ -117,6 +125,7 @@ class MainWindow(QMainWindow):
         self.bridge = EngineBridge(
             services.engine, services.instrument, self, video=services.monitor
         )
+        self._idle_timeout_override = idle_timeout_s
         timeout = idle_timeout_s if idle_timeout_s is not None else services.idle_lock_minutes * 60
         self.idle = IdleWatcher(timeout, parent=self)
         self.idle.idle.connect(self.lock_screen)
@@ -142,7 +151,7 @@ class MainWindow(QMainWindow):
         self.setup_page.submitted.connect(self._on_setup_submitted)
         self.login_page.submitted.connect(self._on_login_submitted)
         self.lock_page.submitted.connect(self._on_unlock_submitted)
-        self.lock_page.logoutRequested.connect(lambda: self.logout(confirm=False))
+        self.lock_page.logoutRequested.connect(lambda: self.logout(confirm=False, force=False))
         for page in (self.setup_page, self.login_page, self.lock_page):
             page.languageRequested.connect(self._on_language_selected)
         toolbar = self.shell.toolbar
@@ -195,6 +204,10 @@ class MainWindow(QMainWindow):
         Returns:
             页面，尚未创建时为 None。
         """
+        if key == "reports":
+            records = self._pages.get("history")
+            if isinstance(records, RecordsPage):
+                return records.reports_page
         return self._pages.get(key)
 
     # ------------------------------------------------------------------ 界面切换
@@ -277,7 +290,7 @@ class MainWindow(QMainWindow):
         )
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         if not accepted:
-            self.logout(confirm=False)
+            self.logout(confirm=False, force=True)
             return False
         self._apply_permissions()
         self.navigate(self._current_route)
@@ -297,7 +310,7 @@ class MainWindow(QMainWindow):
             modal = QApplication.activeModalWidget()
             if modal is not None:
                 modal.reject() if isinstance(modal, QDialog) else modal.close()
-            self.logout(confirm=False)
+            self.logout(confirm=False, force=True)
             return
         signature = (session.user.role, session.permissions())
         if self._permission_snapshot is None:
@@ -314,6 +327,25 @@ class MainWindow(QMainWindow):
         self._apply_permissions()
         self.navigate("dashboard")
 
+    def is_experiment_running(self) -> bool:
+        """当前是否有实验正在运行。"""
+        return self.active_experiment_id() is not None
+
+    def _sync_running_guards(self, running: bool | None = None) -> None:
+        """按运行状态同步工具栏、侧栏和锁屏页的禁用保护。"""
+        active = self.is_experiment_running() if running is None else running
+        has_session = self._session is not None
+        toolbar = self.shell.toolbar
+        toolbar.set_experiment_active(has_session and active)
+        toolbar.set_running_lock(has_session and active)
+        self.shell.nav.set_running_locked(
+            _RUNNING_BLOCKED_ROUTES if (has_session and active) else ()
+        )
+        self.lock_page.set_logout_allowed(not active)
+        templates = self._pages.get("templates")
+        if isinstance(templates, TemplatesPage):
+            templates.set_running_locked(has_session and active)
+
     def _apply_permissions(self) -> None:
         session = self._session
         self._permission_snapshot = (
@@ -321,22 +353,28 @@ class MainWindow(QMainWindow):
         )
         toolbar = self.shell.toolbar
         toolbar.set_user_permissions(session.permissions() if session is not None else ())
-        toolbar.set_experiment_active(
-            session is not None and self._services.monitor.active_experiment_id() is not None
-        )
         self.shell.nav.set_denied(denied_nav_keys(session))
+        self._sync_running_guards()
 
-    def logout(self, *, confirm: bool = True) -> bool:
-        """退出登录，回到登录页。试验在后台继续。
+    def logout(self, *, confirm: bool = True, force: bool = False) -> bool:
+        """退出登录，回到登录页。
 
-        向导里有未完成的内容时先确认。
+        实验运行期间禁止主动退出登录或切换账号；向导/设置里有未完成内容时先确认。
 
         Args:
-            confirm: 为 False 时不确认（被强制退出，例如取消强制改密）。
+            confirm: 为 False 时不弹离开确认。
+            force: 为 True 时绕过运行中检查（仅用于会话失效或关闭窗口）。
 
         Returns:
-            已退出时为 True；用户在确认里选择留下时为 False。
+            已退出时为 True；被拒绝或用户取消时为 False。
         """
+        if not force and self.is_experiment_running():
+            Toast.show_message(
+                self,
+                self.tr("实验运行中，不可退出登录或切换用户"),
+                ToastKind.WARNING,
+            )
+            return False
         if confirm and not self._confirm_leave_current():
             return False
         session = self._session
@@ -352,6 +390,12 @@ class MainWindow(QMainWindow):
         self._apply_permissions()
         self.show_start_screen()
         return True
+
+    def apply_idle_lock_minutes(self, minutes: float) -> None:
+        """按设置更新自动锁屏超时（测试显式注入 ``idle_timeout_s`` 时不覆盖）。"""
+        if self._idle_timeout_override is not None:
+            return
+        self.idle.set_timeout(minutes * 60.0)
 
     def lock_screen(self) -> None:
         """锁屏：试验继续运行，输入密码解锁。没有登录时无操作。"""
@@ -371,6 +415,7 @@ class MainWindow(QMainWindow):
         )
         self._apply_permissions()
         self._show(Screen.LOCK)
+        self._sync_running_guards()
 
     def _on_unlock_submitted(self, _username: str, password: str) -> None:
         session = self._session
@@ -387,7 +432,7 @@ class MainWindow(QMainWindow):
             self.lock_page.password.clear()
             self.lock_page.show_auth_error(error)
             if error.code.value == "session_invalid":
-                self.logout(confirm=False)
+                self.logout(confirm=False, force=True)
             return
         self.lock_page.reset()
         self._apply_permissions()
@@ -411,7 +456,14 @@ class MainWindow(QMainWindow):
         if session is None:
             return False
         if not self._services.auth.sync_session(session):
-            self.logout(confirm=False)
+            self.logout(confirm=False, force=True)
+            return False
+        if self.is_experiment_running() and key in _RUNNING_BLOCKED_ROUTES:
+            Toast.show_message(
+                self,
+                self.tr("实验运行中，禁止进入{page}").format(page=route_title(route)),
+                ToastKind.WARNING,
+            )
             return False
         if not can_enter(route, session):
             Toast.show_message(
@@ -422,6 +474,24 @@ class MainWindow(QMainWindow):
             return False
         if key != self._current_route and not self._confirm_leave_current():
             return False
+        if key == "reports":
+            records = self._pages.get("history")
+            if not isinstance(records, RecordsPage):
+                records = self._create_page(route_for("history"))
+                self._pages["history"] = records
+                self.page_stack.addWidget(records)
+            self.page_stack.setCurrentWidget(records)
+            self._current_route = "reports"
+            self.shell.nav.set_current("history")
+            if isinstance(records, RecordsPage):
+                if self._pending_report_experiment is not None:
+                    records.show_reports(self._pending_report_experiment)
+                    self._pending_report_experiment = None
+                else:
+                    records.show_reports()
+            self.setWindowTitle(self._window_title())
+            _log.info("打开页面 route=%s", key)
+            return True
         page = self._pages.get(key)
         if page is None:
             page = self._create_page(route)
@@ -429,7 +499,11 @@ class MainWindow(QMainWindow):
             self.page_stack.addWidget(page)
         self.page_stack.setCurrentWidget(page)
         self._current_route = key
-        nav_key = key if key in {r.key for r in PAGE_ROUTES if r.in_nav} else "history"
+        nav_key = (
+            "templates"
+            if key == "new"
+            else (key if key in {r.key for r in PAGE_ROUTES if r.in_nav} else "history")
+        )
         self.shell.nav.set_current(nav_key)
         refreshable = (
             DashboardPage
@@ -440,13 +514,11 @@ class MainWindow(QMainWindow):
             | UsersPage
             | SettingsPage
         )
-        if isinstance(page, ReportsPage):
-            if self._pending_report_experiment is not None:
-                page.open_experiment(self._pending_report_experiment)
-                self._pending_report_experiment = None
-            else:
-                page.refresh()
-        if isinstance(page, refreshable):
+        if isinstance(page, RecordsPage):
+            page.show_history()
+        if isinstance(page, SettingsPage) and key == self._current_route and page.is_dirty():
+            pass
+        elif isinstance(page, refreshable):
             page.refresh()
         elif isinstance(page, MonitorPage):
             if page.experiment_id is None:
@@ -465,9 +537,9 @@ class MainWindow(QMainWindow):
                 page.focus_batch(kind, batch_no)
 
     def _confirm_leave_current(self) -> bool:
-        """离开当前页面前的确认：新试验向导里有未完成的内容时要用户确认。"""
+        """离开当前页面前的确认：向导、详情或设置页有未保存改动时先确认。"""
         page = self._pages.get(self._current_route)
-        if isinstance(page, NewExperimentPage | TubeDetailPage):
+        if isinstance(page, NewExperimentPage | TubeDetailPage | SettingsPage):
             return page.confirm_leave()
         return True
 
@@ -494,11 +566,14 @@ class MainWindow(QMainWindow):
             wizard = NewExperimentPage(self._services, self.bridge)
             wizard.set_session(self._session)
             wizard.started.connect(self._on_experiment_started)
+            wizard.backToTemplatesRequested.connect(lambda: self.navigate("templates"))
             return wizard
         if route.key == "templates":
             templates = TemplatesPage(self._services)
+            templates.set_running_locked(self._session is not None and self.is_experiment_running())
             templates.set_session(self._session)
             templates.use_template_requested.connect(self._use_template_in_experiment)
+            templates.blankRunRequested.connect(self._start_blank_experiment)
             return templates
         if route.key == "reagents":
             reagents = ReagentsPage(self._services)
@@ -512,14 +587,6 @@ class MainWindow(QMainWindow):
             monitor.navigationRequested.connect(self.navigate)
             monitor.reportRequested.connect(self.open_report)
             return monitor
-        if route.key == "reports":
-            reports = ReportsPage(self._services)
-            reports.set_ui_language(self._language.current.value)
-            reports.set_session(self._session)
-            reports.navigationRequested.connect(self.navigate)
-            reports.signedExperiment.connect(self._on_reviewed)
-            reports.experimentDataRequested.connect(self.open_experiment)
-            return reports
         if route.key == "tube":
             tube = TubeDetailPage(self._services)
             tube.set_session(self._session)
@@ -527,11 +594,15 @@ class MainWindow(QMainWindow):
             tube.reviewed.connect(self._on_reviewed)
             return tube
         if route.key == "history":
-            history = HistoryPage(self._services)
-            history.set_session(self._session)
-            history.experimentRequested.connect(self.open_experiment)
-            history.reportRequested.connect(self.open_report)
-            return history
+            records = RecordsPage(self._services)
+            records.set_ui_language(self._language.current.value)
+            records.set_session(self._session)
+            records.experimentRequested.connect(self.open_experiment)
+            records.reportRequested.connect(self.open_report)
+            records.navigationRequested.connect(self.navigate)
+            records.signedExperiment.connect(self._on_reviewed)
+            records.experimentDataRequested.connect(self.open_experiment)
+            return records
         if route.key == "audit":
             audit = AuditPage(self._services)
             audit.set_session(self._session)
@@ -544,6 +615,7 @@ class MainWindow(QMainWindow):
         if route.key == "settings":
             settings = SettingsPage(self._services)
             settings.set_session(self._session)
+            settings.idleLockChanged.connect(self.apply_idle_lock_minutes)
             return settings
         raise KeyError(f"没有页面：{route.key}")
 
@@ -554,6 +626,16 @@ class MainWindow(QMainWindow):
         page = self._pages.get("new")
         if isinstance(page, NewExperimentPage):
             page.use_template(template)
+
+    def _start_blank_experiment(self) -> None:
+        """从模板管理以空白配置进入新建实验向导。"""
+        if not self.navigate("new"):
+            return
+        page = self._pages.get("new")
+        if isinstance(page, NewExperimentPage):
+            page.start_blank()
+            if page.draft().template is None:
+                self.navigate("templates")
 
     def _on_own_role_changed(self) -> None:
         """管理员改了自己的角色：会话已经换成新角色，立即刷新入口，当前页没有权限就回工作台。"""
@@ -627,13 +709,17 @@ class MainWindow(QMainWindow):
         dashboard = self._pages.get("dashboard")
         if isinstance(dashboard, DashboardPage):
             dashboard.refresh()
-        history = self._pages.get("history")
-        if isinstance(history, HistoryPage):
-            history.refresh()
+        records = self._pages.get("history")
+        if isinstance(records, RecordsPage):
+            records.refresh()
+        tube = self._pages.get("tube")
+        if isinstance(tube, TubeDetailPage) and tube.experiment_id == experiment_id:
+            tube.reload()
 
     def _on_experiment_started(self, experiment_id: str) -> None:
         """向导启动了试验：留在向导页的用户跳到试验监控页。"""
         _log.info("试验 %s 已启动", experiment_id)
+        self._sync_running_guards(True)
         if self._current_route == "new":
             self.open_experiment(experiment_id)
 
@@ -655,10 +741,6 @@ class MainWindow(QMainWindow):
         key = QUICK_ACTION_ROUTES.get(action_id)
         if key is not None:
             self.navigate(key)
-            if key == "reports":
-                page = self._pages.get("reports")
-                if isinstance(page, ReportsPage):
-                    page.show_report_list()
 
     def _on_user_action(self, action: str) -> None:
         if action == "logout":
@@ -667,6 +749,28 @@ class MainWindow(QMainWindow):
             self.lock_screen()
         elif action == "change_password":
             self.change_password()
+        elif action == "my_signature":
+            self.manage_signature()
+
+    def manage_signature(self) -> None:
+        """打开当前登录用户本人的电子签名管理弹窗。"""
+        session = self._session
+        if session is None:
+            return
+        from gelinspect.ui.pages.signature_dialog import SignatureDialog
+
+        dialog = SignatureDialog(self._services, session, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
+            Toast.show_message(self, self.tr("电子签名已更新"), ToastKind.SUCCESS)
+            settings = self._pages.get("settings")
+            if isinstance(settings, SettingsPage):
+                settings.refresh()
+            users = self._pages.get("users")
+            if isinstance(users, UsersPage):
+                users.refresh()
+            records = self._pages.get("history")
+            if isinstance(records, RecordsPage):
+                records.refresh()
 
     def change_password(self) -> None:
         """打开修改密码对话框。"""
@@ -692,16 +796,18 @@ class MainWindow(QMainWindow):
         _log.info(
             "试验 %s：%s → %s", event.experiment_id, event.previous.value, event.current.value
         )
-        self.shell.toolbar.set_experiment_active(
-            self._session is not None
-            and event.current
-            in {
-                ExperimentState.INCUBATING,
-                ExperimentState.READING,
-                ExperimentState.ANALYZING,
-                ExperimentState.FAULTED,
-            }
-        )
+        if event.current in {
+            ExperimentState.INCUBATING,
+            ExperimentState.READING,
+            ExperimentState.ANALYZING,
+        }:
+            running_now = True
+        elif event.current is ExperimentState.FAULTED:
+            running_now = self._services.monitor.active_experiment_id() is not None
+            QTimer.singleShot(0, self._sync_running_guards)
+        else:
+            running_now = False
+        self._sync_running_guards(running_now)
         if self._screen is not Screen.SHELL:
             return
         if event.current is ExperimentState.PENDING_REVIEW:
@@ -761,9 +867,9 @@ class MainWindow(QMainWindow):
 
     def _on_language_changed(self, code: str) -> None:
         self._apply_language_widgets()
-        reports = self._pages.get("reports")
-        if isinstance(reports, ReportsPage):
-            reports.set_ui_language(code)
+        records = self._pages.get("history")
+        if isinstance(records, RecordsPage):
+            records.set_ui_language(code)
         monitor = self._pages.get("monitor")
         if isinstance(monitor, MonitorPage):
             monitor.report_preview.set_ui_language(code)

@@ -49,6 +49,7 @@ def open_context(tmp_path: Path, engine: dict[str, object] = FAST_ENGINE) -> App
         video=FAST_VIDEO,
         device={"backend": "simulation.sim_device:SimDevice"},
         engine=engine,
+        interpretation={"partially_gelled": "pending_review"},
     )
     return build_app_context(parse_config(config), clock=lambda: FIXED_NOW)
 
@@ -145,7 +146,6 @@ def start_sensitivity(
     """以实验员身份走完向导并启动试验（默认灵敏度复核 18 管），返回监控页。"""
     page = open_wizard(app, window, "experimenter")
     choose_template(app, page, template)
-    click(app, page.template_next)
     pass_reagents(app, page)
     click(app, page.reagent_next)
     assert page.current_step() == STEP_SAMPLES

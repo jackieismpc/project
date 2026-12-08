@@ -422,8 +422,7 @@ def match_instances_to_tubes(
                 break
 
     return {
-        tube.position: (tube, matched_inst_by_tube.get(t_idx))
-        for t_idx, tube in enumerate(tubes)
+        tube.position: (tube, matched_inst_by_tube.get(t_idx)) for t_idx, tube in enumerate(tubes)
     }
 
 
@@ -628,16 +627,14 @@ def convert_instance_to_tube_analysis(
     )
 
     if missing_before or missing_after:
-        state_if_known = (
-            GelState.NOT_GELLED
-            if pred == "negative"
-            else (GelState.FULLY_GELLED if pred == "positive" else None)
-        )
+        note = instance.note
+        if not note or note == "未检测到凝胶，判为阴性":
+            note = "未检测到凝胶，需人工复核"
         return TubeAnalysis(
             tube_no=tube_no,
             status=TubeAnalysisStatus.GEL_MISSING,
-            state=state_if_known,
-            score=score,
+            state=None,
+            score=None,
             features=GelFeatures(
                 area_before=None if missing_before else area_before,
                 area_after=None if missing_after else area_after,
@@ -648,7 +645,7 @@ def convert_instance_to_tube_analysis(
                 extra=extra,
             ),
             masks=masks,
-            message=instance.note,
+            message=note,
         )
 
     assert area_before is not None and area_after is not None
@@ -669,6 +666,16 @@ def convert_instance_to_tube_analysis(
         state = GelState.NOT_GELLED
         status = TubeAnalysisStatus.OK
     elif pred == "review":
+        if score is None:
+            return TubeAnalysis(
+                tube_no=tube_no,
+                status=TubeAnalysisStatus.LOW_QUALITY,
+                state=None,
+                score=None,
+                features=features,
+                masks=masks,
+                message=instance.note or "无法计算判读得分，需人工复核",
+            )
         state = GelState.PARTIALLY_GELLED
         status = TubeAnalysisStatus.OK
     else:
@@ -689,5 +696,5 @@ def convert_instance_to_tube_analysis(
         score=score,
         features=features,
         masks=masks,
-        message=instance.note if pred == "review" else None,
+        message=None,
     )

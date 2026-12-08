@@ -219,6 +219,11 @@ class SqlReportRepository(ReportRepository):
             content_sha256=row.content_sha256,
             revision=row.revision,
             supersedes_report_id=row.supersedes_report_id,
+            revoked_at=row.revoked_at,
+            revoked_by=row.revoked_by,
+            revocation_reason=row.revocation_reason,
+            signer_signature_path=row.signer_signature_path,
+            signer_signature_sha256=row.signer_signature_sha256,
         )
 
     def add(self, report: ReportRecord) -> None:
@@ -260,6 +265,11 @@ class SqlReportRepository(ReportRepository):
                         content_sha256=report.content_sha256,
                         revision=report.revision,
                         supersedes_report_id=report.supersedes_report_id,
+                        revoked_at=report.revoked_at,
+                        revoked_by=report.revoked_by,
+                        revocation_reason=report.revocation_reason,
+                        signer_signature_path=report.signer_signature_path,
+                        signer_signature_sha256=report.signer_signature_sha256,
                     )
                 )
         except IntegrityError as error:
@@ -318,8 +328,33 @@ class SqlReportRepository(ReportRepository):
         else:
             statement = statement.where(ReportRow.scope == ReportScope.EXPERIMENT.value)
         if signed_only:
-            statement = statement.where(ReportRow.signed.is_(True))
+            statement = statement.where(ReportRow.signed.is_(True), ReportRow.revoked_at.is_(None))
         statement = statement.order_by(ReportRow.created_at.desc(), ReportRow.report_id.desc())
         with self._sessions() as session:
             rows = session.execute(statement.limit(limit)).scalars()
+            return [self._to_report(row) for row in rows]
+
+    def revoke_for_experiment(
+        self,
+        experiment_id: str,
+        *,
+        revoked_by: str,
+        revoked_at: datetime,
+        reason: str,
+    ) -> list[ReportRecord]:
+        """将试验当前有效已签署报告标记为已取消签署，保留原记录与文件。"""
+        with translate_lock_errors(), self._sessions() as session:
+            rows = list(
+                session.execute(
+                    select(ReportRow).where(
+                        ReportRow.experiment_id == experiment_id,
+                        ReportRow.signed.is_(True),
+                        ReportRow.revoked_at.is_(None),
+                    )
+                ).scalars()
+            )
+            for row in rows:
+                row.revoked_at = revoked_at
+                row.revoked_by = revoked_by
+                row.revocation_reason = reason
             return [self._to_report(row) for row in rows]

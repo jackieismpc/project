@@ -2,7 +2,8 @@
 
 算法只输出三态，阴阳性由软件按本模块的规则得出。三态各自的映射可以配置；
 无法判定（状态不可信或 ``state`` 为空）固定为待复核，不开放配置，
-以保证失败的试管绝不会被默认判为阴性或阳性。
+以保证未检测到凝胶、图像质量异常或识别失败的试管绝不会被默认判为阴性或阳性。
+部分凝固默认判读为阳性，可通过配置覆写。
 
 低置信度阈值是可选配置，默认未启用。启用后，置信度低于阈值或算法没有给出置信度的结果转待复核；
 阈值只会把结果转去人工，不会改变阴阳性。
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 
 from gelinspect.domain.enums import GelState, Interpretation, TubeAnalysisStatus
 
-_TRUSTED_STATUSES = frozenset({TubeAnalysisStatus.OK, TubeAnalysisStatus.GEL_MISSING})
+_TRUSTED_STATUSES = frozenset({TubeAnalysisStatus.OK})
 """``state`` 可以直接用于判读的算法状态。"""
 
 
@@ -25,13 +26,13 @@ class GelStateMapping:
 
     Attributes:
         fully_gelled: 完全凝固的判读，默认阳性。
-        partially_gelled: 部分凝固的判读，默认待复核。
+        partially_gelled: 部分凝固的判读，默认阳性。
         not_gelled: 未凝固的判读，默认阴性。
         low_confidence_threshold: 低置信度阈值（0–1），None 表示不启用。
     """
 
     fully_gelled: Interpretation = Interpretation.POSITIVE
-    partially_gelled: Interpretation = Interpretation.PENDING_REVIEW
+    partially_gelled: Interpretation = Interpretation.POSITIVE
     not_gelled: Interpretation = Interpretation.NEGATIVE
     low_confidence_threshold: float | None = None
 
@@ -112,9 +113,9 @@ class GelStateMapping:
     ) -> Interpretation:
         """根据算法输出得出判读。
 
-        只有 ``ok`` 和 ``gel_missing`` 且 ``state`` 非空时才使用映射规则，
-        其余情况（包括带 ``state`` 的 ``low_quality``）都是待复核。启用低置信度阈值时，
-        可信的结果若低于阈值也是待复核。
+        只有 ``ok`` 且 ``state`` 非空时才使用映射规则，
+        其余情况（包括 ``gel_missing``、带 ``state`` 的 ``low_quality`` 等）都是待复核。
+        启用低置信度阈值时，可信的结果若低于阈值也是待复核。
 
         Args:
             status: 算法状态。

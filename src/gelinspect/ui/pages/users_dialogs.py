@@ -163,110 +163,12 @@ class NewUserDialog(QDialog):
         for index in range(self.role_box.count()):
             self.role_box.setItemText(index, role_label(Role(self.role_box.itemData(index))))
         self.password_label.setText(self.tr("初始密码（可选）"))
-        self.password.setPlaceholderText(self.tr("留空则自动生成临时密码"))
+        self.password.setPlaceholderText(
+            self.tr("留空自动生成；手填至少 8 位且含数字/字母/符号至少两种")
+        )
         self.note.setText(self.tr("新账号可使用初始密码直接登录。"))
         self.cancel_button.setText(self.tr("取消"))
         self.create_button.setText(self.tr("创建"))
-
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
-        """语言切换时刷新文字。
-
-        Args:
-            event: 事件。
-        """
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.LanguageChange:
-            self.retranslate()
-
-
-class RoleDialog(QDialog):
-    """修改某个用户的角色。"""
-
-    def __init__(
-        self,
-        username: str,
-        current: Role,
-        submit: Callable[[Role], object],
-        parent: QWidget | None = None,
-    ) -> None:
-        """创建对话框。
-
-        Args:
-            username: 用户的登录名。
-            current: 当前角色。
-            submit: 保存函数，失败时抛异常。
-            parent: 父窗口。
-        """
-        super().__init__(parent)
-        self.setProperty("role", "dialog")
-        self.setModal(True)
-        self.setMinimumWidth(420)
-        self._username = username
-        self._submit = submit
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 20)
-        layout.setSpacing(10)
-        self.heading = Label("", "h2")
-        layout.addWidget(self.heading)
-        self.role_label = Label("", "lab")
-        self.role_box = QComboBox()
-        self.role_box.setMinimumHeight(44)
-        for role in (Role.USER, Role.ADMIN):
-            self.role_box.addItem("", role.value)
-        self.role_box.setCurrentIndex(self.role_box.findData(current.value))
-        layout.addWidget(self.role_label)
-        layout.addWidget(self.role_box)
-        self.note = Label("", "meta")
-        self.note.setWordWrap(True)
-        layout.addWidget(self.note)
-        self.error = Label("", "danger")
-        self.error.setWordWrap(True)
-        self.error.setVisible(False)
-        layout.addWidget(self.error)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        self.cancel_button = Button("", ButtonVariant.SECONDARY)
-        self.save_button = Button("", ButtonVariant.PRIMARY)
-        buttons.addWidget(self.cancel_button)
-        buttons.addWidget(self.save_button)
-        layout.addLayout(buttons)
-        self.cancel_button.clicked.connect(self.reject)
-        self.save_button.clicked.connect(self.submit)
-        self.retranslate()
-
-    def role(self) -> Role:
-        """选中的角色。
-
-        Returns:
-            角色。
-        """
-        return Role(self.role_box.currentData())
-
-    def submit(self) -> bool:
-        """保存；失败时在对话框里显示原因。
-
-        Returns:
-            成功并已关闭时为 True。
-        """
-        try:
-            self._submit(self.role())
-        except (AuthError, ServiceError, StorageBusyError) as error:
-            self.error.setText(_problem_text(error))
-            self.error.setVisible(True)
-            return False
-        self.accept()
-        return True
-
-    def retranslate(self) -> None:
-        """按当前语言刷新全部文字。"""
-        self.setWindowTitle(self.tr("修改角色"))
-        self.heading.setText(self.tr("修改 {name} 的角色").format(name=self._username))
-        self.role_label.setText(self.tr("角色"))
-        for index in range(self.role_box.count()):
-            self.role_box.setItemText(index, role_label(Role(self.role_box.itemData(index))))
-        self.note.setText(self.tr("改动立即生效：对方已登录的会话马上按新角色的权限工作。"))
-        self.cancel_button.setText(self.tr("取消"))
-        self.save_button.setText(self.tr("保存"))
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         """语言切换时刷新文字。

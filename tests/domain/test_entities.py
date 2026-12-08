@@ -88,7 +88,15 @@ def completed_experiment() -> Experiment:
 def pending_review_experiment() -> Experiment:
     experiment = analyzing_experiment()
     experiment.record_result(result(1, GelState.FULLY_GELLED))
-    experiment.record_result(result(2, GelState.PARTIALLY_GELLED))
+    experiment.record_result(
+        TubeResult.from_analysis(
+            tube_no=2,
+            status=TubeAnalysisStatus.GEL_MISSING,
+            state=None,
+            mapping=GelStateMapping(),
+            message="未检测到凝胶",
+        )
+    )
     experiment.apply(E.ALL_ANALYZED_NEEDS_REVIEW)
     return experiment
 
@@ -164,7 +172,13 @@ def test_clear_result_needs_no_review() -> None:
 
 
 def test_review_overrides_auto_and_can_be_repeated() -> None:
-    reviewed = result(1, GelState.PARTIALLY_GELLED).with_review(
+    pending = TubeResult.from_analysis(
+        tube_no=1,
+        status=TubeAnalysisStatus.GEL_MISSING,
+        state=None,
+        mapping=GelStateMapping(),
+    )
+    reviewed = pending.with_review(
         interpretation=Interpretation.NEGATIVE, reviewed_by="a", reviewed_at=NOW
     )
     assert reviewed.final_interpretation is Interpretation.NEGATIVE

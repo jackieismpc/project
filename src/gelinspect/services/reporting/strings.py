@@ -58,6 +58,9 @@ class S(StrEnum):
     SIGN_REASON = "sign_reason"
     HOLDER_PLACEHOLDER = "holder_placeholder"
     CLIENT_COMPANY = "client_company"
+    SIG_BLOCK_TITLE = "sig_block_title"
+    SIG_OPERATOR = "sig_operator"
+    SIG_SIGNER = "sig_signer"
 
 
 SOURCES: dict[S, str] = {
@@ -87,7 +90,7 @@ SOURCES: dict[S, str] = {
     S.NEGATIVE: str(QT_TRANSLATE_NOOP("Report", "阴性")),
     S.PENDING: str(QT_TRANSLATE_NOOP("Report", "待复核")),
     S.NO_RESULT: str(QT_TRANSLATE_NOOP("Report", "无结果")),
-    S.REVIEWED: str(QT_TRANSLATE_NOOP("Report", "（已复核）")),
+    S.REVIEWED: str(QT_TRANSLATE_NOOP("Report", "（人工）")),
     S.LABELED_LAMBDA: str(QT_TRANSLATE_NOOP("Report", "标示灵敏度 λ")),
     S.IMAGES_TITLE: str(QT_TRANSLATE_NOOP("Report", "8 连图（每排翻转前、翻转后代表帧）")),
     S.ROW_N: str(QT_TRANSLATE_NOOP("Report", "第 {row} 排")),
@@ -108,6 +111,9 @@ SOURCES: dict[S, str] = {
     S.SIGN_REASON: str(QT_TRANSLATE_NOOP("Report", "签署报告 {id}")),
     S.HOLDER_PLACEHOLDER: str(QT_TRANSLATE_NOOP("Report", "[版权方名称]")),
     S.CLIENT_COMPANY: str(QT_TRANSLATE_NOOP("Report", "厦门鲎试剂生物科技股份有限公司")),
+    S.SIG_BLOCK_TITLE: str(QT_TRANSLATE_NOOP("Report", "电子签名")),
+    S.SIG_OPERATOR: str(QT_TRANSLATE_NOOP("Report", "实验操作人")),
+    S.SIG_SIGNER: str(QT_TRANSLATE_NOOP("Report", "报告签署人")),
 }
 """键到简体中文原文。"""
 

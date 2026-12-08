@@ -82,6 +82,9 @@ def test_runtime_profile_switching_in_settings_page(qapp: QApplication, window: 
     page.runtime_profile_box.setCurrentIndex(prod_index)
     settle(qapp)
     assert not page.runtime_custom_row.isVisibleTo(page)
+    assert page._services.settings.runtime_selection()["profile"] == "simulation"
+    assert page.save_button.isEnabled()
+    page.save_button.click()
     assert page._services.settings.runtime_selection()["profile"] == "production"
 
     custom_index = page.runtime_profile_box.findData("custom")
@@ -160,7 +163,7 @@ def test_diagnostics_description_can_grow_when_wrapped(
         language.set_language(Language.ZH_CN, persist=False)
 
 
-def test_appearance_auto_saves_and_failure_restores_controls_without_changing_device_draft(
+def test_appearance_requires_explicit_save_and_failure_keeps_controls(
     qapp: QApplication, window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from gelinspect.services.appearance_service import AppearancePreferences
@@ -173,19 +176,22 @@ def test_appearance_auto_saves_and_failure_restores_controls_without_changing_de
     assert (
         appearance_path.read_bytes() if appearance_path.exists() else None
     ) == initial_appearance_file
-    set_text(page, "instrument_no", "UNSAVED-DRAFT")
     before = current_tokens()
     old_preferences = window.services.appearance.get("admin")
     save = window.services.appearance.save
     old_appearance_file = appearance_path.read_bytes() if appearance_path.exists() else None
 
+    # 仅选择下拉框不会自动保存或切换主题
+    page.palette_box.setCurrentIndex(page.palette_box.findData("blue"))
+    assert page.is_dirty() and page.save_button.isEnabled()
+    assert current_tokens() == before
+    assert window.services.appearance.get("admin") == old_preferences
+
     def fail_save(_username: str, _preferences: AppearancePreferences) -> None:
         raise OSError("disk full")
 
     monkeypatch.setattr(window.services.appearance, "save", fail_save)
-    page.palette_box.setCurrentIndex(page.palette_box.findData("blue"))
-    assert page.palette_box.currentData() == old_preferences.palette
-    assert page.font_scale_box.currentData() == old_preferences.font_scale
+    page.save_button.click()
     assert "保存失败" in page.appearance_message.text()
     assert current_tokens() == before
     assert window.services.appearance.get("admin") == old_preferences
@@ -195,15 +201,14 @@ def test_appearance_auto_saves_and_failure_restores_controls_without_changing_de
         assert appearance_path.read_bytes() == old_appearance_file
 
     monkeypatch.setattr(window.services.appearance, "save", save)
-    page.palette_box.setCurrentIndex(page.palette_box.findData("blue"))
     page.font_scale_box.setCurrentIndex(page.font_scale_box.findData("large"))
+    page.save_button.click()
     assert window.services.appearance.get("admin") == AppearancePreferences(
         palette="blue", font_scale="large"
     )
     assert current_tokens().type.body == 16
     assert current_tokens().colors.primary == "#315F9B"
-    assert page.fields["instrument_no"].edit.text() == "UNSAVED-DRAFT"
-    assert not settings_file(window.services.data_dir).exists()
+    assert not page.is_dirty() and not settings_file(window.services.data_dir).exists()
 
     assert window.logout(confirm=False)
     sign_in(qapp, window, "experimenter")
@@ -244,8 +249,8 @@ def test_other_roles_see_a_read_only_page(
     assert page.personal_card.isVisibleTo(page)
     assert page.palette_box.isEnabled() and page.font_scale_box.isEnabled()
     assert not page.configuration_area.isVisibleTo(page)
-    assert not hasattr(page, "save_button") and not hasattr(page, "revert_button")
-    assert not hasattr(page, "runtime_save")
+    assert page.save_button.isVisibleTo(page) and not page.save_button.isEnabled()
+    assert page.reset_button.isVisibleTo(page) and not page.reset_button.isEnabled()
     assert not page.previewing
     assert page._saved_draft is None
     with pytest.raises(PermissionDeniedError):
@@ -260,8 +265,7 @@ def test_invalid_values_get_a_clear_message_per_field_and_nothing_is_saved(
     set_text(page, "temperature_target_c", "99")
     set_text(page, "retention_days", "1.5")
     set_text(page, "instrument_no", "  ")
-    for name in ("incubation_minutes", "temperature_target_c", "retention_days", "instrument_no"):
-        finish_field(page, name)
+    page.save_button.click()
     errors = {n: f.error.text() for n, f in page.fields.items() if f.error.isVisibleTo(page)}
     assert errors == {
         "incubation_minutes": "孵育时间（分钟）必须是数字，范围 0.1–1440",
@@ -269,10 +273,10 @@ def test_invalid_values_get_a_clear_message_per_field_and_nothing_is_saved(
         "retention_days": "数据保留天数必须是整数，范围 0–36500",
         "instrument_no": "仪器编号不能为空",
     }
-    assert "未保存" in page.save_message.text()
+    assert "没有保存" in page.save_message.text()
     assert not settings_file(app_context.config.data_dir).exists()
     assert app_context.engine.config.incubation_minutes == 60
-    # 改正后保存成功，错误提示消失
+    # 改正后点击保存成功，错误提示消失
     fixes = {
         "incubation_minutes": "30",
         "temperature_target_c": "36.5",
@@ -281,26 +285,34 @@ def test_invalid_values_get_a_clear_message_per_field_and_nothing_is_saved(
     }
     for name, value in fixes.items():
         set_text(page, name, value)
-        finish_field(page, name)
+    page.save_button.click()
     assert not any(f.error.isVisibleTo(page) for f in page.fields.values())
+    assert app_context.experiments.instrument_no == "GI-002"
 
 
-def test_valid_field_auto_saves_without_invalid_unrelated_draft_overwrite(
-    qapp: QApplication, window: MainWindow, app_context: AppContext
+def test_discard_changes_restores_saved_values_and_leaving_dirty_page_asks(
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from gelinspect.ui.widgets.dialog import ConfirmDialog
+
     page = open_settings(qapp, window)
-    page.type_box.setCurrentIndex(page.type_box.findData(VideoInput.FILE.value))
-    assert page.video_input() is VideoInput.FILE and page.path_edit.text() == ""
-    set_text(page, "incubation_minutes", "halfway")
-    page.fields["incubation_minutes"].edit.editingFinished.emit()
-    assert page.fields["incubation_minutes"].error.isVisibleTo(page)
-    set_text(page, "instrument_no", "GI-AUTO")
-    page.fields["instrument_no"].edit.editingFinished.emit()
-    assert app_context.experiments.instrument_no == "GI-AUTO"
-    assert app_context.engine.config.incubation_minutes == 60
-    assert page.fields["incubation_minutes"].edit.text() == "halfway"
-    assert "自动保存" in page.save_message.text()
-    assert app_context.config.video.source != VideoInput.FILE.value
+    set_text(page, "instrument_no", "GI-UNSAVED")
+    assert page.is_dirty() and page.save_button.isEnabled() and page.reset_button.isEnabled()
+    assert app_context.experiments.instrument_no == "GI-001"
+
+    # 取消离开时留在当前页并保留修改
+    monkeypatch.setattr(ConfirmDialog, "ask", lambda *_a, **_k: False)
+    assert not window.navigate("dashboard")
+    assert page.fields["instrument_no"].edit.text() == "GI-UNSAVED"
+
+    # 点击“放弃修改”恢复原值
+    page.reset_button.click()
+    assert not page.is_dirty()
+    assert page.fields["instrument_no"].edit.text() == "GI-001"
+    assert window.navigate("dashboard")
 
 
 def test_a_bad_video_path_is_explained_next_to_the_path(
@@ -308,15 +320,18 @@ def test_a_bad_video_path_is_explained_next_to_the_path(
 ) -> None:
     page = open_settings(qapp, window)
     page.set_video_input(VideoInput.FILE, str(tmp_path / "missing.mp4"))
+    page.save_button.click()
     assert page.path_error.isVisibleTo(page) and "路径不存在" in page.path_error.text()
     page.set_video_input(VideoInput.IMAGES, str(tmp_path))
+    page.save_button.click()
     assert "没有 JPG 或 PNG" in page.path_error.text()
+    page.reset_button.click()
 
 
 def test_save_persists_audits_and_applies_to_the_runtime(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
-    window._on_login_submitted("developer", "12345678")
+    window._on_login_submitted("developer", "Gel@1234")
     assert window.navigate("settings")
     page = window.page("settings")
     assert isinstance(page, SettingsPage)
@@ -330,8 +345,8 @@ def test_save_persists_audits_and_applies_to_the_runtime(
     }
     for name, value in changes.items():
         set_text(page, name, value)
-        finish_field(page, name)
-    assert "本项已自动保存" in page.save_message.text()
+    page.save_button.click()
+    assert "设置已保存" in page.save_message.text()
     assert app_context.engine.config.incubation_minutes == 45
     assert app_context.experiments.instrument_no == "GI-042"
     assert app_context.reports.copyright_holder == "厦门某某生物科技股份有限公司"
@@ -345,7 +360,7 @@ def test_save_persists_audits_and_applies_to_the_runtime(
     details = [r.event.detail for r in events.items]
     assert any("仪器编号 GI-001 → GI-042" in detail for detail in details)
     assert any("孵育时间（分钟） 60 → 45" in detail for detail in details)
-    # 切页再回来，显示的是自动保存后的值。
+    # 切页再回来，显示的是已保存的值。
     window.navigate("dashboard")
     window.navigate("settings")
     assert page.fields["instrument_no"].edit.text() == "GI-042"
@@ -365,7 +380,7 @@ def test_logout_clears_old_session_draft_before_page_hide(
     set_text(page, "instrument_no", "OLD-SESSION-DRAFT")
     page.set_session(None)
     assert page._saved_draft is None and not page.editable
-    page._save_pending_fields()
+    assert not page.save()
     assert app_context.experiments.instrument_no == "GI-001"
     assert not settings_file(app_context.config.data_dir).exists()
 
@@ -390,10 +405,12 @@ def test_while_an_experiment_runs_only_the_non_impacting_fields_can_be_edited(
         )
     assert not page.type_box.isEnabled() and not page.path_edit.isEnabled()
     set_text(page, "retention_days", "30")
-    finish_field(page, "retention_days")  # 不影响运行的项仍可保存
-    set_text(page, "incubation_minutes", "10")  # 绕过置灰也会被服务层拒绝
-    finish_field(page, "incubation_minutes")
+    page.save_button.click()
     assert "正在运行" in page.save_message.text()
+    set_text(page, "incubation_minutes", "10")  # 绕过置灰也会被服务层拒绝
+    page.save_button.click()
+    assert "正在运行" in page.save_message.text()
+    page.reset_button.click()
     monkeypatch.undo()  # 关闭窗口时不能还“有试验在运行”，否则会弹出退出确认
 
 
@@ -403,6 +420,7 @@ def test_preview_a_chosen_image_folder_shows_resolution_and_frame_count_and_save
     page = open_settings(qapp, window)
     folder = make_images(tmp_path / "图片")
     page.set_video_input(VideoInput.IMAGES, str(folder))
+    page.save_button.click()
     page.preview()
     assert page.previewing
     assert wait_for(qapp, lambda: not page.previewing)
@@ -478,7 +496,7 @@ def test_diagnostic_export_rejects_inverted_dates(
     assert "开始日期不能晚于结束日期" in page.save_message.text()
 
 
-def test_camera_exposure_controls_visibility_and_auto_save(
+def test_camera_exposure_controls_visibility_and_explicit_save(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
     page = open_settings(qapp, window)
@@ -486,16 +504,18 @@ def test_camera_exposure_controls_visibility_and_auto_save(
     assert page.exposure_mode_box.isEnabled()
     assert page.exposure_us_edit.isEnabled()
 
-    # 切换到连续自动曝光时，曝光时间输入框置灰
+    # 切换到连续自动曝光时，曝光时间输入框置灰，未保存前不写入
     page.exposure_mode_box.setCurrentIndex(page.exposure_mode_box.findData("continuous"))
     assert not page.exposure_us_edit.isEnabled()
+    assert str(app_context.config.video.exposure_auto or "") != "continuous"
+    page.save_button.click()
     assert app_context.config.video.exposure_auto == "continuous"
 
-    # 切回手动并输入有效曝光时间
+    # 切回手动并输入有效曝光时间，点击保存后生效
     page.exposure_mode_box.setCurrentIndex(page.exposure_mode_box.findData("off"))
     assert page.exposure_us_edit.isEnabled()
     page.exposure_us_edit.setText("12000")
-    page.exposure_us_edit.editingFinished.emit()
+    page.save_button.click()
     saved_video = app_context.config.video
     assert saved_video.exposure_auto == "off"
     assert saved_video.exposure_us == 12000.0
@@ -503,3 +523,11 @@ def test_camera_exposure_controls_visibility_and_auto_save(
     # 切换到视频文件时，隐藏相机曝光控制
     page.type_box.setCurrentIndex(page.type_box.findData(VideoInput.FILE.value))
     assert not page.camera_exposure_box.isVisibleTo(page)
+    page.reset_button.click()
+
+    # 输入会被规范化的值（如前导零/空白），保存后应立即回填且不再处于未保存状态
+    page.fields["idle_lock_minutes"].edit.setText("030")
+    assert page.is_dirty()
+    assert page.save()
+    assert not page.is_dirty()
+    assert page.fields["idle_lock_minutes"].edit.text() == "30"

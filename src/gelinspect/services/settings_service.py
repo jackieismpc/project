@@ -50,7 +50,6 @@ from gelinspect.services.runtime_paths import (
 )
 from gelinspect.services.user_settings import (
     FIELD_NAMES,
-    IMPACTING_FIELDS,
     InstrumentSettings,
     SettingsDraft,
     SettingsProblem,
@@ -206,6 +205,7 @@ _FIELD_LABELS: dict[str, str] = {
     "encrypt_exports": "导出加密",
     "camera_exposure_auto": "曝光模式",
     "camera_exposure_us": "曝光时间（µs）",
+    "idle_lock_minutes": "自动锁屏时间（分钟）",
 }
 _INPUT_LABELS = {
     VideoInput.CONFIG: "沿用配置文件",
@@ -229,6 +229,8 @@ def _show(name: str, value: object) -> str:
         return "沿用默认"
     if name == "retention_days" and value is None:
         return "不自动删除"
+    if name == "idle_lock_minutes" and value == 0:
+        return "不自动锁屏"
     if name == "video_path" and value == "":
         return "（无）"
     if isinstance(value, bool):
@@ -313,9 +315,7 @@ class InstrumentSettingsService:
             if isinstance(raw_profile, str) and raw_profile in {p.value for p in RuntimeProfile}:
                 profile_str = raw_profile
             else:
-                inferred = detect_runtime_profile(
-                    Path(config_str) if config_str.strip() else None
-                )
+                inferred = detect_runtime_profile(Path(config_str) if config_str.strip() else None)
                 profile_str = inferred.value
             return {
                 "profile": profile_str,
@@ -366,9 +366,7 @@ class InstrumentSettingsService:
             else:
                 prof = RuntimeProfile(profile)
             if prof is RuntimeProfile.CUSTOM:
-                config = (
-                    Path(config_path).expanduser().resolve() if config_path.strip() else None
-                )
+                config = Path(config_path).expanduser().resolve() if config_path.strip() else None
             else:
                 config = (
                     Path(config_path).expanduser().resolve()
@@ -488,6 +486,11 @@ class InstrumentSettingsService:
         """当前生效的数据保留期限。"""
         return self._effective.retention_days
 
+    @property
+    def idle_lock_minutes(self) -> float:
+        """当前生效的自动锁屏空闲时间（分钟，0 表示关闭）。"""
+        return self._effective.security.idle_lock_minutes
+
     def current(self, session: Session | None) -> SettingsView:
         """当前生效的设置、默认值和后端信息。
 
@@ -577,9 +580,9 @@ class InstrumentSettingsService:
             if not changed:
                 return SaveResult(old, ())
             running = self._engine.active_experiment_id
-            if running is not None and IMPACTING_FIELDS.intersection(changed):
+            if running is not None:
                 raise ServiceError(
-                    f"试验 {running} 正在运行，现在不能修改影响运行的设置",
+                    f"试验 {running} 正在运行，现在不能修改系统设置",
                     ServiceErrorCode.SETTINGS_BUSY,
                     id=running,
                 )

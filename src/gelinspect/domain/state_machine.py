@@ -77,6 +77,8 @@ class ExperimentEvent(StrEnum):
     """签署前重新打开复核。"""
     SIGN = "sign"
     """签署。"""
+    UNSIGN = "unsign"
+    """取消签署（退回已完成状态）。"""
     STOP = "stop"
     """人工停止。"""
     FAULT = "fault"
@@ -121,6 +123,7 @@ TRANSITIONS: Mapping[tuple[ExperimentState, ExperimentEvent], ExperimentState] =
         (_S.PENDING_REVIEW, _E.REVIEW_COMPLETED): _S.COMPLETED,
         (_S.COMPLETED, _E.REOPEN_REVIEW): _S.PENDING_REVIEW,
         (_S.COMPLETED, _E.SIGN): _S.SIGNED,
+        (_S.SIGNED, _E.UNSIGN): _S.COMPLETED,
         (_S.FAULTED, _E.RESUME_INCUBATION): _S.INCUBATING,
         (_S.FAULTED, _E.RESUME_READING): _S.READING,
         (_S.FAULTED, _E.RESUME_ANALYSIS): _S.ANALYZING,
@@ -129,7 +132,7 @@ TRANSITIONS: Mapping[tuple[ExperimentState, ExperimentEvent], ExperimentState] =
 )
 """合法转换表：``(当前状态, 事件) → 下一状态``。"""
 
-TERMINAL_STATES: frozenset[ExperimentState] = frozenset({_S.SIGNED, _S.STOPPED})
+TERMINAL_STATES: frozenset[ExperimentState] = frozenset({_S.STOPPED})
 """终态，不接受任何事件。"""
 
 

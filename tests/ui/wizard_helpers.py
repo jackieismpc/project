@@ -14,7 +14,6 @@ from gelinspect.ui.pages.new_experiment import (
     STEP_CONFIRM,
     STEP_REAGENTS,
     STEP_SAMPLES,
-    STEP_TEMPLATE,
     NewExperimentPage,
 )
 from simulation.reagents import SAMPLE_CODES
@@ -24,7 +23,6 @@ __all__ = [
     "STEP_CONFIRM",
     "STEP_REAGENTS",
     "STEP_SAMPLES",
-    "STEP_TEMPLATE",
     "choose_template",
     "click",
     "open_wizard",
@@ -59,9 +57,9 @@ def click(app: QApplication, button: QWidget) -> None:
 
 
 def choose_template(app: QApplication, page: NewExperimentPage, name: str) -> None:
-    """在第 1 步点击名称为 ``name`` 的模板。"""
-    option = next(o for o in page._options if o.template.name == name)
-    QTest.mouseClick(option, Qt.MouseButton.LeftButton)
+    """选择名称为 ``name`` 的模板并进入试剂校验步骤。"""
+    info = next(t for t in page._templates if t.template.name == name)
+    page.use_template(info.template)
     settle(app)
 
 

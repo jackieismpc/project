@@ -79,6 +79,9 @@ def test_start_complete_and_sign_are_ordered_and_the_report_shows_them(
         assert eventually(finished, 60)
         assert context.engine.wait(30)
         analyst = context.auth.login("analyst", PASSWORDS["analyst"])
+        from tests.signature_helper import make_test_signature_png
+
+        context.users.set_own_signature(analyst, make_test_signature_png("测试员"), source="upload")
         for tube in context.database.experiments.get(experiment_id).pending_review_tubes:  # type: ignore[union-attr]
             context.reviews.review_tube(
                 analyst, experiment_id, tube, Interpretation.POSITIVE, "复核"

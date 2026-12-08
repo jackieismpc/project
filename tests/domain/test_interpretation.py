@@ -14,7 +14,7 @@ R = Interpretation.PENDING_REVIEW
     [
         (GelState.FULLY_GELLED, P),
         (GelState.NOT_GELLED, N),
-        (GelState.PARTIALLY_GELLED, R),
+        (GelState.PARTIALLY_GELLED, P),
     ],
 )
 def test_default_mapping(state: GelState, expected: Interpretation) -> None:
@@ -29,6 +29,7 @@ def test_undetermined_is_always_pending_review(status: TubeAnalysisStatus) -> No
 @pytest.mark.parametrize(
     "status",
     [
+        TubeAnalysisStatus.GEL_MISSING,
         TubeAnalysisStatus.LOW_QUALITY,
         TubeAnalysisStatus.TUBE_NOT_FOUND,
         TubeAnalysisStatus.FAILED,
@@ -39,14 +40,15 @@ def test_untrusted_status_ignores_state(status: TubeAnalysisStatus, state: GelSt
     assert GelStateMapping().interpret(status, state) is R
 
 
-def test_gel_missing_uses_state_from_algorithm() -> None:
+def test_gel_missing_is_always_pending_review() -> None:
     mapping = GelStateMapping()
-    assert mapping.interpret(TubeAnalysisStatus.GEL_MISSING, GelState.NOT_GELLED) is N
+    for state in (*GelState, None):
+        assert mapping.interpret(TubeAnalysisStatus.GEL_MISSING, state) is R
 
 
 def test_mapping_is_configurable() -> None:
-    mapping = GelStateMapping.from_config({"partially_gelled": "positive"})
-    assert mapping.interpret(TubeAnalysisStatus.OK, GelState.PARTIALLY_GELLED) is P
+    mapping = GelStateMapping.from_config({"partially_gelled": "pending_review"})
+    assert mapping.interpret(TubeAnalysisStatus.OK, GelState.PARTIALLY_GELLED) is R
     assert mapping.interpret(TubeAnalysisStatus.OK, GelState.NOT_GELLED) is N
 
 

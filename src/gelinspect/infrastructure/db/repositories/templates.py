@@ -2,18 +2,63 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import json
+from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import delete, select
 
-from gelinspect.domain.enums import ExperimentType, TubeRole
-from gelinspect.domain.templates import ExperimentTemplate, TemplateTubeItem
+from gelinspect.domain.enums import ExperimentType, ReagentKind, TubeRole
+from gelinspect.domain.templates import (
+    ExperimentTemplate,
+    TemplateReagentPreset,
+    TemplateTubeItem,
+)
 from gelinspect.infrastructure.db.models import TemplateItemRow, TemplateRow
 from gelinspect.infrastructure.db.repositories._common import (
     SessionProvider,
     translate_lock_errors,
 )
 from gelinspect.interfaces.storage import TemplateRepository
+
+
+def serialize_reagent_presets(presets: tuple[TemplateReagentPreset, ...]) -> list[dict[str, Any]]:
+    """把模板试剂预设转为可序列化的字典列表。"""
+    return [
+        {
+            "kind": p.kind.value,
+            "mode": p.mode,
+            "raw_code": p.raw_code,
+            "product_code": p.product_code,
+            "batch_no": p.batch_no,
+            "expiry_date": p.expiry_date.isoformat() if p.expiry_date else None,
+            "labeled_sensitivity": p.labeled_sensitivity,
+        }
+        for p in presets
+    ]
+
+
+def deserialize_reagent_presets(
+    raw: list[dict[str, Any]] | None,
+) -> tuple[TemplateReagentPreset, ...]:
+    """从字典列表还原模板试剂预设。"""
+    if not raw:
+        return ()
+    result: list[TemplateReagentPreset] = []
+    for item in raw:
+        expiry_raw = item.get("expiry_date")
+        result.append(
+            TemplateReagentPreset(
+                kind=ReagentKind(item["kind"]),
+                mode=str(item.get("mode", "scan")),
+                raw_code=str(item.get("raw_code", "")),
+                product_code=str(item.get("product_code", "")),
+                batch_no=str(item.get("batch_no", "")),
+                expiry_date=date.fromisoformat(str(expiry_raw)) if expiry_raw else None,
+                labeled_sensitivity=item.get("labeled_sensitivity"),
+            )
+        )
+    return tuple(result)
 
 
 def _to_template(row: TemplateRow, items: list[TemplateItemRow]) -> ExperimentTemplate:
@@ -30,12 +75,18 @@ def _to_template(row: TemplateRow, items: list[TemplateItemRow]) -> ExperimentTe
                 dilution_factor=item.dilution_factor,
                 spiked_endotoxin=item.spiked_endotoxin,
                 lambda_multiple=item.lambda_multiple,
+                sample_batch_no=item.sample_batch_no,
             )
             for item in sorted(items, key=lambda item: item.tube_no)
         ),
         needs_confirmation=row.needs_confirmation,
         created_by=row.created_by,
         created_at=row.created_at,
+        reagent_presets=deserialize_reagent_presets(
+            json.loads(row.reagent_presets_json) if row.reagent_presets_json else []
+        ),
+        mvd=row.mvd,
+        endotoxin_limit=row.endotoxin_limit,
     )
 
 
@@ -68,6 +119,11 @@ class SqlTemplateRepository(TemplateRepository):
             row.created_by = template.created_by
             row.created_at = template.created_at
             row.builtin = builtin
+            row.reagent_presets_json = json.dumps(
+                serialize_reagent_presets(template.reagent_presets), ensure_ascii=False
+            )
+            row.mvd = template.mvd
+            row.endotoxin_limit = template.endotoxin_limit
             session.execute(
                 delete(TemplateItemRow).where(TemplateItemRow.template_id == template.template_id)
             )
@@ -81,6 +137,7 @@ class SqlTemplateRepository(TemplateRepository):
                     dilution_factor=item.dilution_factor,
                     spiked_endotoxin=item.spiked_endotoxin,
                     lambda_multiple=item.lambda_multiple,
+                    sample_batch_no=item.sample_batch_no,
                 )
                 for item in template.items
             )

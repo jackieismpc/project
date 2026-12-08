@@ -15,6 +15,7 @@ from pathlib import Path
 from gelinspect.app_context import build_app_context
 from gelinspect.domain.entities import AuditEvent, User
 from gelinspect.domain.enums import AuditAction, Role
+from gelinspect.domain.passwords import validate_password_policy
 from gelinspect.services.auth import validate_username
 from gelinspect.services.config import load_config
 
@@ -26,9 +27,9 @@ def main() -> None:
     parser.add_argument("--username", default="developer")
     args = parser.parse_args()
     username = validate_username(args.username)
-    password = getpass.getpass("开发账号密码（至少8位）：")
-    if len(password) < 8 or password.casefold() == username.casefold():
-        raise SystemExit("密码至少8位且不能与登录名相同")
+    password = getpass.getpass("开发账号密码（至少8位，需含数字、字母、特殊符号中的两种）：")
+    if validate_password_policy(password, username) is not None:
+        raise SystemExit("密码至少8位、不能与登录名相同，且需包含数字、字母、特殊符号中的至少两种")
     if password != getpass.getpass("再次输入密码："):
         raise SystemExit("两次密码不一致")
     config = load_config(Path(__file__).resolve().parents[1] / "packaging/config/release.yaml")

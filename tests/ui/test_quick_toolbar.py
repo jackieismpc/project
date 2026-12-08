@@ -15,9 +15,8 @@ from gelinspect.ui.widgets.quick_toolbar import (
 CTRL = Qt.KeyboardModifier.ControlModifier
 
 SHORTCUT_KEYS = {
-    "new_experiment": Qt.Key.Key_N,
+    "templates": Qt.Key.Key_N,
     "history": Qt.Key.Key_H,
-    "reports": Qt.Key.Key_R,
     "current_experiment": Qt.Key.Key_E,
     "instrument_settings": Qt.Key.Key_Comma,
 }
@@ -56,8 +55,8 @@ def test_declared_actions_and_height(qtbot: QtBot) -> None:
 def test_button_click_emits_action_id(qtbot: QtBot) -> None:
     toolbar = make_toolbar(qtbot)
     with qtbot.waitSignal(toolbar.actionTriggered) as blocker:
-        QTest.mouseClick(toolbar.button("reports"), Qt.MouseButton.LeftButton)
-    assert blocker.args == ["reports"]
+        QTest.mouseClick(toolbar.button("history"), Qt.MouseButton.LeftButton)
+    assert blocker.args == ["history"]
 
 
 def test_menu_button_emits_menu_requested(qtbot: QtBot) -> None:
@@ -100,9 +99,8 @@ def test_permissions_follow_role(qtbot: QtBot) -> None:
     enabled = {i for i in toolbar.action_ids() if toolbar.button(i).isEnabled()}
     # “仪器设置”所有角色都能打开（只读），修改由服务层拒绝；审计追踪实验员没有权限
     assert enabled == {
-        "new_experiment",
+        "templates",
         "current_experiment",
-        "reports",
         "history",
         "instrument_settings",
     }
@@ -144,10 +142,12 @@ def test_narrow_toolbar_moves_tail_actions_to_more(qtbot: QtBot) -> None:
         toolbar.resize(width, TOOLBAR_HEIGHT)
         _assert_layout_ok(toolbar)
         overflow = toolbar.overflow_ids()
+        assert "current_experiment" not in overflow
         assert len(overflow) >= previous
         previous = len(overflow)
-        # 收纳的总是右端连续的一段。
-        assert overflow == toolbar.action_ids()[len(toolbar.action_ids()) - len(overflow) :]
+        collapsible = tuple(i for i in toolbar.action_ids() if i != "current_experiment")
+        # 可收纳项总是从右端连续收进“更多”，“返回当前实验”始终置顶可见。
+        assert overflow == collapsible[len(collapsible) - len(overflow) :]
         assert toolbar.more_button.isVisible() == bool(overflow)
         if overflow:
             toolbar.more_menu.aboutToShow.emit()

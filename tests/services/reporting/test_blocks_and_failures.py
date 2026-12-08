@@ -56,11 +56,21 @@ def test_pending_review_cannot_be_signed(signing_stack: Stack, tmp_path: Path) -
     ):
         experiment.apply(event)
     for no, state in SENSITIVITY_STATES.items():
-        experiment.record_result(
-            TubeResult.from_analysis(
-                tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+        if no == 7:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no,
+                    status=TubeAnalysisStatus.GEL_MISSING,
+                    state=None,
+                    mapping=GelStateMapping(),
+                )
             )
-        )
+        else:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+                )
+            )
     experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
     stack.database.experiments.save(experiment)
     error = sign_blocked(stack, tmp_path, "EXP-SAMPLE-0001")
@@ -89,15 +99,24 @@ def test_sparse_ten_tube_experiment_needs_review_then_can_be_signed(
     for event in (ExperimentEvent.START, ExperimentEvent.ROW_DUE, ExperimentEvent.ROW_CAPTURED):
         experiment.apply(event)
     for tube_no in tube_nos:
-        state = GelState.PARTIALLY_GELLED if tube_no == 42 else GelState.FULLY_GELLED
-        experiment.record_result(
-            TubeResult.from_analysis(
-                tube_no=tube_no,
-                status=TubeAnalysisStatus.OK,
-                state=state,
-                mapping=GelStateMapping(),
+        if tube_no == 42:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=tube_no,
+                    status=TubeAnalysisStatus.GEL_MISSING,
+                    state=None,
+                    mapping=GelStateMapping(),
+                )
             )
-        )
+        else:
+            experiment.record_result(
+                TubeResult.from_analysis(
+                    tube_no=tube_no,
+                    status=TubeAnalysisStatus.OK,
+                    state=GelState.FULLY_GELLED,
+                    mapping=GelStateMapping(),
+                )
+            )
     experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
     stack.database.experiments.save(experiment)
 
@@ -335,7 +354,7 @@ def test_state_changed_elsewhere_is_a_conflict_not_a_half_signature(
     assert stored.signed_by is None
 
 
-def test_signed_result_allows_review_but_rejects_replacing_algorithm_result(
+def test_signed_result_forbids_review_and_replacing_algorithm_result(
     signing_stack: Stack, tmp_path: Path
 ) -> None:
     from gelinspect.domain.errors import TransitionGuardError
@@ -346,13 +365,13 @@ def test_signed_result_allows_review_but_rejects_replacing_algorithm_result(
     service.sign(stack.login("analyst"), "EXP-SAMPLE-0001", PASSWORDS["analyst"])
     stored = stack.database.experiments.get("EXP-SAMPLE-0001")
     assert stored is not None
-    reviewed = stored.review_tube(
-        7,
-        interpretation=Interpretation.NEGATIVE,
-        reviewed_by="analyst",
-        reviewed_at=stored.signed_at or stored.created_at,
-    )
-    assert reviewed.final_interpretation is Interpretation.NEGATIVE
     assert stored.state is ExperimentState.SIGNED
+    with pytest.raises(TransitionGuardError):
+        stored.review_tube(
+            7,
+            interpretation=Interpretation.NEGATIVE,
+            reviewed_by="analyst",
+            reviewed_at=stored.signed_at or stored.created_at,
+        )
     with pytest.raises(TransitionGuardError):
         stored.record_result(stored.results[7])

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from gelinspect.infrastructure.db.repositories._common import is_lock_error
 from gelinspect.infrastructure.db.repositories.audit import ChainKeys, SqlAuditRepository
+from gelinspect.infrastructure.db.repositories.consumables import SqlConsumableRepository
 from gelinspect.infrastructure.db.repositories.experiments import SqlExperimentRepository
 from gelinspect.infrastructure.db.repositories.files import SqlMediaRepository, SqlReportRepository
 from gelinspect.infrastructure.db.repositories.reagent_checks import SqlReagentCheckRepository
@@ -91,6 +92,7 @@ class SqlUnitOfWork:
         self._telemetry = SqlTelemetryRepository(self._bound)
         self._templates = SqlTemplateRepository(self._bound)
         self._reagent_checks = SqlReagentCheckRepository(self._bound)
+        self._consumables = SqlConsumableRepository(self._bound)
         self._reports = SqlReportRepository(self._bound)
         self._users = SqlUserRepository(self._bound)
 
@@ -151,6 +153,11 @@ class SqlUnitOfWork:
     def reagent_checks(self) -> SqlReagentCheckRepository:
         """本事务的试剂校验记录仓储。"""
         return self._reagent_checks
+
+    @property
+    def consumables(self) -> SqlConsumableRepository:
+        """本事务的耗材库仓储。"""
+        return self._consumables
 
     @property
     def reports(self) -> SqlReportRepository:
@@ -281,6 +288,11 @@ class Database:
     def reagent_checks(self) -> SqlReagentCheckRepository:
         """试剂校验记录仓储。"""
         return SqlReagentCheckRepository(self.session)
+
+    @property
+    def consumables(self) -> SqlConsumableRepository:
+        """耗材库仓储。"""
+        return SqlConsumableRepository(self.session)
 
 
 def open_database(path: str | Path, *, chain_keys: ChainKeys | None = None) -> Database:

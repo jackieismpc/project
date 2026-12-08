@@ -512,9 +512,13 @@ class Experiment:
             更新后的单管结果。
 
         Raises:
-            TransitionGuardError: 该管号没有结果。
+            TransitionGuardError: 实验已签署或该管号没有结果。
             ValueError: 复核结论或时间不合法。
         """
+        if self.state is ExperimentState.SIGNED:
+            raise TransitionGuardError("已签署试验禁止修改或人工复核")
+        if self.state is ExperimentState.STOPPED:
+            raise TransitionGuardError("已停止试验禁止修改或人工复核")
         if tube_no not in self.results:
             raise TransitionGuardError(f"管号 {tube_no} 没有结果")
         reviewed = self.results[tube_no].with_review(
@@ -559,6 +563,21 @@ class Experiment:
         self.signed_by = signed_by
         self.signed_at = signed_at
 
+    def unsign(self) -> ExperimentState:
+        """取消签署，退回已完成状态以便二次调整。
+
+        Returns:
+            转换后的状态，即已完成。
+
+        Raises:
+            IllegalTransitionError: 当前状态不是已签署。
+        """
+        target = next_state(self.state, ExperimentEvent.UNSIGN)
+        self.signed_by = None
+        self.signed_at = None
+        self.state = target
+        return target
+
 
 @dataclass(frozen=True, slots=True)
 class User:
@@ -579,6 +598,9 @@ class User:
     active: bool = True
     permission_groups: frozenset[PermissionGroup] = frozenset()
     auth_version: int = 0
+    signature_path: str | None = None
+    signature_sha256: str | None = None
+    signature_updated_at: datetime | None = None
 
     def __post_init__(self) -> None:
         """校验账号类别和授权组，冻结调用方传入的集合。"""

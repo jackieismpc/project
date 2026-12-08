@@ -105,8 +105,8 @@ class JudgmentGuideDialog(QDialog):
                 "其余为部分凝固。"
             ),
             self.tr(
-                "阴阳性：按下表换算；图像质量差、找不到试管、分析失败的试管一律待人工复核，"
-                "不会默认判为阴性。"
+                "阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管"
+                "一律待人工复核，不会默认判为阴性。"
             ),
         )
         for index, text in enumerate(steps, start=1):

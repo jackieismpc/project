@@ -91,19 +91,22 @@ _PREFERRED_D = {PlateMode.DISPLAY: 38, PlateMode.SELECT: 44}
 _COL_GAP = 6
 
 
-def well_accessible_name(tube_no: int, state: WellState, *, selected: bool = False) -> str:
+def well_accessible_name(
+    tube_no: int, state: WellState, *, selected: bool = False, manual: bool = False
+) -> str:
     """生成孔的无障碍名称，与设计稿的 ``aria-label`` 一致。
 
     Args:
         tube_no: 管号，1–96。
         state: 显示状态。
         selected: 选择模式下是否已选中。
+        manual: 是否来自人工复核。
 
     Returns:
-        例如 ``7 号管，待复核``。
+        例如 ``7 号管，待复核`` 或 ``7 号管，阳性（人工）``。
     """
     text = QCoreApplication.translate("PlateGrid", "{no} 号管，{state}").format(
-        no=tube_no, state=state_label(state)
+        no=tube_no, state=state_label(state, manual=manual)
     )
     if selected:
         text += QCoreApplication.translate("PlateGrid", "，已选中")
@@ -135,6 +138,7 @@ class PlateGrid(QWidget):
         super().__init__(parent)
         self._mode = mode
         self._states: dict[int, WellState] = {}
+        self._reviewed: set[int] = set()
         self._selected: set[int] = set()
         self._countdowns: dict[int, tuple[str, bool]] = {}
         self._current = 1
@@ -213,6 +217,27 @@ class PlateGrid(QWidget):
             显示状态，未设置时为 ``EMPTY``。
         """
         return self._states.get(tube_no, WellState.EMPTY)
+
+    def set_reviewed(self, tube_nos: Iterable[int]) -> None:
+        """设置已人工复核的管号集合。
+
+        Args:
+            tube_nos: 已人工复核的管号。
+
+        Raises:
+            InvalidPlatePositionError: 某个管号超出范围。
+        """
+        reviewed = set(tube_nos)
+        for tube_no in reviewed:
+            tube_to_position(tube_no)
+        if reviewed != self._reviewed:
+            self._reviewed = reviewed
+            self._update_accessible()
+            self.update()
+
+    def is_reviewed(self, tube_no: int) -> bool:
+        """查询某支试管是否已标注为人工复核。"""
+        return tube_no in self._reviewed
 
     def set_active_row(self, row_index: int | None) -> None:
         """高亮当前选择的整排。"""
@@ -590,7 +615,12 @@ class PlateGrid(QWidget):
         self.setAccessibleName(plate_title())
         tube = self._current
         self.setAccessibleDescription(
-            well_accessible_name(tube, self.state(tube), selected=tube in self._selected)
+            well_accessible_name(
+                tube,
+                self.state(tube),
+                selected=tube in self._selected,
+                manual=tube in self._reviewed,
+            )
         )
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
@@ -649,6 +679,7 @@ class PlateGrid(QWidget):
                 selected=selectable and tube_no in self._selected,
                 selectable=selectable,
                 hovered=tube_no == self._hover,
+                manual=tube_no in self._reviewed,
             )
         if self._active_row is not None:
             col_w, _, _, _ = self._metrics()

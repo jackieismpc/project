@@ -371,3 +371,54 @@ def test_delete_rechecks_permissions_inside_transaction(
         stack.templates.delete_template(admin, template.template_id)
     assert not stack.database.templates.is_deleted(template.template_id)
     assert stack.audit(AuditAction.TEMPLATE_CHANGED) == before
+
+
+def test_full_template_persistence_includes_reagents_limits_and_sample_batch(
+    stack: Stack,
+) -> None:
+    from datetime import date
+
+    from gelinspect.domain.enums import ReagentKind
+    from gelinspect.domain.templates import TemplateReagentPreset
+
+    admin = stack.login("admin")
+    presets = (
+        TemplateReagentPreset(
+            kind=ReagentKind.LAL_REAGENT,
+            mode="scan",
+            raw_code="GL-LAL-0.25|LAL2606A|lal_reagent|20270630|0001",
+            product_code="GL-LAL-0.25",
+            batch_no="LAL2606A",
+            expiry_date=date(2027, 6, 30),
+            labeled_sensitivity=0.25,
+        ),
+    )
+    created = stack.templates.create_template(
+        admin,
+        TemplateDraft(
+            name="完整配置模板",
+            experiment_type=ExperimentType.LIMIT,
+            items=(
+                TemplateItemInput(
+                    sample_name="供试品A",
+                    role=TubeRole.TEST,
+                    dilution_factor=4.0,
+                    lambda_multiple=1.0,
+                    sample_batch_no="LOT-999",
+                ),
+            ),
+            tube_numbers=(5,),
+            reagent_presets=presets,
+            mvd=80.0,
+            endotoxin_limit=0.5,
+        ),
+    )
+    loaded = stack.templates.get_template(admin, created.template_id).template
+    assert loaded.mvd == 80.0 and loaded.endotoxin_limit == 0.5
+    assert loaded.items[0].sample_batch_no == "LOT-999"
+    assert loaded.reagent_presets == presets
+
+    copied = stack.templates.copy_template(admin, created.template_id, "完整配置副本")
+    assert copied.mvd == 80.0 and copied.endotoxin_limit == 0.5
+    assert copied.items[0].sample_batch_no == "LOT-999"
+    assert copied.reagent_presets == presets

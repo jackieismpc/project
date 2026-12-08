@@ -430,6 +430,10 @@
         <translation>The new password must differ from the username.</translation>
     </message>
     <message>
+        <source>密码至少需包含数字、字母、特殊符号中的两种</source>
+        <translation>Password must include at least two of digits, letters, and symbols</translation>
+    </message>
+    <message>
         <source>请先登录</source>
         <translation>Please sign in first.</translation>
     </message>
@@ -564,8 +568,8 @@
         <translation>Current password</translation>
     </message>
     <message>
-        <source>新密码（至少 8 个字符）</source>
-        <translation>New password (at least 8 characters)</translation>
+        <source>新密码（至少 8 位，含数字/字母/特殊符号至少两种）</source>
+        <translation>New password (min 8 chars, at least 2 of digits/letters/symbols)</translation>
     </message>
     <message>
         <source>确认新密码</source>
@@ -581,6 +585,109 @@
     <message>
         <source>确认</source>
         <translation>Confirm</translation>
+    </message>
+</context>
+<context>
+    <name>ConsumableDialog</name>
+    <message>
+        <source>新建耗材</source>
+        <translation>New Consumable</translation>
+    </message>
+    <message>
+        <source>编辑耗材</source>
+        <translation>Edit Consumable</translation>
+    </message>
+    <message>
+        <source>查看耗材详情</source>
+        <translation>Consumable Details</translation>
+    </message>
+    <message>
+        <source>扫码或输入试剂码，回车自动解析填入</source>
+        <translation>Scan or enter reagent code and press Enter to parse</translation>
+    </message>
+    <message>
+        <source>扫码解析</source>
+        <translation>Parse Scan</translation>
+    </message>
+    <message>
+        <source>如 GL-LAL-0.25</source>
+        <translation>e.g. GL-LAL-0.25</translation>
+    </message>
+    <message>
+        <source>如 LAL2606A</source>
+        <translation>e.g. LAL2606A</translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD（可留空）</source>
+        <translation>YYYY-MM-DD (optional)</translation>
+    </message>
+    <message>
+        <source>仅鲎试剂填写，如 0.25</source>
+        <translation>LAL reagent only, e.g. 0.25</translation>
+    </message>
+    <message>
+        <source>选填</source>
+        <translation>Optional</translation>
+    </message>
+    <message>
+        <source>扫码原文（选填，便于快捷填入）</source>
+        <translation>Raw barcode (optional, for quick-fill)</translation>
+    </message>
+    <message>
+        <source>种类</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation>Product Code</translation>
+    </message>
+    <message>
+        <source>批号</source>
+        <translation>Lot No.</translation>
+    </message>
+    <message>
+        <source>有效期</source>
+        <translation>Expiry Date</translation>
+    </message>
+    <message>
+        <source>标示灵敏度 (EU/mL)</source>
+        <translation>Labeled Sensitivity (EU/mL)</translation>
+    </message>
+    <message>
+        <source>生产厂家</source>
+        <translation>Manufacturer</translation>
+    </message>
+    <message>
+        <source>备注</source>
+        <translation>Note</translation>
+    </message>
+    <message>
+        <source>原始试剂码</source>
+        <translation>Raw Code</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>请填写产品编码和批号</source>
+        <translation>Please enter both product code and lot number</translation>
+    </message>
+    <message>
+        <source>有效期格式应为 YYYY-MM-DD</source>
+        <translation>Expiry date must be in YYYY-MM-DD format</translation>
+    </message>
+    <message>
+        <source>标示灵敏度必须是大于 0 的数字</source>
+        <translation>Labeled sensitivity must be a number greater than 0</translation>
     </message>
 </context>
 <context>
@@ -982,6 +1089,10 @@
     <message>
         <source>复核备注</source>
         <translation>Review note</translation>
+    </message>
+    <message>
+        <source>（人工）</source>
+        <translation> (Manual)</translation>
     </message>
     <message>
         <source>评分</source>
@@ -1433,8 +1544,8 @@
         <translation>Gel state: a score at or above the fully-gelled threshold means fully gelled, at or below the not-gelled threshold means not gelled, and anything in between means partially gelled.</translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；图像质量差、找不到试管、分析失败的试管一律待人工复核，不会默认判为阴性。</source>
-        <translation>Result: converted with the table below. Tubes with poor images, no tube found or a failed analysis always go to manual review and are never assumed negative.</translation>
+        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
+        <translation>Result: converted using the table below. Tubes with missing gel, poor image quality, tube not found, or analysis failure always require manual review and are never defaulted to negative.</translation>
     </message>
     <message>
         <source>凝固状态与阴阳性（当前配置）</source>
@@ -1462,6 +1573,10 @@
 </context>
 <context>
     <name>LoginPage</name>
+    <message>
+        <source>实验运行中，不可退出或切换账号，请使用当前账号解锁</source>
+        <translation>Cannot log out or switch user while an experiment is running. Unlock with current account.</translation>
+    </message>
     <message>
         <source>请输入用户名</source>
         <translation>Enter your username.</translation>
@@ -1514,6 +1629,10 @@
         <translation>Your role cannot open: {page}</translation>
     </message>
     <message>
+        <source>电子签名已更新</source>
+        <translation>Electronic signature updated</translation>
+    </message>
+    <message>
         <source>密码已修改</source>
         <translation>Password changed</translation>
     </message>
@@ -1544,6 +1663,14 @@
     <message>
         <source>若干</source>
         <translation>Several</translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出登录或切换用户</source>
+        <translation>Cannot log out or switch user while an experiment is running</translation>
+    </message>
+    <message>
+        <source>实验运行中，禁止进入{page}</source>
+        <translation>Cannot open {page} while an experiment is running</translation>
     </message>
     <message>
         <source>凝胶智检系统 GelInspect</source>
@@ -1819,6 +1946,10 @@
         <translation>No experiment is running</translation>
     </message>
     <message>
+        <source>在“模板管理”里启动实验后，这里显示实时画面、孔板和结果；也可以到“实验记录”回看已完成的实验。</source>
+        <translation>Start an experiment from Templates to view live video, plate status, and results here, or open Records to review completed runs.</translation>
+    </message>
+    <message>
         <source>这个实验没有录像</source>
         <translation>This experiment has no recordings</translation>
     </message>
@@ -1865,10 +1996,6 @@
     <message>
         <source>标示灵敏度 λ</source>
         <translation>Labeled sensitivity λ</translation>
-    </message>
-    <message>
-        <source>在“新建实验”里启动实验后，这里显示实时画面、孔板和结果；也可以到历史记录回看已完成的实验。</source>
-        <translation>Start an experiment from “New Experiment” to view live video, the plate, and results here. Completed experiments are also available in History.</translation>
     </message>
     <message>
         <source>操作人</source>
@@ -1941,10 +2068,6 @@
         <translation>Row</translation>
     </message>
     <message>
-        <source>选择模板</source>
-        <translation>Template</translation>
-    </message>
-    <message>
         <source>校验试剂</source>
         <translation>Reagents</translation>
     </message>
@@ -1955,30 +2078,6 @@
     <message>
         <source>确认启动</source>
         <translation>Confirm</translation>
-    </message>
-    <message>
-        <source>选择检测模板</source>
-        <translation>Choose a test template</translation>
-    </message>
-    <message>
-        <source>模板决定试管数量和每管的用途、样品、稀释倍数和外加内毒素。</source>
-        <translation>The template sets the number of tubes and each tube&apos;s role, sample, dilution and spiked endotoxin.</translation>
-    </message>
-    <message>
-        <source>还没有可用的模板</source>
-        <translation>No templates available yet</translation>
-    </message>
-    <message>
-        <source>从空白配置开始</source>
-        <translation>Start with a blank configuration</translation>
-    </message>
-    <message>
-        <source>编辑本次试管配置</source>
-        <translation>Edit this run&apos;s tube configuration</translation>
-    </message>
-    <message>
-        <source>下一步：校验试剂</source>
-        <translation>Next: verify reagents</translation>
     </message>
     <message>
         <source>用扫码枪扫试剂上的码（扫完自动回车），或手输后按回车。三种试剂都合格才能继续。</source>
@@ -1995,10 +2094,6 @@
     <message>
         <source>模板</source>
         <translation>Template</translation>
-    </message>
-    <message>
-        <source>更换模板</source>
-        <translation>Change template</translation>
     </message>
     <message>
         <source>样品</source>
@@ -2029,6 +2124,26 @@
         <translation>Clear tube positions</translation>
     </message>
     <message>
+        <source>保存模板</source>
+        <translation>Save Template</translation>
+    </message>
+    <message>
+        <source>复制模板</source>
+        <translation>Copy Template</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>模板已保存</source>
+        <translation>Template saved</translation>
+    </message>
+    <message>
+        <source>已复制为新模板：{name}</source>
+        <translation>Copied as new template: {name}</translation>
+    </message>
+    <message>
         <source>实验流程已锁定，不能进入下一步。请更换合格的试剂批次后重新扫码。本次校验已记入审计。</source>
         <translation>The workflow is locked and cannot continue. Replace the reagent with a valid lot and scan again. This check was written to the audit trail.</translation>
     </message>
@@ -2047,6 +2162,14 @@
     <message>
         <source>批量 #{sequence}</source>
         <translation>Batch #{sequence}</translation>
+    </message>
+    <message>
+        <source>启动</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>需要模板管理权限</source>
+        <translation>Template management permission required</translation>
     </message>
     <message>
         <source>删除样品行？</source>
@@ -2133,10 +2256,6 @@
         <translation>Experiment details</translation>
     </message>
     <message>
-        <source>保存模板并启动</source>
-        <translation>Save template and start</translation>
-    </message>
-    <message>
         <source>离开新建实验向导？</source>
         <translation>Leave the New Experiment wizard?</translation>
     </message>
@@ -2169,22 +2288,6 @@
         <translation>Keep this configuration</translation>
     </message>
     <message>
-        <source>更换模板？</source>
-        <translation>Change template?</translation>
-    </message>
-    <message>
-        <source>更换模板会清空已录入的样品和已选的管位。确定要更换吗？</source>
-        <translation>Changing the template clears the samples you entered and the tubes you selected. Change it anyway?</translation>
-    </message>
-    <message>
-        <source>更换</source>
-        <translation>Change</translation>
-    </message>
-    <message>
-        <source>保留当前模板</source>
-        <translation>Keep current</translation>
-    </message>
-    <message>
         <source>修改本次配置？</source>
         <translation>Change this run&apos;s configuration?</translation>
     </message>
@@ -2213,10 +2316,6 @@
         <translation>Choose a valid template before saving.</translation>
     </message>
     <message>
-        <source>当前样品行与管位不一致，无法保存模板。</source>
-        <translation>The sample rows and tube positions do not match. The template cannot be saved.</translation>
-    </message>
-    <message>
         <source>请先选择模板。</source>
         <translation>Select a template first.</translation>
     </message>
@@ -2225,24 +2324,16 @@
         <translation>Assign a tube position before saving the template.</translation>
     </message>
     <message>
-        <source>当前配置与源模板相同，不能另存为模板。</source>
-        <translation>The current configuration matches the source template and cannot be saved as a new template.</translation>
+        <source>返回模板管理</source>
+        <translation>Back to Templates</translation>
     </message>
     <message>
         <source>输入新模板名称</source>
         <translation>Enter a new template name</translation>
     </message>
     <message>
-        <source>保存并启动</source>
-        <translation>Save and start</translation>
-    </message>
-    <message>
         <source>{name} 副本</source>
         <translation>{name} copy</translation>
-    </message>
-    <message>
-        <source>现有试验尚未放弃，无法改用新模板；请重试启动或返回检查。</source>
-        <translation>The existing experiment could not be abandoned, so a different template cannot be used. Retry startup or go back to review.</translation>
     </message>
     <message>
         <source>试剂未通过校验</source>
@@ -2369,16 +2460,8 @@
         <translation>Retry start</translation>
     </message>
     <message>
-        <source>直接启动</source>
-        <translation>Start now</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation>Not permitted for your role</translation>
-    </message>
-    <message>
-        <source>需要模板管理、创建和启动权限</source>
-        <translation>Template management, create and run permissions are required</translation>
     </message>
     <message>
         <source>现有试验尚未放弃，无法返回修改。</source>
@@ -2420,8 +2503,8 @@
         <translation>Initial password (optional)</translation>
     </message>
     <message>
-        <source>留空则自动生成临时密码</source>
-        <translation>Leave empty to generate a temporary password</translation>
+        <source>留空自动生成；手填至少 8 位且含数字/字母/符号至少两种</source>
+        <translation>Leave blank to auto-generate; min 8 chars with at least 2 of digits/letters/symbols</translation>
     </message>
     <message>
         <source>新账号可使用初始密码直接登录。</source>
@@ -2456,89 +2539,6 @@
     <message>
         <source>下一页</source>
         <translation>Next</translation>
-    </message>
-</context>
-<context>
-    <name>Permission</name>
-    <message>
-        <source>公司与版权设置</source>
-        <translation>Company and copyright settings</translation>
-    </message>
-    <message>
-        <source>查看试剂记录</source>
-        <translation>View reagent records</translation>
-    </message>
-    <message>
-        <source>打印报告</source>
-        <translation>Print report</translation>
-    </message>
-    <message>
-        <source>导出审计记录</source>
-        <translation>Export audit records</translation>
-    </message>
-    <message>
-        <source>导出诊断包</source>
-        <translation>Export Diagnostic Package</translation>
-    </message>
-    <message>
-        <source>管理用户和角色</source>
-        <translation>Manage users and roles</translation>
-    </message>
-    <message>
-        <source>查看实验和结果</source>
-        <translation>View experiments and results</translation>
-    </message>
-    <message>
-        <source>新建实验</source>
-        <translation>New experiment</translation>
-    </message>
-    <message>
-        <source>启动实验</source>
-        <translation>Start experiments</translation>
-    </message>
-    <message>
-        <source>停止实验</source>
-        <translation>Stop experiments</translation>
-    </message>
-    <message>
-        <source>签署实验和报告</source>
-        <translation>Sign experiments and reports</translation>
-    </message>
-    <message>
-        <source>查看设置</source>
-        <translation>View settings</translation>
-    </message>
-    <message>
-        <source>修改设置</source>
-        <translation>Change settings</translation>
-    </message>
-    <message>
-        <source>查看审计追踪</source>
-        <translation>View audit trail</translation>
-    </message>
-    <message>
-        <source>查看检测模板</source>
-        <translation>View test templates</translation>
-    </message>
-    <message>
-        <source>新建和修改检测模板</source>
-        <translation>Create and edit test templates</translation>
-    </message>
-    <message>
-        <source>录入和校验试剂批次</source>
-        <translation>Enter and verify reagent lots</translation>
-    </message>
-    <message>
-        <source>人工复核单管结果</source>
-        <translation>Review tube results manually</translation>
-    </message>
-    <message>
-        <source>预览和打印报告</source>
-        <translation>Preview and print reports</translation>
-    </message>
-    <message>
-        <source>导出报告和数据</source>
-        <translation>Export reports and data</translation>
     </message>
 </context>
 <context>
@@ -2662,20 +2662,16 @@
 <context>
     <name>QuickToolbar</name>
     <message>
-        <source>新建实验</source>
-        <translation>New Experiment</translation>
+        <source>模板管理</source>
+        <translation>Templates</translation>
     </message>
     <message>
-        <source>报告中心</source>
-        <translation>Report Center</translation>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation>History</translation>
-    </message>
-    <message>
-        <source>当前实验</source>
-        <translation>Current experiment</translation>
+        <source>返回当前实验</source>
+        <translation>Return to Run</translation>
     </message>
     <message>
         <source>设置</source>
@@ -2730,6 +2726,10 @@
         <translation>Current user: </translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation>My Electronic Signature</translation>
+    </message>
+    <message>
         <source>修改密码</source>
         <translation>Change password</translation>
     </message>
@@ -2740,6 +2740,14 @@
     <message>
         <source>退出登录</source>
         <translation>Sign out</translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出或切换用户</source>
+        <translation>Cannot log out or switch user while an experiment is running</translation>
+    </message>
+    <message>
+        <source>实验运行中不可执行此操作</source>
+        <translation>Unavailable while an experiment is running</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>
@@ -2765,8 +2773,8 @@
         <translation>Labeled sensitivity λ (LAL reagent only)</translation>
     </message>
     <message>
-        <source>点击填入并校验此扫码内容</source>
-        <translation>Click to fill in and validate this code</translation>
+        <source>点击快捷填入并校验：{code}</source>
+        <translation>Click to quick-fill and verify: {code}</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>
@@ -2813,8 +2821,8 @@
         <translation>Verify {name}</translation>
     </message>
     <message>
-        <source>示例码</source>
-        <translation>Sample codes</translation>
+        <source>耗材库快捷填入</source>
+        <translation>Quick-fill from Consumables</translation>
     </message>
 </context>
 <context>
@@ -2936,10 +2944,6 @@
         <translation>Status</translation>
     </message>
     <message>
-        <source>最近校验</source>
-        <translation>Last checked</translation>
-    </message>
-    <message>
         <source>时间</source>
         <translation>Time</translation>
     </message>
@@ -2952,28 +2956,12 @@
         <translation>Result</translation>
     </message>
     <message>
-        <source>当前账号没有关闭试剂提醒的权限。</source>
-        <translation>You do not have permission to dismiss reagent reminders.</translation>
-    </message>
-    <message>
-        <source>关闭提醒</source>
-        <translation>Dismiss reminder</translation>
-    </message>
-    <message>
-        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
-        <translation>Dismiss the reminder for {kind} {batch}? The batch, checks and experiment records remain.</translation>
-    </message>
-    <message>
         <source>{kind} · 查询结果不写入校验记录</source>
         <translation>{kind} · lookups are not recorded</translation>
     </message>
     <message>
         <source>已过期</source>
         <translation>Expired</translation>
-    </message>
-    <message>
-        <source>未备案</source>
-        <translation>Not registered</translation>
     </message>
     <message>
         <source>有效期未知</source>
@@ -2988,20 +2976,44 @@
         <translation>Valid</translation>
     </message>
     <message>
-        <source>还没有录入的试剂批次</source>
-        <translation>No reagent lots recorded yet</translation>
-    </message>
-    <message>
-        <source>在新实验向导里扫码校验后，批次会显示在这里</source>
-        <translation>Lots appear here after they are verified in the wizard</translation>
-    </message>
-    <message>
-        <source>查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。</source>
-        <translation>A lookup only checks registration and expiry and does not record the lot. Lots are recorded when verified in the new experiment wizard.</translation>
-    </message>
-    <message>
         <source>通过</source>
         <translation>Passed</translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation>Product Code</translation>
+    </message>
+    <message>
+        <source>当前账号没有关闭试剂提醒的权限。</source>
+        <translation>Current account does not have permission to dismiss reagent alerts.</translation>
+    </message>
+    <message>
+        <source>关闭提醒</source>
+        <translation>Dismiss Alert</translation>
+    </message>
+    <message>
+        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
+        <translation>Dismiss the attention alert for {kind} {batch}? Batch, check history, and experiment records are preserved.</translation>
+    </message>
+    <message>
+        <source>删除耗材</source>
+        <translation>Delete Consumable</translation>
+    </message>
+    <message>
+        <source>确定删除耗材 {kind} 批号 {batch}？已发生的实验和校验记录不会受影响。</source>
+        <translation>Delete consumable {kind} lot {batch}? Existing experiments and check logs will not be affected.</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <source>耗材库暂无记录</source>
+        <translation>No consumables in library</translation>
+    </message>
+    <message>
+        <source>点击上方“新建录入”通过扫码或手动添加耗材</source>
+        <translation>Click &quot;Add Consumable&quot; above to scan or enter manually</translation>
     </message>
     <message>
         <source>已过期，锁定</source>
@@ -3044,12 +3056,43 @@
         <translation>Look up</translation>
     </message>
     <message>
-        <source>已录入批次</source>
-        <translation>Recorded lots</translation>
+        <source>查询只检查备案和效期，不会录入耗材库；如需保存请点击下方“新建录入”。</source>
+        <translation>Lookup only checks registration and expiry without saving; click New Entry below to add to the consumables library.</translation>
+    </message>
+    <message>
+        <source>耗材库</source>
+        <translation>Consumables Library</translation>
+    </message>
+    <message>
+        <source>新建录入</source>
+        <translation>Add Consumable</translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation>Edit</translation>
+    </message>
+    <message>
+        <source>查看</source>
+        <translation>View</translation>
     </message>
     <message>
         <source>校验记录</source>
         <translation>Check log</translation>
+    </message>
+</context>
+<context>
+    <name>RecordsPage</name>
+    <message>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
+    </message>
+    <message>
+        <source>历史记录</source>
+        <translation>History</translation>
+    </message>
+    <message>
+        <source>报告中心</source>
+        <translation>Report Center</translation>
     </message>
 </context>
 <context>
@@ -3193,8 +3236,8 @@
         <translation>No result</translation>
     </message>
     <message>
-        <source>（已复核）</source>
-        <translation> (reviewed)</translation>
+        <source>（人工）</source>
+        <translation> (Manual)</translation>
     </message>
     <message>
         <source>标示灵敏度 λ</source>
@@ -3260,6 +3303,18 @@
         <source>厦门鲎试剂生物科技股份有限公司</source>
         <translation>Xiamen Bioendo Technology Co., Ltd.</translation>
     </message>
+    <message>
+        <source>电子签名</source>
+        <translation>Electronic Signature</translation>
+    </message>
+    <message>
+        <source>实验操作人</source>
+        <translation>Experiment Operator</translation>
+    </message>
+    <message>
+        <source>报告签署人</source>
+        <translation>Report Signer</translation>
+    </message>
 </context>
 <context>
     <name>ReportsPage</name>
@@ -3282,10 +3337,6 @@
     <message>
         <source>当前账号没有报告签署权限，请联系管理员授权。</source>
         <translation>This account cannot sign reports. Ask an administrator for access.</translation>
-    </message>
-    <message>
-        <source>已经签署，可以重新验签或导出同一份文件。</source>
-        <translation>Already signed. You can verify again or export the same file.</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>
@@ -3356,10 +3407,6 @@
         <translation>Ready to sign: all tubes pending review have been handled and the experiment is complete</translation>
     </message>
     <message>
-        <source>签署需要再次输入密码；后续复核将生成需重新签署的修订版。</source>
-        <translation>Signing requires your password again. Later reviews create a revision that must be signed again.</translation>
-    </message>
-    <message>
         <source>已发送到打印机（{pages} 页）</source>
         <translation>Sent to the printer ({pages} page(s))</translation>
     </message>
@@ -3410,6 +3457,22 @@
     <message>
         <source>验证外部 PDF</source>
         <translation>Verify External PDF</translation>
+    </message>
+    <message>
+        <source>已经签署，可以重新验签或导出；如需调整结果，请先取消签署。</source>
+        <translation>Signed. You can re-verify or export; unsign first if results need adjustment.</translation>
+    </message>
+    <message>
+        <source>签署需要再次输入密码；签署后结果和复核将被锁定。</source>
+        <translation>Password confirmation required; results and manual reviews are locked after signing.</translation>
+    </message>
+    <message>
+        <source>已取消签署，报告退回未签署状态</source>
+        <translation>Signature cancelled; report reverted to unsigned state</translation>
+    </message>
+    <message>
+        <source>没有匹配的实验报告</source>
+        <translation>No matching experiment reports</translation>
     </message>
     <message>
         <source>时间</source>
@@ -3480,6 +3543,14 @@
         <translation>After an experiment is completed and reviewed, preview, print and sign its report here. You can look at existing experiments in History first.</translation>
     </message>
     <message>
+        <source>配置我的电子签名…</source>
+        <translation>Configure My Signature…</translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation>Unsign</translation>
+    </message>
+    <message>
         <source>打印</source>
         <translation>Print</translation>
     </message>
@@ -3508,33 +3579,6 @@
     </message>
 </context>
 <context>
-    <name>RoleDialog</name>
-    <message>
-        <source>修改角色</source>
-        <translation>Change role</translation>
-    </message>
-    <message>
-        <source>修改 {name} 的角色</source>
-        <translation>Change the role of {name}</translation>
-    </message>
-    <message>
-        <source>角色</source>
-        <translation>Role</translation>
-    </message>
-    <message>
-        <source>改动立即生效：对方已登录的会话马上按新角色的权限工作。</source>
-        <translation>Takes effect immediately: the user&apos;s signed-in session switches to the new role&apos;s permissions right away.</translation>
-    </message>
-    <message>
-        <source>取消</source>
-        <translation>Cancel</translation>
-    </message>
-    <message>
-        <source>保存</source>
-        <translation>Save</translation>
-    </message>
-</context>
-<context>
     <name>Routes</name>
     <message>
         <source>登录</source>
@@ -3549,10 +3593,6 @@
         <translation>Tube detail</translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation>History</translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation>Templates</translation>
     </message>
@@ -3563,6 +3603,10 @@
     <message>
         <source>实验监控</source>
         <translation>Experiment Monitor</translation>
+    </message>
+    <message>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
     </message>
     <message>
         <source>试剂记录</source>
@@ -3712,8 +3756,16 @@
         <translation>Analysis cannot be retried for this experiment now</translation>
     </message>
     <message>
-        <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署</source>
-        <translation>Signed report versions are retained. Subsequent reviews create a revised version that must be signed again.</translation>
+        <source>耗材记录不存在或已被删除</source>
+        <translation>Consumable record does not exist or has been deleted</translation>
+    </message>
+    <message>
+        <source>耗材库中已存在相同种类和批号的记录</source>
+        <translation>A consumable with the same type and lot number already exists</translation>
+    </message>
+    <message>
+        <source>报告已签署锁定，禁止修改或人工复核；如需调整请先取消签署</source>
+        <translation>Report is signed and locked; manual review or editing is disabled until unsigned.</translation>
     </message>
     <message>
         <source>现在不能签署这个实验</source>
@@ -3722,6 +3774,10 @@
     <message>
         <source>签署失败，没有生成报告，实验状态没有改变：{reason}</source>
         <translation>Signing failed. No report was produced and the experiment status is unchanged: {reason}</translation>
+    </message>
+    <message>
+        <source>请先配置个人电子签名图片后再签署</source>
+        <translation>Please configure your electronic signature before signing</translation>
     </message>
     <message>
         <source>报告不存在</source>
@@ -3807,6 +3863,10 @@
         <source>起始时间必须早于结束时间</source>
         <translation>The start time must be earlier than the end time</translation>
     </message>
+    <message>
+        <source>输入内容无效，请检查后重试</source>
+        <translation>Invalid input, please check and try again</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -3858,6 +3918,10 @@
         <source>曝光时间（µs）</source>
         <translation>Exposure time (µs)</translation>
     </message>
+    <message>
+        <source>自动锁屏时间（分钟）</source>
+        <translation>Auto-lock timeout (min)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -3880,10 +3944,6 @@
     <message>
         <source>图片文件夹的完整路径</source>
         <translation>Full path of the image folder</translation>
-    </message>
-    <message>
-        <source>本项已自动保存；对之后启动的实验生效。</source>
-        <translation>This setting was saved automatically; it applies to experiments started from now on.</translation>
     </message>
     <message>
         <source>有 {count} 项设置不合法，没有保存。</source>
@@ -3982,12 +4042,36 @@
         <translation>Diagnostic package creation was cancelled; no partial ZIP file was left behind.</translation>
     </message>
     <message>
+        <source>保存设置</source>
+        <translation>Save Settings</translation>
+    </message>
+    <message>
+        <source>放弃修改</source>
+        <translation>Discard Changes</translation>
+    </message>
+    <message>
         <source>个人外观</source>
         <translation>Personal appearance</translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation>My Electronic Signature</translation>
+    </message>
+    <message>
+        <source>管理电子签名…</source>
+        <translation>Manage Signature…</translation>
+    </message>
+    <message>
+        <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
+        <translation>Enter 0 to disable auto-lock (default 15 min).</translation>
+    </message>
+    <message>
         <source>孵育</source>
         <translation>Incubation</translation>
+    </message>
+    <message>
+        <source>点击“保存设置”后校验并保存；重启后生效。</source>
+        <translation>Validated and saved after clicking Save Settings; takes effect on restart.</translation>
     </message>
     <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
@@ -4018,12 +4102,36 @@
         <translation>Instrument and data</translation>
     </message>
     <message>
-        <source>设置未保存，请修正标出的内容。</source>
-        <translation>Settings were not saved. Fix the marked fields.</translation>
+        <source>已配置电子签名</source>
+        <translation>Signature configured</translation>
     </message>
     <message>
-        <source>已自动保存启动配置；关闭并重新启动后生效。现有数据不会移动或删除。</source>
-        <translation>Startup configuration saved automatically; close and restart the app for changes to take effect. Existing data will not be moved or deleted.</translation>
+        <source>尚未设置电子签名</source>
+        <translation>No signature configured</translation>
+    </message>
+    <message>
+        <source>放弃未保存的设置？</source>
+        <translation>Discard unsaved settings?</translation>
+    </message>
+    <message>
+        <source>当前有未保存的设置修改，离开将丢失这些改动。</source>
+        <translation>You have unsaved settings changes that will be lost if you leave.</translation>
+    </message>
+    <message>
+        <source>放弃并离开</source>
+        <translation>Discard and Leave</translation>
+    </message>
+    <message>
+        <source>外观设置保存失败。</source>
+        <translation>Failed to save appearance settings.</translation>
+    </message>
+    <message>
+        <source>设置已保存。</source>
+        <translation>Settings saved.</translation>
+    </message>
+    <message>
+        <source>设置已保存</source>
+        <translation>Settings saved</translation>
     </message>
     <message>
         <source>温度</source>
@@ -4060,10 +4168,6 @@
     <message>
         <source>导入…</source>
         <translation>Import…</translation>
-    </message>
-    <message>
-        <source>选择后自动校验并保存；重启后生效。</source>
-        <translation>Validated and saved automatically after selection; takes effect after restart.</translation>
     </message>
     <message>
         <source>诊断包</source>
@@ -4138,8 +4242,8 @@
         <translation>Appearance settings could not be read.</translation>
     </message>
     <message>
-        <source>外观设置保存失败，已恢复上次设置。</source>
-        <translation>Appearance settings could not be saved; the previous settings were restored.</translation>
+        <source>设置已保存；启动配置变更将在重启后生效。现有数据不会移动或删除。</source>
+        <translation>Settings saved. Startup configuration changes take effect after restart; existing data will not be moved or deleted.</translation>
     </message>
     <message>
         <source>当前账号只能查看设置，修改需要仪器与维护权限。</source>
@@ -4268,8 +4372,8 @@
         <translation>Display name</translation>
     </message>
     <message>
-        <source>密码（至少 8 个字符）</source>
-        <translation>Password (at least 8 characters)</translation>
+        <source>密码（至少 8 位，含数字/字母/特殊符号至少两种）</source>
+        <translation>Password (min 8 chars, at least 2 of digits/letters/symbols)</translation>
     </message>
     <message>
         <source>确认密码</source>
@@ -4281,10 +4385,6 @@
     <message>
         <source>工作台</source>
         <translation>Dashboard</translation>
-    </message>
-    <message>
-        <source>历史记录</source>
-        <translation>History</translation>
     </message>
     <message>
         <source>模板管理</source>
@@ -4299,12 +4399,8 @@
         <translation>Reagent Records</translation>
     </message>
     <message>
-        <source>新建实验</source>
-        <translation>New experiment</translation>
-    </message>
-    <message>
-        <source>报告中心</source>
-        <translation>Report Center</translation>
+        <source>实验记录</source>
+        <translation>Experiment Records</translation>
     </message>
     <message>
         <source>设置</source>
@@ -4317,6 +4413,10 @@
     <message>
         <source>关于</source>
         <translation>About</translation>
+    </message>
+    <message>
+        <source>实验运行中不可访问</source>
+        <translation>Unavailable while an experiment is running</translation>
     </message>
     <message>
         <source>当前角色无此权限</source>
@@ -4346,8 +4446,8 @@
         <translation>Login password</translation>
     </message>
     <message>
-        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF，不能撤销。</source>
-        <translation>After signing, the experiment&apos;s results and review are locked and a digitally signed PDF is produced. This cannot be undone.</translation>
+        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。</source>
+        <translation>Results and manual reviews are locked after signing and a digitally signed PDF is generated. Unsigning requires password verification.</translation>
     </message>
     <message>
         <source>取消</source>
@@ -4359,10 +4459,89 @@
     </message>
 </context>
 <context>
+    <name>SignatureDialog</name>
+    <message>
+        <source>选择签名图片</source>
+        <translation>Select Signature Image</translation>
+    </message>
+    <message>
+        <source>图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*)</source>
+        <translation>Image Files (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)</translation>
+    </message>
+    <message>
+        <source>无法读取文件：{reason}</source>
+        <translation>Unable to read file: {reason}</translation>
+    </message>
+    <message>
+        <source>请先在画板上绘制签名</source>
+        <translation>Please draw your signature on the pad first</translation>
+    </message>
+    <message>
+        <source>请先选择签名图片</source>
+        <translation>Please select a signature image first</translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation>My Electronic Signature</translation>
+    </message>
+    <message>
+        <source>电子签名用于签署实验报告并自动标准化为固定版式尺寸。仅本人可编辑自己的签名。</source>
+        <translation>Your electronic signature is normalized to a fixed layout size for signed reports. Only you can edit your own signature.</translation>
+    </message>
+    <message>
+        <source>当前已保存签名</source>
+        <translation>Current Saved Signature</translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
+        <translation>No signature configured</translation>
+    </message>
+    <message>
+        <source>手动绘制</source>
+        <translation>Draw</translation>
+    </message>
+    <message>
+        <source>导入图片</source>
+        <translation>Upload Image</translation>
+    </message>
+    <message>
+        <source>撤销</source>
+        <translation>Undo</translation>
+    </message>
+    <message>
+        <source>清空画板</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>选择图片…</source>
+        <translation>Choose Image…</translation>
+    </message>
+    <message>
+        <source>支持 PNG/JPG/BMP/WebP，系统会自动去白底并统一版式比例。</source>
+        <translation>Supports PNG/JPG/BMP/WebP. White background is removed and layout aspect is normalized automatically.</translation>
+    </message>
+    <message>
+        <source>选择图片后在此预览标准化效果</source>
+        <translation>Normalized signature preview will appear here</translation>
+    </message>
+    <message>
+        <source>清除签名</source>
+        <translation>Remove Signature</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>保存签名</source>
+        <translation>Save Signature</translation>
+    </message>
+</context>
+<context>
     <name>Signing</name>
     <message>
-        <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署。</source>
-        <translation>Signed report versions are retained. Subsequent reviews create a revised version that must be signed again.</translation>
+        <source>报告已签署锁定，禁止重复签署；如需修改请先取消签署。</source>
+        <translation>Report is signed and locked. Unsign it first if changes are required.</translation>
     </message>
     <message>
         <source>实验还没有完成（当前状态：{state}），完成并复核后才能签署。</source>
@@ -4375,6 +4554,10 @@
     <message>
         <source>{tubes} 号管还没有结果。</source>
         <translation>Tube(s) {tubes} have no result yet.</translation>
+    </message>
+    <message>
+        <source>请先在“我的电子签名”中上传或绘制签名图片后再签署。</source>
+        <translation>Please upload or draw your electronic signature in My Electronic Signature before signing.</translation>
     </message>
 </context>
 <context>
@@ -4597,25 +4780,6 @@ Correct the configuration file and restart the application.</translation>
     </message>
 </context>
 <context>
-    <name>TemplateOption</name>
-    <message>
-        <source>内置</source>
-        <translation>Built-in</translation>
-    </message>
-    <message>
-        <source>自定义</source>
-        <translation>Custom</translation>
-    </message>
-    <message>
-        <source>{type} · {count} 管 · {source}</source>
-        <translation>{type} · {count} tubes · {source}</translation>
-    </message>
-    <message>
-        <source>模板 {name}，{count} 管</source>
-        <translation>Template {name}, {count} tubes</translation>
-    </message>
-</context>
-<context>
     <name>TemplatesPage</name>
     <message>
         <source>名称</source>
@@ -4706,8 +4870,16 @@ Correct the configuration file and restart the application.</translation>
         <translation>Custom</translation>
     </message>
     <message>
-        <source>内置模板只读，可以复制后修改。自定义模板保存后，新建实验向导里立即可选。</source>
-        <translation>Built-in templates are read-only and can be copied for editing. Saved custom templates are immediately available in New Experiment.</translation>
+        <source>实验运行中不可执行此操作</source>
+        <translation>Unavailable while an experiment is running</translation>
+    </message>
+    <message>
+        <source>运行</source>
+        <translation>Run</translation>
+    </message>
+    <message>
+        <source>空白配置运行</source>
+        <translation>Run Blank Config</translation>
     </message>
     <message>
         <source>内置·已隐藏</source>
@@ -4742,6 +4914,10 @@ Correct the configuration file and restart the application.</translation>
         <translation>Hide</translation>
     </message>
     <message>
+        <source>内置模板只读，可以复制后修改。在模板列表点击“运行”即可发起新实验。</source>
+        <translation>Built-in templates are read-only; duplicate one to edit, or click Run on any template to start an experiment.</translation>
+    </message>
+    <message>
         <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>
         <translation>This account can only view templates. Template management access is required to create, copy or edit them.</translation>
     </message>
@@ -4768,10 +4944,6 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>删除</source>
         <translation>Delete</translation>
-    </message>
-    <message>
-        <source>使用此模板新建实验</source>
-        <translation>Use this template for a new experiment</translation>
     </message>
     <message>
         <source>检测模板</source>
@@ -4835,10 +5007,6 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>这支试管还没有分析结果</source>
         <translation>This tube has no analysis result yet</translation>
-    </message>
-    <message>
-        <source>已人工复核，以人工结论为准；算法原始结果保留</source>
-        <translation>Manually reviewed; the manual conclusion applies and the algorithm result is kept</translation>
     </message>
     <message>
         <source>未凝固 ≤ {low} · 部分凝固 · 完全凝固 ≥ {high}</source>
@@ -4933,18 +5101,6 @@ Correct the configuration file and restart the application.</translation>
         <translation>Experiment {id}</translation>
     </message>
     <message>
-        <source>检测结果：{algo} · 复核结论：{human}</source>
-        <translation>Detection result: {algo} · Review conclusion: {human}</translation>
-    </message>
-    <message>
-        <source>检测结果 · 需要人工复核后才能签署</source>
-        <translation>Detection result · Requires manual review before signing</translation>
-    </message>
-    <message>
-        <source>检测结果 · {v}</source>
-        <translation>Detection result · {v}</translation>
-    </message>
-    <message>
         <source>已由 {who} 于 {when} 复核为{v}。原因：{note}</source>
         <translation>Reviewed as {v} by {who} at {when}. Reason: {note}</translation>
     </message>
@@ -4989,12 +5145,36 @@ Correct the configuration file and restart the application.</translation>
         <translation>Detected tube count differs across frames; review the full-row image and video.</translation>
     </message>
     <message>
+        <source>{human}（人工）</source>
+        <translation>{human} (Manual)</translation>
+    </message>
+    <message>
+        <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
+        <translation>Machine result: {algo} ({auto}) · Manually reviewed; manual verdict applies</translation>
+    </message>
+    <message>
+        <source>机器判读：{algo} · 需要人工复核后才能签署</source>
+        <translation>Machine result: {algo} · Manual review required before signing</translation>
+    </message>
+    <message>
+        <source>机器判读 · {algo}</source>
+        <translation>Machine result · {algo}</translation>
+    </message>
+    <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
         <translation>Keyframe sequence: pre-flip t_pre, post-flip t0</translation>
     </message>
     <message>
         <source>3帧序列：翻转前3帧、翻转后3帧（t0→t2）</source>
         <translation>3-frame sequence: 3 pre-flip, 3 post-flip (t0→t2)</translation>
+    </message>
+    <message>
+        <source>报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。</source>
+        <translation>This report is signed and locked. Manual review is disabled; unsign on the Report page first to make changes.</translation>
+    </message>
+    <message>
+        <source>实验已停止，禁止人工复核。</source>
+        <translation>Experiment is stopped; manual review is disabled.</translation>
     </message>
     <message>
         <source>判读过程</source>
@@ -5112,6 +5292,49 @@ Correct the configuration file and restart the application.</translation>
     </message>
 </context>
 <context>
+    <name>UnsignDialog</name>
+    <message>
+        <source>请填写取消签署的原因</source>
+        <translation>Please enter a reason for unsigning</translation>
+    </message>
+    <message>
+        <source>请输入当前登录密码</source>
+        <translation>Please enter your current login password</translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation>Unsign Report</translation>
+    </message>
+    <message>
+        <source>{operator} 即将取消 {subject} 的已签署状态。请填写原因并输入登录密码确认。</source>
+        <translation>{operator} is about to unsign {subject}. Enter a reason and your password to confirm.</translation>
+    </message>
+    <message>
+        <source>取消签署原因（必填）</source>
+        <translation>Reason for unsigning (required)</translation>
+    </message>
+    <message>
+        <source>例如：发现单管人工复核有误，需要退回修改</source>
+        <translation>e.g. Manual review error found, needs revision</translation>
+    </message>
+    <message>
+        <source>登录密码</source>
+        <translation>Login password</translation>
+    </message>
+    <message>
+        <source>原签署 PDF 与审计记录将完整保留；取消后试验退回已完成状态，可重新复核并签署新版本。</source>
+        <translation>Original signed PDF and audit records remain intact. Experiment reverts to completed for re-review and re-signing.</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>确认取消签署</source>
+        <translation>Confirm Unsign</translation>
+    </message>
+</context>
+<context>
     <name>UsersPage</name>
     <message>
         <source>已停用</source>
@@ -5130,12 +5353,24 @@ Correct the configuration file and restart the application.</translation>
         <translation> (you)</translation>
     </message>
     <message>
+        <source>已设置</source>
+        <translation>Configured</translation>
+    </message>
+    <message>
+        <source>未设置</source>
+        <translation>Not set</translation>
+    </message>
+    <message>
         <source>可组合授予普通用户</source>
         <translation>Can be combined for standard users</translation>
     </message>
     <message>
         <source>自己的密码请用用户菜单里的“修改密码”</source>
         <translation>Use Change password in the user menu for your own password</translation>
+    </message>
+    <message>
+        <source>仅可编辑本人的电子签名，不能修改他人签名</source>
+        <translation>You can only edit your own electronic signature</translation>
     </message>
     <message>
         <source>重置密码？</source>
@@ -5148,6 +5383,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>重置</source>
         <translation>Reset</translation>
+    </message>
+    <message>
+        <source>已更新 {name} 的电子签名</source>
+        <translation>Updated electronic signature for {name}</translation>
     </message>
     <message>
         <source>登录名</source>
@@ -5164,6 +5403,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>状态</source>
         <translation>Status</translation>
+    </message>
+    <message>
+        <source>电子签名</source>
+        <translation>Signature</translation>
     </message>
     <message>
         <source>已授权权限组</source>
@@ -5184,6 +5427,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>授予／剥夺权限…</source>
         <translation>Edit permissions…</translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation>My Signature</translation>
     </message>
     <message>
         <source>不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。</source>
@@ -5285,6 +5532,10 @@ Correct the configuration file and restart the application.</translation>
         <translation>This computer has no signing certificate yet, so trust cannot be judged.</translation>
     </message>
     <message>
+        <source>该报告版本已取消签署，不再有效。</source>
+        <translation>This report revision has been unsigned and is no longer valid.</translation>
+    </message>
+    <message>
         <source>验签通过：签名完整、覆盖整个文件，证书是本机信任的那张，文件与库内记录一致。</source>
         <translation>Verification passed: the signature is intact and covers the whole file, the certificate is the one trusted here, and the file matches the stored record.</translation>
     </message>
@@ -5326,6 +5577,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>异常</source>
         <translation>Fault</translation>
+    </message>
+    <message>
+        <source>（人工）</source>
+        <translation> (Manual)</translation>
     </message>
 </context>
 <context>

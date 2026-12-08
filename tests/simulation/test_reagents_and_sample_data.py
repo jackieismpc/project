@@ -115,7 +115,7 @@ def test_sensitivity_sample_data() -> None:
     ]
     assert all(SENSITIVITY_STATES[n] is GelState.NOT_GELLED for n in range(8, 18))
     assert SENSITIVITY_EXPECTED[1] is Interpretation.POSITIVE
-    assert SENSITIVITY_EXPECTED[7] is Interpretation.PENDING_REVIEW
+    assert SENSITIVITY_EXPECTED[7] is Interpretation.POSITIVE
     assert SENSITIVITY_EXPECTED[8] is Interpretation.NEGATIVE
     assert SENSITIVITY_EXPECTED[17] is Interpretation.NEGATIVE
     assert sorted(set(SENSITIVITY_ENDOTOXIN.values())) == [0.0, 0.125, 0.25, 0.5, 1.0]

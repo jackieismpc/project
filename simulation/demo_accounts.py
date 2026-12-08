@@ -8,7 +8,7 @@ from gelinspect.domain.enums import Role
 from gelinspect.domain.permissions import PermissionGroup as G
 from gelinspect.interfaces.bootstrap import AccountProvisioner, DemoAccount
 
-DEMO_PASSWORD = "12345678"
+DEMO_PASSWORD = "Gel@1234"
 """三个演示账号共用的密码。"""
 
 DEMO_ACCOUNTS: tuple[DemoAccount, ...] = (

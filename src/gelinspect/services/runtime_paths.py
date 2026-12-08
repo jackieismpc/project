@@ -216,9 +216,7 @@ def runtime_selection_file(mode: RunMode | None = None) -> Path:
     return project_root() / ".gelinspect-runtime-selection.json"
 
 
-def preset_config_path(
-    profile: RuntimeProfile, *, mode: RunMode | None = None
-) -> Path | None:
+def preset_config_path(profile: RuntimeProfile, *, mode: RunMode | None = None) -> Path | None:
     """返回指定运行模式预设对应的配置文件路径；CUSTOM 返回 None。"""
     if profile is RuntimeProfile.CUSTOM:
         return None

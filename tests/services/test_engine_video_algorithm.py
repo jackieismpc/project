@@ -241,7 +241,9 @@ def test_inter_row_buffer_emits_capture_stages_between_rows(tmp_path: Path) -> N
         assert stored.state is S.COMPLETED
         assert len(analyzer.requests) == 2
 
-        stage_events = h.log.of(CaptureStageChanged)
+        stage_events = [
+            e for e in h.log.of(CaptureStageChanged) if isinstance(e, CaptureStageChanged)
+        ]
         stages = [e.stage for e in stage_events]
         assert CaptureStage.PRE_FLIP in stages
         assert CaptureStage.FLIPPING in stages

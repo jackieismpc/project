@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from types import MappingProxyType
 
-from gelinspect.domain.enums import ExperimentType, TubeRole
+from gelinspect.domain.enums import ExperimentType, ReagentKind, TubeRole
 from gelinspect.domain.plate import TUBE_COUNT, tube_to_position
 
 
@@ -42,6 +42,29 @@ def spike_from_lambda(labeled_sensitivity: float, multiple: float) -> float:
 
 
 @dataclass(frozen=True, slots=True)
+class TemplateReagentPreset:
+    """模板中保存的一条试剂配置预设（在加载并启动前仍需重新校验）。
+
+    Attributes:
+        kind: 试剂种类。
+        mode: 录入方式（``scan`` 或 ``manual``）。
+        raw_code: 扫码原文。
+        product_code: 产品编码。
+        batch_no: 批号。
+        expiry_date: 有效期。
+        labeled_sensitivity: 标示灵敏度（仅鲎试剂）。
+    """
+
+    kind: ReagentKind
+    mode: str = "scan"
+    raw_code: str = ""
+    product_code: str = ""
+    batch_no: str = ""
+    expiry_date: date | None = None
+    labeled_sensitivity: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class TemplateTubeItem:
     """模板中的一个管位项。
 
@@ -61,6 +84,7 @@ class TemplateTubeItem:
     dilution_factor: float | None = None
     spiked_endotoxin: float | None = None
     lambda_multiple: float | None = None
+    sample_batch_no: str = ""
 
     def __post_init__(self) -> None:
         """校验管号和数值范围。
@@ -111,6 +135,9 @@ class ExperimentTemplate:
     needs_confirmation: bool = False
     created_by: str | None = None
     created_at: datetime | None = None
+    reagent_presets: tuple[TemplateReagentPreset, ...] = ()
+    mvd: float | None = None
+    endotoxin_limit: float | None = None
 
     def __post_init__(self) -> None:
         """校验模板至少有一个管位且管号不重复。

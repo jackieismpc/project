@@ -107,7 +107,7 @@ def test_traditional_punctuation_is_full_width() -> None:
 GLOSSARY = {
     ("SideNav", "审计追踪"): "稽核軌跡",
     ("SideNav", "工作台"): "工作台",
-    ("SideNav", "报告中心"): "報告中心",
+    ("SideNav", "实验记录"): "實驗紀錄",
     ("SideNav", "模板管理"): "範本管理",
     ("Interpretation", "阳性"): "陽性",
     ("Interpretation", "阴性"): "陰性",
@@ -115,10 +115,7 @@ GLOSSARY = {
     ("ReagentKind", "鲎试剂"): "鱟試劑",
     ("ReagentKind", "内毒素"): "內毒素",
     ("GelState", "完全凝固"): "完全凝固",
-    ("Experiment", "单管结果"): "單管結果",
     ("Role", "管理员"): "管理員",
-    ("Role", "分析员"): "分析員",
-    ("Role", "实验员"): "實驗員",
     ("Role", "普通用户"): "一般使用者",
     ("LoginPage", "登录"): "登入",
     ("LoginPage", "退出登录"): "登出",
@@ -126,8 +123,8 @@ GLOSSARY = {
     ("AuthError", "当前角色无此权限"): "目前角色無此權限",
     (
         "Signing",
-        "已签署的报告版本会保留；后续复核将生成修订版，需重新签署。",
-    ): "已簽署的報告版本會保留；後續複核將產生修訂版，需重新簽署。",
+        "报告已签署锁定，禁止重复签署；如需修改请先取消签署。",
+    ): "報告已簽署鎖定，禁止重複簽署；如需修改請先取消簽署。",
     ("Report", "自动凝胶检测报告"): "自動凝膠檢測報告",
 }
 """术语表代表条目的繁体翻译与界面文案检查。"""
@@ -160,7 +157,7 @@ BANNED = (
 def test_glossary_terms_are_used_consistently() -> None:
     table = {(c, s): t for c, s, t in tw_entries()}
     wanted = {key: value for key, value in GLOSSARY.items() if key in table}
-    assert len(wanted) >= len(GLOSSARY) - 4, "术语表条目找不到对应的原文，请更新测试"
+    assert len(wanted) == len(GLOSSARY), "术语表条目找不到对应的原文，请更新测试"
     for key, value in wanted.items():
         assert table[key] == value, key
     everything = "".join(t for _, _, t in tw_entries())
@@ -268,7 +265,7 @@ def test_choice_of_traditional_chinese_is_persisted(qapp: QApplication, tmp_path
     try:
         assert second.current is Language.ZH_TW
         assert QCoreApplication.translate("SideNav", "工作台") == "工作台"
-        assert QCoreApplication.translate("SideNav", "报告中心") == "報告中心"
+        assert QCoreApplication.translate("SideNav", "实验记录") == "實驗紀錄"
     finally:
         second.set_language(Language.ZH_CN, persist=False)
 
@@ -339,14 +336,14 @@ def test_window_texts_switch_to_traditional_chinese_immediately(
     assert window.windowTitle() == "凝膠智檢系統 GelInspect"
     sign_in(qapp, window, "experimenter")
     toolbar = window.shell.toolbar
-    assert toolbar.action("new_experiment").text() == "新增實驗"
+    assert toolbar.action("templates").text() == "範本管理"
     assert toolbar._user.text() == "Jordan Li · 一般使用者"
     assert toolbar._language.text() == "繁體中文"
-    assert [i.text() for i in window.shell.nav.items()][:3] == ["工作台", "新增實驗", "歷史紀錄"]
+    assert [i.text() for i in window.shell.nav.items()][:3] == ["工作台", "實驗紀錄", "範本管理"]
     language.set_language(Language.ZH_CN)
     settle(qapp)
     assert toolbar._language.text() == "简体中文"
-    assert toolbar.action("new_experiment").text() == "新建实验"
+    assert toolbar.action("templates").text() == "模板管理"
 
 
 def test_an_error_on_screen_switches_to_traditional_chinese(

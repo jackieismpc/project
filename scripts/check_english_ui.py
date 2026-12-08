@@ -193,29 +193,42 @@ def scan_dialogs(
     rig: support.Rig, username: str, experiment_id: str, hits: dict[str, set[str]]
 ) -> None:
     """实例化各个对话框（不进入事件循环）并扫描。"""
-    from gelinspect.ui.pages.appearance_dialog import AppearanceDialog
-
-    from gelinspect.domain.enums import Role
     from gelinspect.services.reporting.report_service import ReportService
     from gelinspect.ui.pages.auth_pages import ChangePasswordDialog
+    from gelinspect.ui.pages.consumable_dialog import ConsumableDialog
     from gelinspect.ui.pages.export_password import ExportPasswordDialog
-    from gelinspect.ui.pages.report_dialogs import BatchExportDialog, SignDialog
-    from gelinspect.ui.pages.users_dialogs import CredentialDialog, NewUserDialog, RoleDialog
+    from gelinspect.ui.pages.report_dialogs import (
+        BatchExportDialog,
+        SignDialog,
+        UnsignDialog,
+    )
+    from gelinspect.ui.pages.signature_dialog import SignatureDialog
+    from gelinspect.ui.pages.users_dialogs import CredentialDialog, NewUserDialog
 
     services = rig.window.services
     assert isinstance(services.reports, ReportService)
     session = rig.window.session
-    records = services.reports.signed_reports(session) if session is not None else []
+    records = (
+        [
+            item.latest_report
+            for item in services.reports.report_list(session)
+            if item.latest_report is not None
+        ]
+        if session is not None
+        else []
+    )
     dialogs: list[QDialog] = [
-        AppearanceDialog(username, services.appearance, rig.window, app=rig.app),
         SignDialog(lambda _p: None, subject=experiment_id, signer=username, parent=rig.window),
+        UnsignDialog(lambda _p, _r: None, subject=experiment_id, parent=rig.window),
         BatchExportDialog(records, lambda *_: None, rig.window),
         ExportPasswordDialog(rig.window),
         NewUserDialog(lambda *_: None, rig.window),
-        RoleDialog("analyst", Role.USER, lambda _r: None, rig.window),
         CredentialDialog("newuser", "Temp#Pass1", rig.window),
         ChangePasswordDialog(lambda _o, _n: None, parent=rig.window),
     ]
+    if session is not None:
+        dialogs.append(SignatureDialog(services, session, parent=rig.window))
+        dialogs.append(ConsumableDialog(services, session, mode="create", parent=rig.window))
     for dialog in dialogs:
         dialog.show()
         support.settle(rig.app)

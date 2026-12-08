@@ -42,11 +42,21 @@ def pending_sample(stack: Stack, experiment: Experiment | None = None) -> Experi
     ):
         target.apply(event)
     for no, state in SENSITIVITY_STATES.items():
-        target.record_result(
-            TubeResult.from_analysis(
-                tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+        if no == 7:
+            target.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no,
+                    status=TubeAnalysisStatus.GEL_MISSING,
+                    state=None,
+                    mapping=GelStateMapping(),
+                )
             )
-        )
+        else:
+            target.record_result(
+                TubeResult.from_analysis(
+                    tube_no=no, status=TubeAnalysisStatus.OK, state=state, mapping=GelStateMapping()
+                )
+            )
     target.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
     stack.database.experiments.save(target)
     return target

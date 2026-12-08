@@ -491,8 +491,7 @@ def check_row_result(request: RowAnalysisRequest, result: RowAnalysisResult) -> 
                 continue
             if expected_size is not None and mask.shape != expected_size:
                 violations.append(
-                    f"管号 {tube.tube_no} 的 {name} 形状 {mask.shape} "
-                    f"与原图 {expected_size} 不一致"
+                    f"管号 {tube.tube_no} 的 {name} 形状 {mask.shape} 与原图 {expected_size} 不一致"
                 )
             if not np.all((mask == 0) | (mask == 255)):
                 violations.append(f"管号 {tube.tube_no} 的 {name} 含有 0 和 255 以外的值")

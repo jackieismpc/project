@@ -430,6 +430,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>密码至少需包含数字、字母、特殊符号中的两种</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>请先登录</source>
         <translation type="unfinished"></translation>
     </message>
@@ -564,7 +568,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>新密码（至少 8 个字符）</source>
+        <source>新密码（至少 8 位，含数字/字母/特殊符号至少两种）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -580,6 +584,109 @@
     </message>
     <message>
         <source>确认</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ConsumableDialog</name>
+    <message>
+        <source>新建耗材</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>编辑耗材</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看耗材详情</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>扫码或输入试剂码，回车自动解析填入</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>扫码解析</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>如 GL-LAL-0.25</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>如 LAL2606A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD（可留空）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>仅鲎试剂填写，如 0.25</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>选填</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>扫码原文（选填，便于快捷填入）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>种类</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>批号</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>有效期</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>标示灵敏度 (EU/mL)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>生产厂家</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>备注</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>原始试剂码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请填写产品编码和批号</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>有效期格式应为 YYYY-MM-DD</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>标示灵敏度必须是大于 0 的数字</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -981,6 +1088,10 @@
     </message>
     <message>
         <source>复核备注</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>（人工）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1433,7 +1544,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；图像质量差、找不到试管、分析失败的试管一律待人工复核，不会默认判为阴性。</source>
+        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1462,6 +1573,10 @@
 </context>
 <context>
     <name>LoginPage</name>
+    <message>
+        <source>实验运行中，不可退出或切换账号，请使用当前账号解锁</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>请输入用户名</source>
         <translation type="unfinished"></translation>
@@ -1514,6 +1629,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>电子签名已更新</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>密码已修改</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1543,6 +1662,14 @@
     </message>
     <message>
         <source>若干</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出登录或切换用户</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中，禁止进入{page}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1819,6 +1946,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>在“模板管理”里启动实验后，这里显示实时画面、孔板和结果；也可以到“实验记录”回看已完成的实验。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>这个实验没有录像</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1864,10 +1995,6 @@
     </message>
     <message>
         <source>标示灵敏度 λ</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>在“新建实验”里启动实验后，这里显示实时画面、孔板和结果；也可以到历史记录回看已完成的实验。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1941,10 +2068,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>选择模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>校验试剂</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1954,30 +2077,6 @@
     </message>
     <message>
         <source>确认启动</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>选择检测模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>模板决定试管数量和每管的用途、样品、稀释倍数和外加内毒素。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>还没有可用的模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>从空白配置开始</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>编辑本次试管配置</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>下一步：校验试剂</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1994,10 +2093,6 @@
     </message>
     <message>
         <source>模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>更换模板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2029,6 +2124,26 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>保存模板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>复制模板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>模板已保存</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已复制为新模板：{name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>实验流程已锁定，不能进入下一步。请更换合格的试剂批次后重新扫码。本次校验已记入审计。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2046,6 +2161,14 @@
     </message>
     <message>
         <source>批量 #{sequence}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>启动</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>需要模板管理权限</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2133,10 +2256,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>保存模板并启动</source>
-        <translation>保存模板并启动</translation>
-    </message>
-    <message>
         <source>离开新建实验向导？</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2169,22 +2288,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>更换模板？</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>更换模板会清空已录入的样品和已选的管位。确定要更换吗？</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>更换</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>保留当前模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>修改本次配置？</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2213,10 +2316,6 @@
         <translation>请选择有效模板后再保存。</translation>
     </message>
     <message>
-        <source>当前样品行与管位不一致，无法保存模板。</source>
-        <translation>当前样品行与管位不一致，无法保存模板。</translation>
-    </message>
-    <message>
         <source>请先选择模板。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2225,7 +2324,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>当前配置与源模板相同，不能另存为模板。</source>
+        <source>返回模板管理</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2233,16 +2332,8 @@
         <translation>输入新模板名称</translation>
     </message>
     <message>
-        <source>保存并启动</source>
-        <translation>保存并启动</translation>
-    </message>
-    <message>
         <source>{name} 副本</source>
         <translation>{name} 副本</translation>
-    </message>
-    <message>
-        <source>现有试验尚未放弃，无法改用新模板；请重试启动或返回检查。</source>
-        <translation>现有试验尚未放弃，无法改用新模板；请重试启动或返回检查。</translation>
     </message>
     <message>
         <source>试剂未通过校验</source>
@@ -2369,16 +2460,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>直接启动</source>
-        <translation>直接启动</translation>
-    </message>
-    <message>
         <source>当前角色无此权限</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>需要模板管理、创建和启动权限</source>
-        <translation>需要模板管理、创建和启动权限</translation>
     </message>
     <message>
         <source>现有试验尚未放弃，无法返回修改。</source>
@@ -2420,7 +2503,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>留空则自动生成临时密码</source>
+        <source>留空自动生成；手填至少 8 位且含数字/字母/符号至少两种</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2455,89 +2538,6 @@
     </message>
     <message>
         <source>下一页</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>Permission</name>
-    <message>
-        <source>公司与版权设置</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>查看试剂记录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>打印报告</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出审计记录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出诊断包</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>管理用户和角色</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>查看实验和结果</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>新建实验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>启动实验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>停止实验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>签署实验和报告</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>查看设置</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>修改设置</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>查看审计追踪</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>查看检测模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>新建和修改检测模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>录入和校验试剂批次</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>人工复核单管结果</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>预览和打印报告</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出报告和数据</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2662,19 +2662,15 @@
 <context>
     <name>QuickToolbar</name>
     <message>
-        <source>新建实验</source>
+        <source>模板管理</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>报告中心</source>
+        <source>实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>当前实验</source>
+        <source>返回当前实验</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2730,6 +2726,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>我的电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>修改密码</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2739,6 +2739,14 @@
     </message>
     <message>
         <source>退出登录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中，不可退出或切换用户</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中不可执行此操作</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2765,7 +2773,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>点击填入并校验此扫码内容</source>
+        <source>点击快捷填入并校验：{code}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2813,7 +2821,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>示例码</source>
+        <source>耗材库快捷填入</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2936,10 +2944,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>最近校验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>时间</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2952,27 +2956,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>当前账号没有关闭试剂提醒的权限。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>关闭提醒</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>{kind} · 查询结果不写入校验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>已过期</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>未备案</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2988,19 +2976,43 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>还没有录入的试剂批次</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>在新实验向导里扫码校验后，批次会显示在这里</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>查询只检查备案和效期，不会录入批次。批次在新实验向导里扫码校验后录入。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>通过</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>产品编码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前账号没有关闭试剂提醒的权限。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭提醒</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>删除耗材</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>确定删除耗材 {kind} 批号 {batch}？已发生的实验和校验记录不会受影响。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>耗材库暂无记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>点击上方“新建录入”通过扫码或手动添加耗材</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3044,11 +3056,42 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>已录入批次</source>
+        <source>查询只检查备案和效期，不会录入耗材库；如需保存请点击下方“新建录入”。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>耗材库</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>新建录入</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>校验记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RecordsPage</name>
+    <message>
+        <source>实验记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>历史记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告中心</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3193,7 +3236,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>（已复核）</source>
+        <source>（人工）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3260,6 +3303,18 @@
         <source>厦门鲎试剂生物科技股份有限公司</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验操作人</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告签署人</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ReportsPage</name>
@@ -3281,10 +3336,6 @@
     </message>
     <message>
         <source>当前账号没有报告签署权限，请联系管理员授权。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>已经签署，可以重新验签或导出同一份文件。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3356,10 +3407,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>签署需要再次输入密码；后续复核将生成需重新签署的修订版。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>已发送到打印机（{pages} 页）</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3409,6 +3456,22 @@
     </message>
     <message>
         <source>验证外部 PDF</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已经签署，可以重新验签或导出；如需调整结果，请先取消签署。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>签署需要再次输入密码；签署后结果和复核将被锁定。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已取消签署，报告退回未签署状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>没有匹配的实验报告</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3480,6 +3543,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>配置我的电子签名…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>打印</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3504,33 +3575,6 @@
     </message>
     <message>
         <source>管理身份</source>
-        <translation>管理权限</translation>
-    </message>
-</context>
-<context>
-    <name>RoleDialog</name>
-    <message>
-        <source>修改角色</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>修改 {name} 的角色</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>角色</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>改动立即生效：对方已登录的会话马上按新角色的权限工作。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>取消</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>保存</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3549,10 +3593,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>历史记录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>模板管理</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3562,6 +3602,10 @@
     </message>
     <message>
         <source>实验监控</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3712,7 +3756,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署</source>
+        <source>耗材记录不存在或已被删除</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>耗材库中已存在相同种类和批号的记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告已签署锁定，禁止修改或人工复核；如需调整请先取消签署</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3721,6 +3773,10 @@
     </message>
     <message>
         <source>签署失败，没有生成报告，实验状态没有改变：{reason}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请先配置个人电子签名图片后再签署</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3807,6 +3863,10 @@
         <source>起始时间必须早于结束时间</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>输入内容无效，请检查后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -3858,6 +3918,10 @@
         <source>曝光时间（µs）</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>自动锁屏时间（分钟）</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -3879,10 +3943,6 @@
     </message>
     <message>
         <source>图片文件夹的完整路径</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>本项已自动保存；对之后启动的实验生效。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3982,12 +4042,36 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>保存设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃修改</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>个人外观</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>管理电子签名…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>孵育</source>
         <translation>孵育</translation>
+    </message>
+    <message>
+        <source>点击“保存设置”后校验并保存；重启后生效。</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
@@ -4018,11 +4102,35 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>设置未保存，请修正标出的内容。</source>
+        <source>已配置电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>已自动保存启动配置；关闭并重新启动后生效。现有数据不会移动或删除。</source>
+        <source>尚未设置电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃未保存的设置？</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前有未保存的设置修改，离开将丢失这些改动。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃并离开</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>外观设置保存失败。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>设置已保存。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>设置已保存</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4059,10 +4167,6 @@
     </message>
     <message>
         <source>导入…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>选择后自动校验并保存；重启后生效。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4138,8 +4242,8 @@
         <translation>无法读取外观设置。</translation>
     </message>
     <message>
-        <source>外观设置保存失败，已恢复上次设置。</source>
-        <translation>外观设置保存失败，已恢复上次设置。</translation>
+        <source>设置已保存；启动配置变更将在重启后生效。现有数据不会移动或删除。</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>当前账号只能查看设置，修改需要仪器与维护权限。</source>
@@ -4268,7 +4372,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>密码（至少 8 个字符）</source>
+        <source>密码（至少 8 位，含数字/字母/特殊符号至少两种）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4280,10 +4384,6 @@
     <name>SideNav</name>
     <message>
         <source>工作台</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>历史记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4299,11 +4399,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>新建实验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>报告中心</source>
+        <source>实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4316,6 +4412,10 @@
     </message>
     <message>
         <source>关于</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中不可访问</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4346,7 +4446,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF，不能撤销。</source>
+        <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4359,9 +4459,88 @@
     </message>
 </context>
 <context>
+    <name>SignatureDialog</name>
+    <message>
+        <source>选择签名图片</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>无法读取文件：{reason}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请先在画板上绘制签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请先选择签名图片</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>电子签名用于签署实验报告并自动标准化为固定版式尺寸。仅本人可编辑自己的签名。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前已保存签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>尚未设置电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>手动绘制</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导入图片</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>撤销</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>清空画板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>选择图片…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>支持 PNG/JPG/BMP/WebP，系统会自动去白底并统一版式比例。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>选择图片后在此预览标准化效果</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>清除签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>保存签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Signing</name>
     <message>
-        <source>已签署的报告版本会保留；后续复核将生成修订版，需重新签署。</source>
+        <source>报告已签署锁定，禁止重复签署；如需修改请先取消签署。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4374,6 +4553,10 @@
     </message>
     <message>
         <source>{tubes} 号管还没有结果。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请先在“我的电子签名”中上传或绘制签名图片后再签署。</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4595,25 +4778,6 @@
     </message>
 </context>
 <context>
-    <name>TemplateOption</name>
-    <message>
-        <source>内置</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>自定义</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>{type} · {count} 管 · {source}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>模板 {name}，{count} 管</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
     <name>TemplatesPage</name>
     <message>
         <source>名称</source>
@@ -4704,7 +4868,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>内置模板只读，可以复制后修改。自定义模板保存后，新建实验向导里立即可选。</source>
+        <source>实验运行中不可执行此操作</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>运行</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>空白配置运行</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4740,6 +4912,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>内置模板只读，可以复制后修改。在模板列表点击“运行”即可发起新实验。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4765,10 +4941,6 @@
     </message>
     <message>
         <source>删除</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>使用此模板新建实验</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4832,10 +5004,6 @@
     </message>
     <message>
         <source>这支试管还没有分析结果</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>已人工复核，以人工结论为准；算法原始结果保留</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4931,18 +5099,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>检测结果：{algo} · 复核结论：{human}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>检测结果 · 需要人工复核后才能签署</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>检测结果 · {v}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>已由 {who} 于 {when} 复核为{v}。原因：{note}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4987,11 +5143,35 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{human}（人工）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器判读：{algo} · 需要人工复核后才能签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器判读 · {algo}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>3帧序列：翻转前3帧、翻转后3帧（t0→t2）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验已停止，禁止人工复核。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5110,6 +5290,49 @@
     </message>
 </context>
 <context>
+    <name>UnsignDialog</name>
+    <message>
+        <source>请填写取消签署的原因</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请输入当前登录密码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{operator} 即将取消 {subject} 的已签署状态。请填写原因并输入登录密码确认。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消签署原因（必填）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>例如：发现单管人工复核有误，需要退回修改</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>登录密码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>原签署 PDF 与审计记录将完整保留；取消后试验退回已完成状态，可重新复核并签署新版本。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>确认取消签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>UsersPage</name>
     <message>
         <source>已停用</source>
@@ -5128,11 +5351,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>已设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>未设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>可组合授予普通用户</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>自己的密码请用用户菜单里的“修改密码”</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>仅可编辑本人的电子签名，不能修改他人签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5145,6 +5380,10 @@
     </message>
     <message>
         <source>重置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已更新 {name} 的电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5161,6 +5400,10 @@
     </message>
     <message>
         <source>状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5181,6 +5424,10 @@
     </message>
     <message>
         <source>授予／剥夺权限…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>我的电子签名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5283,6 +5530,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>该报告版本已取消签署，不再有效。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>验签通过：签名完整、覆盖整个文件，证书是本机信任的那张，文件与库内记录一致。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5323,6 +5574,10 @@
     </message>
     <message>
         <source>异常</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>（人工）</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -51,9 +51,9 @@ from gelinspect.ui.widgets.stat_card import ReadoutCard
 TARGET_C = 37.0
 TOLERANCE_C = 1.0
 MAX_POINTS = 120
+"""曲线最多保留的采样点数。"""
 RUNNING_REFRESH_MS = 250
 """进行中试验卡片的最短刷新间隔。"""
-"""曲线最多保留的采样点数。"""
 
 
 def _local(value: datetime) -> str:
@@ -169,7 +169,7 @@ class DashboardPage(QWidget):
         self.mini_plate = MiniPlate(compact=True)
         self.progress = ProgressBar()
         self.running_open = Button("")
-        self.running_open.clicked.connect(lambda: self.navigationRequested.emit("monitor"))
+        self.running_open.clicked.connect(self._open_running)
         assert self.running_card.header is not None
         self.running_card.header.addWidget(self.running_id)
         running_actions = QHBoxLayout()
@@ -250,6 +250,12 @@ class DashboardPage(QWidget):
             except AuthError:
                 self._denied = True
         self._render()
+
+    def _open_running(self) -> None:
+        if self._running is not None:
+            self.experimentRequested.emit(self._running.experiment_id)
+        else:
+            self.navigationRequested.emit("monitor")
 
     def request_running_refresh(self) -> None:
         """孔和倒计时事件很密：合并成每 250 ms 最多一次的刷新。"""
@@ -471,10 +477,6 @@ class DashboardPage(QWidget):
                 button.setProperty("role", "link")
                 button.clicked.connect(lambda _c=False, t=target: self.experimentRequested.emit(t))
                 self.attention_box.addWidget(button)
-            else:
-                label = Label(text, role)
-                label.setWordWrap(True)
-                self.attention_box.addWidget(label)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         """语言切换时刷新文字。

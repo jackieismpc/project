@@ -69,10 +69,10 @@ def developer(context: AppContext) -> Session:
     if context.database.users.get_by_username("developer") is None:
         context.database.users.add(
             User("dev", "developer", "开发人员", Role.DEVELOPER),
-            password_hash=context.auth.hash_password("12345678"),
+            password_hash=context.auth.hash_password("Gel@1234"),
             must_change_password=False,
         )
-    return context.auth.login("developer", "12345678")
+    return context.auth.login("developer", "Gel@1234")
 
 
 def draft_of(context: AppContext, **changes: object) -> SettingsDraft:
@@ -317,7 +317,7 @@ def test_only_admins_can_save_but_everyone_can_look(context: AppContext) -> None
         context.settings.current(None)
 
 
-def test_changes_that_affect_a_run_are_refused_while_an_experiment_runs(
+def test_changes_are_refused_while_an_experiment_runs(
     context: AppContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -328,17 +328,14 @@ def test_changes_that_affect_a_run_are_refused_while_an_experiment_runs(
         {"incubation_minutes": "20"},
         {"temperature_target_c": "38"},
         {"video_input": VideoInput.FILE, "video_path": __file__},
+        {"instrument_no": "GI-002"},
+        {"retention_days": "30"},
     ):
         with pytest.raises(ServiceError) as caught:
             context.settings.save(session, draft_of(context, **changes))
         assert caught.value.code is ServiceErrorCode.SETTINGS_BUSY, changes
     assert context.engine.config.incubation_minutes == 0.05
-    # 不影响运行的项仍可修改
-    result = context.settings.save(
-        session,
-        draft_of(context, instrument_no="GI-002", retention_days="30", copyright_holder="新名称"),
-    )
-    assert set(result.changed) == {"instrument_no", "retention_days", "copyright_holder"}
+    assert context.experiments.instrument_no == "GI-001"
     assert context.settings.current(session).running_experiment == "EXP-RUNNING"
 
 
@@ -591,3 +588,23 @@ def test_preview_current_uses_live_probe_when_pipeline_is_running(context: AppCo
         assert caught.value.code is ServiceErrorCode.SETTINGS_BUSY
     finally:
         context.pipeline.stop()
+
+
+def test_idle_lock_minutes_validation_persistence_and_disable(context: AppContext) -> None:
+    session = admin(context)
+    with pytest.raises(SettingsError) as caught:
+        context.settings.save(session, draft_of(context, idle_lock_minutes="-1"))
+    assert [p.name for p in caught.value.problems] == ["idle_lock_minutes"]
+
+    with pytest.raises(SettingsError) as caught:
+        context.settings.save(session, draft_of(context, idle_lock_minutes="1441"))
+    assert [p.name for p in caught.value.problems] == ["idle_lock_minutes"]
+
+    saved = context.settings.save(session, draft_of(context, idle_lock_minutes="5"))
+    assert saved.settings.idle_lock_minutes == 5
+    assert context.config.security.idle_lock_minutes == 5.0
+    assert any("自动锁屏时间" in line for line in audit_lines(context))
+
+    disabled = context.settings.save(session, draft_of(context, idle_lock_minutes="0"))
+    assert disabled.settings.idle_lock_minutes == 0
+    assert any("不自动锁屏" in line for line in audit_lines(context))

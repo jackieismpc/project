@@ -16,6 +16,7 @@ class SigningBlocker(StrEnum):
     NOT_COMPLETED = "not_completed"
     PENDING_REVIEW = "pending_review"
     RESULT_MISSING = "result_missing"
+    SIGNATURE_MISSING = "signature_missing"
 
 
 @dataclass(frozen=True, slots=True)

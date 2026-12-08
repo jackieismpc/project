@@ -75,14 +75,14 @@ def _stamp(value: datetime | None, zone: tzinfo | None, fmt: str = "%Y-%m-%d %H:
 
 
 def result_text(texts: ReportTexts, row: ReportRowData) -> str:
-    """结果表“阴阳性”一列的文字，复核过的标注“已复核”。
+    """结果表“阴阳性”一列的文字，人工复核过的标注“（人工）”。
 
     Args:
         texts: 报告文字。
         row: 结果表的一行。
 
     Returns:
-        例如“阳性（已复核）”；没有结果时为“无结果”。
+        例如“阳性（人工）”；没有结果时为“无结果”。
     """
     if row.interpretation is Interpretation.POSITIVE:
         text = texts.s(S.POSITIVE)
@@ -272,13 +272,13 @@ class _Builder:
 
     # ------------------------------------------------------------------ 8 连图
 
-    def images(self, section: ExperimentSection, width_px: int) -> str:
+    def images(self, section: ExperimentSection, width_px: int, *, page_break: bool = True) -> str:
         pairs = self.doc.images.get(section.experiment_id, ())
         if not pairs:
             return ""
         each = max(1, (width_px - self.px(24)) // 2)
         out = [
-            self.heading(_e(self.s(S.IMAGES_TITLE)), page_break=True),
+            self.heading(_e(self.s(S.IMAGES_TITLE)), page_break=page_break),
             f'<p style="margin:0 0 {self.px(6)}px 0;color:{MUTED}"><span style="font-size:8pt">'
             f"{_e(section.experiment_id)}</span></p>",
         ]
@@ -306,26 +306,38 @@ class _Builder:
 
     # ------------------------------------------------------------------ 整份报告
 
-    def section_body(self, section: ExperimentSection, width_px: int) -> str:
-        return (
-            self.header(section)
-            + self.gap(10)
-            + self.results(section)
-            + self.images(section, width_px)
-        )
+    def section_body(
+        self, section: ExperimentSection, width_px: int, *, include_images: bool = True
+    ) -> str:
+        parts = [
+            self.header(section),
+            self.gap(10),
+            self.results(section),
+        ]
+        if include_images:
+            parts.append(self.images(section, width_px))
+        return "".join(parts)
 
-    def build(self, width_px: int) -> str:
-        section = self.doc.sections[0]
-        body = (
-            self.title(self.s(S.TITLE))
-            + self.subtitle(_e(self.type_name(section.experiment_type)))
-            + self.section_body(section, width_px)
-        )
+    def _wrap(self, body: str) -> str:
         return (
             "<html><head><meta charset='utf-8'></head>"
             f"<body style=\"font-family:'{SANS}','{CJK}';font-size:9pt;color:{INK}\">"
             f"{body}</body></html>"
         )
+
+    def build(self, width_px: int, *, include_images: bool = True) -> str:
+        section = self.doc.sections[0]
+        body = (
+            self.title(self.s(S.TITLE))
+            + self.subtitle(_e(self.type_name(section.experiment_type)))
+            + self.section_body(section, width_px, include_images=include_images)
+        )
+        return self._wrap(body)
+
+    def build_images(self, width_px: int) -> str:
+        section = self.doc.sections[0]
+        body = self.images(section, width_px, page_break=False)
+        return self._wrap(body) if body else ""
 
 
 def image_resource_name(experiment_id: str, row_index: int, phase: str) -> str:
@@ -348,16 +360,29 @@ def render_html(
     *,
     width_px: int = 1000,
     zone: tzinfo | None = None,
+    include_images: bool = True,
 ) -> str:
-    """生成整份报告的 HTML。
+    """生成报告正文的 HTML（不含底部固定签名落款区）。
 
     Args:
         document: 报告内容。
         texts: 报告语言的文字。
         width_px: 版心宽度（逻辑像素，96 dpi），用来确定图像尺寸。
         zone: 显示时间用的时区，默认本机时区。
+        include_images: 是否在正文后附带 8 连图。
 
     Returns:
         HTML 文本。
     """
-    return _Builder(document, texts, zone).build(width_px)
+    return _Builder(document, texts, zone).build(width_px, include_images=include_images)
+
+
+def render_images_html(
+    document: ReportDocument,
+    texts: ReportTexts,
+    *,
+    width_px: int = 1000,
+    zone: tzinfo | None = None,
+) -> str:
+    """生成 8 连图附图页的 HTML；没有附图时返回空字符串。"""
+    return _Builder(document, texts, zone).build_images(width_px)

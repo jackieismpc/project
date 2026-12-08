@@ -33,7 +33,7 @@ from gelinspect.ui.theme.fonts import mono_font, sans_font
 from gelinspect.ui.theme.tokens import current_tokens
 from gelinspect.ui.widgets.icons import IconLoader
 from gelinspect.ui.widgets.label import Label
-from gelinspect.ui.widgets.marks import WellState, paint_well, state_label
+from gelinspect.ui.widgets.marks import StateCell, WellState, paint_well, state_label
 
 ROW_HEIGHT = 38
 """数据行高（px）。"""
@@ -137,11 +137,17 @@ class RecordTableModel(QAbstractTableModel):
         column = self.columns[index.column()]
         value = self.rows[index.row()].get(column.key, "")
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
+            if isinstance(value, StateCell):
+                return value.label
             if isinstance(value, WellState):
                 return state_label(value)
             return "–" if value in ("", None) else str(value)
         if role == Qt.ItemDataRole.ToolTipRole:
-            text = "" if value in ("", None) or isinstance(value, WellState) else str(value)
+            text = (
+                ""
+                if value in ("", None) or isinstance(value, (WellState, StateCell))
+                else str(value)
+            )
             return text if len(text) > LONG_TEXT else None  # 长文字在单元格里被省略，悬停看全文
         if role == Qt.ItemDataRole.UserRole:
             return value
@@ -225,8 +231,11 @@ class _CellDelegate(QStyledItemDelegate):
         painter.drawLine(rect.bottomLeft(), rect.bottomRight())
         text_left = rect.left() + 10
         value = index.data(Qt.ItemDataRole.UserRole)
-        if column.kind == "state" and isinstance(value, WellState):
-            paint_well(painter, QRectF(text_left, rect.center().y() - 6, 12, 12), value, tokens)
+        well_state = value.state if isinstance(value, StateCell) else value
+        if column.kind == "state" and isinstance(well_state, WellState):
+            paint_well(
+                painter, QRectF(text_left, rect.center().y() - 6, 12, 12), well_state, tokens
+            )
             text_left += 18
             font = sans_font(13, weight=sans_font(13).Weight.Medium)
         else:

@@ -36,7 +36,7 @@ def test_open_creates_parent_dirs_and_latest_schema(tmp_path: Path) -> None:
                     text("SELECT name FROM sqlite_master WHERE type='table'")
                 )
             }
-        assert version == "0012"
+        assert version == "0016"
         assert set(Base.metadata.tables) <= tables
     finally:
         db.close()
@@ -287,7 +287,7 @@ def test_fresh_database_supports_attention_and_media_purge_queries_after_reopen(
             with database.session() as session:
                 assert (
                     session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0012"
+                    == "0016"
                 )
         finally:
             database.close()
