@@ -68,9 +68,7 @@ def capture_analysis(
                 if vis_dir.is_dir():
                     for vis_file in sorted(vis_dir.glob("*_judge.*")):
                         if vis_file.is_file():
-                            archive.write(
-                                vis_file, arcname=f"algorithm_output/vis/{vis_file.name}"
-                            )
+                            archive.write(vis_file, arcname=f"algorithm_output/vis/{vis_file.name}")
             for index, tube in enumerate(result.tubes):
                 if tube.masks is None:
                     continue

@@ -131,6 +131,12 @@ class ReviewService:
                 "报告已签署锁定，禁止人工复核；如需修改请先取消签署",
                 ServiceErrorCode.EXPERIMENT_SIGNED,
             )
+        if experiment.state is ExperimentState.STOPPED:
+            raise ServiceError(
+                "已停止的实验禁止人工复核",
+                ServiceErrorCode.REVIEW_NOT_ALLOWED,
+                state=experiment.state.value,
+            )
         if tube_no not in experiment.results:
             raise ServiceError(
                 f"管号 {tube_no} 没有结果", ServiceErrorCode.TUBE_NOT_FOUND, tube=tube_no

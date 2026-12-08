@@ -265,11 +265,7 @@ def resolve_runtime_paths(
                 selected_config = (
                     preset
                     if preset is not None and preset.is_file()
-                    else (
-                        Path(selection["config_path"])
-                        if selection.get("config_path")
-                        else None
-                    )
+                    else (Path(selection["config_path"]) if selection.get("config_path") else None)
                 )
             else:
                 selected_config = (

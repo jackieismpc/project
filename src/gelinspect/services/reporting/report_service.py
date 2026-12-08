@@ -3,8 +3,8 @@
 * 每个入口先校验权限：预览和验签需要 ``report_view``，打印需要 ``report_print``，
   签署需要 ``experiment_sign``，导出需要 ``data_export``。UI 不碰数据库，只通过这里取数据。
 * **签署**是一个原子操作：任一步失败都不留下半成品，试验状态不变（见 :meth:`ReportService.sign`）。
-* 已签署的原件保留；后续人工复核或语言变更生成独立修订版并重新签署。
-  同一份签名文件可以反复导出。
+* 已签署的原件保留且禁止直接修改；如需调整须先取消签署，之后方可重新复核并签署新修订版。
+  同一份有效签名文件可以反复导出。
 * 签名是本地自签证书的，只能“防篡改”，没有第三方 CA 的法律效力。
 """
 
@@ -21,7 +21,7 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
 from io import BytesIO
 from pathlib import Path
@@ -91,7 +91,6 @@ _STARTED_MARK = f"{ExperimentState.READY.value} → {ExperimentState.INCUBATING.
 """审计里“开始孵育”那条状态变化的开头，与监控页取开始时间的方式一致。"""
 THUMBNAIL_LONG_SIDE = 900
 """8 连图缩略图的长边（像素）。"""
-_SAFE = re.compile(r"[^A-Za-z0-9_.-]")
 
 
 class Signer(Protocol):
@@ -281,10 +280,6 @@ def bgr_to_qimage(image: NDArray[np.uint8]) -> QImage:
     return QImage(rgb.data, width, height, width * 3, QImage.Format.Format_RGB888).copy()
 
 
-def _safe_part(value: str, limit: int = 40) -> str:
-    return _SAFE.sub("_", value)[:limit] or "_"
-
-
 class ReportService:
     """报告的预览、签署、验签、打印记录和导出。"""
 
@@ -349,11 +344,6 @@ class ReportService:
             holder: 新的权利人名称。
         """
         self._holder = holder
-
-    @property
-    def images_available(self) -> bool:
-        """是否能附 8 连图（有媒体服务）。"""
-        return self._media is not None
 
     def certificate_info(self, session: Session | None) -> tuple[str, str] | None:
         """本机签名证书的主题和 SHA-256 指纹（不会生成证书）。
@@ -457,22 +447,6 @@ class ReportService:
             )
         return tuple(items)
 
-    def signed_reports(self, session: Session | None, *, limit: int = 200) -> list[ReportRecord]:
-        """已签署的报告，新的在前。
-
-        Args:
-            session: 调用者的会话，需要 ``report_view`` 权限。
-            limit: 最多条数。
-
-        Returns:
-            报告记录。
-
-        Raises:
-            PermissionDeniedError: 没有权限。
-        """
-        self._auth.authorize(session, Permission.REPORT_VIEW)
-        return self._storage.reports.list_recent(signed_only=True, limit=limit)
-
     # ------------------------------------------------------------------ 预览
 
     def preview(
@@ -507,7 +481,9 @@ class ReportService:
         sig_png: bytes | None = None
         sig_sha256: str | None = None
         if record is not None and experiment.state is ExperimentState.SIGNED:
-            sig_png = self._read_signature_bytes(record.signer_signature_path)
+            sig_png = self._read_signature_bytes(
+                record.signer_signature_path, expected_sha256=record.signer_signature_sha256
+            )
             sig_sha256 = record.signer_signature_sha256 if sig_png is not None else None
         section = self._section(
             experiment,
@@ -749,10 +725,15 @@ class ReportService:
             with self._storage.unit_of_work() as uow:
                 uow.experiments.update_state(experiment_id, experiment.state, expected=before)
                 current = uow.experiments.get(experiment_id)
-                if current is None or review_snapshot(current) != review_snapshot(experiment):
-                    # 复核可在状态仍为已完成/已签署时进行；必须比较复核历史，
-                    # 才能阻止并发复核后仍提交旧内容生成的报告。
-                    raise StateConflictError(f"试验 {experiment_id} 的复核历史已在签署期间改变")
+                if (
+                    current is None
+                    or review_snapshot(current) != review_snapshot(experiment)
+                    or current.mvd != experiment.mvd
+                    or current.endotoxin_limit != experiment.endotoxin_limit
+                ):
+                    # 必须比较复核历史和实验级限值（MVD/内毒素限值），
+                    # 才能阻止并发修改后仍提交旧内容生成的报告。
+                    raise StateConflictError(f"试验 {experiment_id} 的内容已在签署期间改变")
                 # 状态和复核历史都可能不变（例如同一签署状态下的双语修订），
                 # 因此还要确认最新签署版本没有在本次渲染期间被其他操作推进。
                 current_signed = [
@@ -1046,6 +1027,12 @@ class ReportService:
             result = verify_pdf_bytes(
                 data, self._keystore.trusted_certificate(), expected_sha256=record.sha256
             )
+            if record.revoked_at is not None and VerifyFailure.REVOKED not in result.failures:
+                result = replace(
+                    result,
+                    ok=False,
+                    failures=(*result.failures, VerifyFailure.REVOKED),
+                )
         self._audit_verification(user, record.experiment_id, path.name, result)
         return result
 
@@ -1098,8 +1085,10 @@ class ReportService:
         """
         user = self._auth.authorize(session, Permission.DATA_EXPORT)
         record = self._storage.reports.get(report_id)
-        if record is None or not record.signed:
-            raise ServiceError(f"报告不存在：{report_id}", ServiceErrorCode.REPORT_NOT_FOUND)
+        if record is None or not record.signed or record.revoked_at is not None:
+            raise ServiceError(
+                f"报告不存在或已取消签署：{report_id}", ServiceErrorCode.REPORT_NOT_FOUND
+            )
         data = self._read_checked(record)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(data)
@@ -1162,7 +1151,23 @@ class ReportService:
             record = self._storage.reports.get(report_id)
             if record is None or not record.signed:
                 failures.append(ExportFailure(report_id, "not_found"))
-                rows.append([report_id, "", "", "", "", "", "", "", "", "", "not_found"])
+                rows.append([report_id, "", "", "", "", "", "", "", "not_found"])
+                continue
+            if record.revoked_at is not None:
+                failures.append(ExportFailure(report_id, "revoked"))
+                rows.append(
+                    [
+                        record.report_id,
+                        record.experiment_id or "",
+                        "",
+                        record.sha256,
+                        record.signed_by or "",
+                        record.signed_at.isoformat() if record.signed_at else "",
+                        record.language,
+                        record.content_sha256 or "",
+                        "revoked",
+                    ]
+                )
                 continue
             name = _unique_name(Path(record.path).name, used)
             status = "ok"
@@ -1258,39 +1263,6 @@ class ReportService:
         ]
         return max(signed, key=lambda item: item.revision, default=None)
 
-    def _has_reviews_after(
-        self,
-        experiment: Experiment,
-        signed_at: datetime | None,
-        latest_signed: ReportRecord | None,
-    ) -> bool:
-        if signed_at is None:
-            return False
-        review_page = self._storage.audit.query(
-            AuditQuery(experiment_id=experiment.experiment_id, action=AuditAction.TUBE_REVIEWED),
-            PageRequest(limit=1),
-        )
-        signature_page = self._storage.audit.query(
-            AuditQuery(
-                experiment_id=experiment.experiment_id, action=AuditAction.EXPERIMENT_SIGNED
-            ),
-            PageRequest(limit=1),
-        )
-        if (
-            review_page.items
-            and signature_page.items
-            and latest_signed is not None
-            and latest_signed.signed_at == signature_page.items[0].event.occurred_at
-        ):
-            # 审计序号表示操作先后，不受系统时钟同秒或回拨影响。
-            return review_page.items[0].seq > signature_page.items[0].seq
-        # 较早或不完整的审计数据可能缺少其中一类事件，此时谨慎回退到时间戳判断。
-        return any(
-            entry.reviewed_at > signed_at
-            for result in experiment.results.values()
-            for entry in result.review_history
-        )
-
     def _display_name(self, username: str | None) -> str | None:
         if username is None:
             return None
@@ -1307,7 +1279,9 @@ class ReportService:
         ]
         return min(times) if times else None
 
-    def _read_signature_bytes(self, rel_path: str | None) -> bytes | None:
+    def _read_signature_bytes(
+        self, rel_path: str | None, *, expected_sha256: str | None = None
+    ) -> bytes | None:
         if not rel_path:
             return None
         path = Path(rel_path)
@@ -1315,15 +1289,21 @@ class ReportService:
         if not resolved.is_file():
             return None
         try:
-            return resolved.read_bytes()
+            data = resolved.read_bytes()
         except OSError:
             return None
+        if expected_sha256 is not None and hashlib.sha256(data).hexdigest() != expected_sha256:
+            _log.warning("电子签名文件哈希不匹配：%s", resolved)
+            return None
+        return data
 
     def _load_user_signature(self, user: User) -> tuple[str, str, bytes] | None:
         fresh = self._storage.users.get(user.user_id) or user
         if not fresh.signature_path or not fresh.signature_sha256:
             return None
-        png = self._read_signature_bytes(fresh.signature_path)
+        png = self._read_signature_bytes(
+            fresh.signature_path, expected_sha256=fresh.signature_sha256
+        )
         if png is None:
             return None
         return fresh.signature_path, fresh.signature_sha256, png

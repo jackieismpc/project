@@ -422,8 +422,7 @@ def match_instances_to_tubes(
                 break
 
     return {
-        tube.position: (tube, matched_inst_by_tube.get(t_idx))
-        for t_idx, tube in enumerate(tubes)
+        tube.position: (tube, matched_inst_by_tube.get(t_idx)) for t_idx, tube in enumerate(tubes)
     }
 
 
@@ -697,5 +696,5 @@ def convert_instance_to_tube_analysis(
         score=score,
         features=features,
         masks=masks,
-        message=instance.note if pred == "review" else None,
+        message=None,
     )

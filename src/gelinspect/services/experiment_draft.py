@@ -502,6 +502,7 @@ class ExperimentDraft:
         """
         return (
             bool(self._reagent_codes)
+            or bool(self._reagent_inputs)
             or self.has_sample_input()
             or bool(self.mvd_text.strip() or self.limit_text.strip())
         )

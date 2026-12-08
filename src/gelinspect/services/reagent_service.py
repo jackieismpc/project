@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import uuid
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractContextManager
@@ -368,7 +369,7 @@ class ReagentService:
         entry = self._storage.consumables.find_by_kind_and_batch(kind, code.batch_no)
         if entry is None:
             return None
-        expiry = code.expiry_date or entry.expiry_date
+        expiry = entry.expiry_date or code.expiry_date
         sensitivity = entry.labeled_sensitivity
         batch = ReagentBatch(
             kind=kind,
@@ -768,8 +769,10 @@ class ReagentService:
         clean_batch = batch_no.strip()
         if not clean_product or not clean_batch:
             raise ServiceError("产品编码和批号不能为空", ServiceErrorCode.INVALID_INPUT)
-        if labeled_sensitivity is not None and labeled_sensitivity <= 0:
-            raise ServiceError("标示灵敏度必须大于 0", ServiceErrorCode.INVALID_INPUT)
+        if labeled_sensitivity is not None and (
+            not math.isfinite(labeled_sensitivity) or labeled_sensitivity <= 0
+        ):
+            raise ServiceError("标示灵敏度必须是大于 0 的有效数字", ServiceErrorCode.INVALID_INPUT)
         now = self._clock()
         record = ConsumableRecord(
             consumable_id=uuid.uuid4().hex,
@@ -830,8 +833,10 @@ class ReagentService:
         clean_batch = batch_no.strip()
         if not clean_product or not clean_batch:
             raise ServiceError("产品编码和批号不能为空", ServiceErrorCode.INVALID_INPUT)
-        if labeled_sensitivity is not None and labeled_sensitivity <= 0:
-            raise ServiceError("标示灵敏度必须大于 0", ServiceErrorCode.INVALID_INPUT)
+        if labeled_sensitivity is not None and (
+            not math.isfinite(labeled_sensitivity) or labeled_sensitivity <= 0
+        ):
+            raise ServiceError("标示灵敏度必须是大于 0 的有效数字", ServiceErrorCode.INVALID_INPUT)
         now = self._clock()
         updated = replace(
             existing,

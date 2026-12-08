@@ -33,7 +33,12 @@ from gelinspect.domain.errors import InvalidPlatePositionError
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import TUBE_COUNT, tube_to_position
 from gelinspect.domain.state_machine import ExperimentEvent, ExperimentState
-from gelinspect.domain.templates import ExperimentTemplate, TemplateTubeItem, spike_from_lambda
+from gelinspect.domain.templates import (
+    ExperimentTemplate,
+    TemplateReagentPreset,
+    TemplateTubeItem,
+    spike_from_lambda,
+)
 from gelinspect.interfaces.storage import (
     ExperimentRepository,
     NotFoundError,
@@ -331,6 +336,7 @@ class ExperimentService:
                 TemplateTubeItem(
                     tube_no=persisted_assignment.tube_no,
                     sample_name=persisted_assignment.sample.name,
+                    sample_batch_no=persisted_assignment.sample.batch_no or "",
                     role=persisted_assignment.role,
                     dilution_factor=persisted_assignment.dilution_factor,
                     spiked_endotoxin=(
@@ -341,6 +347,24 @@ class ExperimentService:
                     lambda_multiple=effective_multiple,
                 )
             )
+        snapshot_presets = tuple(
+            TemplateReagentPreset(
+                kind=kind,
+                mode=(
+                    request.reagent_inputs[kind].mode if kind in request.reagent_inputs else "scan"
+                ),
+                raw_code=(
+                    request.reagent_inputs[kind].raw_code
+                    if kind in request.reagent_inputs and request.reagent_inputs[kind].raw_code
+                    else scan.raw
+                ),
+                product_code=scan.product_code or "",
+                batch_no=scan.batch_no or "",
+                expiry_date=scan.expiry_date,
+                labeled_sensitivity=scan.labeled_sensitivity,
+            )
+            for kind, scan in scans.items()
+        )
         snapshot = ExperimentTemplate(
             template_id=template.template_id,
             name=template.name,
@@ -349,6 +373,9 @@ class ExperimentService:
             needs_confirmation=template.needs_confirmation,
             created_by=template.created_by,
             created_at=template.created_at,
+            reagent_presets=snapshot_presets,
+            mvd=mvd,
+            endotoxin_limit=endotoxin_limit,
         )
         experiment = Experiment(
             experiment_id=experiment_id,

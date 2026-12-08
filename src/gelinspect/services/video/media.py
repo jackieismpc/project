@@ -23,9 +23,7 @@ RAW_IMAGE_NAME = re.compile(
 )
 """原图的文件名：翻转前后各自的序号。"""
 
-ALGORITHM_FRAME_NAME = re.compile(
-    r"^(?P<frame>t_pre|t0|t2)\.(?:png|jpg|jpeg)$", re.IGNORECASE
-)
+ALGORITHM_FRAME_NAME = re.compile(r"^(?P<frame>t_pre|t0|t2)\.(?:png|jpg|jpeg)$", re.IGNORECASE)
 """算法切分原图的文件名。"""
 
 ALGORITHM_TUBE_DIR = re.compile(r"^tube_(?P<pos>\d{2})$", re.IGNORECASE)

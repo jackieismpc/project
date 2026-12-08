@@ -18,6 +18,10 @@ SIGNATURE_PADDING_PX = 12
 """归一化画布四周留白（像素）。"""
 MAX_SIGNATURE_BYTES = 5 * 1024 * 1024
 """允许导入的最大原始签名文件体积（5 MiB）。"""
+MAX_SIGNATURE_DIM = 8192
+"""允许解码的单边最大像素尺寸（防解压炸弹）。"""
+MAX_SIGNATURE_PIXELS = 40_000_000
+"""允许解码的最大总像素数（防解压炸弹）。"""
 
 
 def normalize_signature_image(raw_bytes: bytes) -> tuple[bytes, str]:
@@ -49,7 +53,21 @@ def normalize_signature_image(raw_bytes: bytes) -> tuple[bytes, str]:
             ServiceErrorCode.INVALID_INPUT,
         )
 
-    bgra = _to_transparent_bgra(np.asarray(decoded, dtype=np.uint8))
+    height, width = decoded.shape[:2]
+    if (
+        height > MAX_SIGNATURE_DIM
+        or width > MAX_SIGNATURE_DIM
+        or height * width > MAX_SIGNATURE_PIXELS
+    ):
+        raise ServiceError(
+            "签名图片像素尺寸过大，请缩小后重新导入",
+            ServiceErrorCode.INVALID_INPUT,
+        )
+    if decoded.dtype == np.uint16:
+        decoded_u8 = (decoded.astype(np.uint16) >> 8).astype(np.uint8)
+    else:
+        decoded_u8 = np.asarray(decoded, dtype=np.uint8)
+    bgra = _to_transparent_bgra(decoded_u8)
     alpha = bgra[:, :, 3]
     ys, xs = np.where(alpha > 20)
     if len(xs) < 10 or len(ys) < 10:

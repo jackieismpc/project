@@ -517,6 +517,8 @@ class Experiment:
         """
         if self.state is ExperimentState.SIGNED:
             raise TransitionGuardError("已签署试验禁止修改或人工复核")
+        if self.state is ExperimentState.STOPPED:
+            raise TransitionGuardError("已停止试验禁止修改或人工复核")
         if tube_no not in self.results:
             raise TransitionGuardError(f"管号 {tube_no} 没有结果")
         reviewed = self.results[tube_no].with_review(
