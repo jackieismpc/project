@@ -76,6 +76,7 @@ def open_rig(
     analyzer_config: Path | None = None,
     demo_accounts: bool = True,
     extra: Mapping[str, object] | None = None,
+    pending_partial_review: bool = True,
 ) -> Rig:
     """搭建应用并显示主窗口。
 
@@ -86,6 +87,7 @@ def open_rig(
         analyzer_config: 模拟算法配置，默认使用独立的合成图测量配置。
         demo_accounts: False 时去掉初始化钩子，首次启动显示“创建管理员”。
         extra: 追加或覆盖的顶层配置项。
+        pending_partial_review: 是否将部分凝固映射为待复核以覆盖完整复核流程。
 
     Returns:
         可用的 :class:`Rig`。
@@ -105,6 +107,8 @@ def open_rig(
         config["analysis"] = {**DEFAULT_CONFIG["analysis"], "config_path": str(analyzer_config)}
     if not demo_accounts:
         config.pop("bootstrap", None)
+    if pending_partial_review and "interpretation" not in config:
+        config["interpretation"] = {"partially_gelled": "pending_review"}
     config.update(extra or {})
     context = build_app_context(parse_config(config))
     language = LanguageManager(app, settings=MemoryLanguageSettings())
@@ -181,7 +185,7 @@ def finish_and_review(rig: Rig, experiment_id: str) -> int:
 def sign_experiment(
     rig: Rig, experiment_id: str, language: ReportLanguage = ReportLanguage.ZH_CN
 ) -> float:
-    """分析员签署试验。
+    """分析员签署试验（若未配置电子签名，先自动生成测试签名）。
 
     Args:
         rig: 应用。
@@ -191,7 +195,13 @@ def sign_experiment(
     Returns:
         签署（渲染、签名、落盘、入库）耗时，秒。
     """
+    from tests.signature_helper import make_test_signature_png
+
     analyst = rig.context.auth.login("analyst", DEMO_PASSWORDS["analyst"])
+    if rig.context.users.get_own_signature(analyst) is None:
+        rig.context.users.set_own_signature(
+            analyst, make_test_signature_png("测试员"), source="draw"
+        )
     started = time.perf_counter()
     rig.context.reports.sign(analyst, experiment_id, DEMO_PASSWORDS["analyst"], language)
     return time.perf_counter() - started

@@ -144,17 +144,14 @@ def _prune_and_normalize_db(
     try:
         conn.execute("PRAGMA foreign_keys = OFF")
         existing = {
-            row[0]
-            for row in conn.execute("SELECT experiment_id FROM experiments").fetchall()
+            row[0] for row in conn.execute("SELECT experiment_id FROM experiments").fetchall()
         }
         missing = [eid for eid in keep if eid not in existing]
         if missing:
             raise ValueError(f"数据库中不存在实验：{', '.join(missing)}")
 
         for table in _EXPERIMENT_TABLES:
-            cols = {
-                row[1] for row in conn.execute(f'PRAGMA table_info("{table}")').fetchall()
-            }
+            cols = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")').fetchall()}
             if "experiment_id" in cols:
                 conn.execute(
                     f'DELETE FROM "{table}" '
@@ -207,7 +204,7 @@ def export_demo_bundle(
             for name in ("gelinspect.db", "relocate_paths.py", "relocate_paths.bat", "README.txt"):
                 zf.write(stage / name, arcname=name)
             for exp_id in experiment_ids:
-                for sub in ("images", "videos"):
+                for sub in ("images", "videos", "reports"):
                     exp_dir = data_dir / sub / exp_id
                     if not exp_dir.is_dir():
                         continue
@@ -215,6 +212,12 @@ def export_demo_bundle(
                         if file_path.is_file():
                             rel = file_path.relative_to(data_dir).as_posix()
                             zf.write(file_path, arcname=rel)
+            sig_dir = data_dir / "signatures"
+            if sig_dir.is_dir():
+                for file_path in sorted(sig_dir.rglob("*")):
+                    if file_path.is_file():
+                        rel = file_path.relative_to(data_dir).as_posix()
+                        zf.write(file_path, arcname=rel)
     return output_zip
 
 

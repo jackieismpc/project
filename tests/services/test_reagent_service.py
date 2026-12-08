@@ -339,6 +339,33 @@ def test_consumables_library_crud_permissions_and_verification_fallback(stack: S
     scan_expired = stack.reagents.scan(manager, expired.raw_code, expected_kind=ReagentKind.WATER)
     assert not scan_expired.valid and scan_expired.outcome is ScanOutcome.EXPIRED
 
+    # 手动输入未来效期也不能绕过耗材库已过期批次
+    from gelinspect.interfaces.traceability import ReagentInput
+
+    manual_bypass = stack.reagents.evaluate_input(
+        ReagentInput(
+            mode="manual",
+            product_code="GL-BET-W",
+            batch_no="WATOLD01",
+            expiry_date=date(2099, 1, 1),
+        ),
+        ReagentKind.WATER,
+    )
+    assert not manual_bypass.valid and manual_bypass.outcome is ScanOutcome.EXPIRED
+
+    # 非有限灵敏度（nan / inf）必须被拒绝
+    for bad_val in (float("nan"), float("inf")):
+        with pytest.raises(ServiceError) as bad_sens:
+            stack.reagents.create_consumable(
+                manager,
+                kind=ReagentKind.LAL_REAGENT,
+                product_code="GL-LAL-0.5",
+                batch_no="LALNAN01",
+                expiry_date=date(2027, 8, 31),
+                labeled_sensitivity=bad_val,
+            )
+        assert bad_sens.value.code is ServiceErrorCode.INVALID_INPUT
+
     # 删除与审计追踪
     stack.reagents.delete_consumable(manager, expired.consumable_id)
     assert len(stack.reagents.list_consumables(viewer)) == 1

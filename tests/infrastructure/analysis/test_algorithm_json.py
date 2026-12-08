@@ -416,7 +416,7 @@ def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(
     _write_mask(mask_dir / "row_01_t2_tube_inst0.png", (120, 200), (40, 10, 70, 110))
 
     csv_path = tmp_path / "judge_result.csv"
-    rows = run_judge(mask_dir, csv_path, ["row_01"])
+    rows = run_judge(mask_dir, csv_path, ["row_01"])  # type: ignore[no-untyped-call]
     assert len(rows) == 1
     assert rows[0]["position"] == 1
     assert rows[0]["tube_instance"] == 0
@@ -453,7 +453,7 @@ def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(
         }
     ]
     vis_dir = tmp_path / "vis"
-    vis_res = run_visualize(
+    vis_res = run_visualize(  # type: ignore[no-untyped-call]
         mask_dir, csv_path, tmp_path / "frames", vis_dir, tmp_path / "sorted.csv", corr
     )
     assert not (vis_dir / "originals").exists()

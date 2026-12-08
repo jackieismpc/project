@@ -308,6 +308,16 @@ def test_personal_electronic_signature_normalization_and_self_only_isolation(
     assert len(sha) == 64
     assert users.get_own_signature(experimenter) is not None
     assert users.get_own_signature(admin) is None
+
+    # 16-bit PNG 归一化不能出现 uint8 截断损坏（白底仍应被透明化）
+    img16 = np.full((120, 320, 3), 65535, dtype=np.uint16)
+    img16[30:90, 40:280] = 0
+    ok16, buf16 = cv2.imencode(".png", img16)
+    assert ok16
+    norm16, _ = normalize_signature_image(bytes(buf16.tobytes()))
+    arr16 = cv2.imdecode(np.frombuffer(norm16, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+    assert arr16 is not None and arr16.shape == (SIGNATURE_CANVAS_HEIGHT, SIGNATURE_CANVAS_WIDTH, 4)
+    assert arr16[0, 0, 3] == 0  # 角落白底已被透明去除
     assert stack.audit(AuditAction.USER_SIGNATURE_CHANGED)
 
     users.clear_own_signature(experimenter)

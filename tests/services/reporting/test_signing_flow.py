@@ -740,3 +740,61 @@ def test_signing_requires_electronic_signature_and_preserves_historical_snapshot
     preview_signed = service.preview(analyst, "EXP-SAMPLE-0001")
     assert preview_signed.document.sections[0].signer_signature_sha256 == sig_sha
     assert preview_signed.document.sections[0].signer_signature_png is not None
+
+
+def test_revoked_report_fails_verify_and_cannot_be_exported(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    import csv
+
+    from gelinspect.services.reporting.verify import VerifyFailure
+
+    stack = signing_stack
+    make_completed(stack)
+    service, _ = make_service(stack, tmp_path)
+    analyst = stack.login("analyst")
+    first = service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
+    service.unsign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"], reason="撤销重审")
+
+    # 已撤销报告验签必须失败并包含 REVOKED
+    verify_res = service.verify_report(analyst, first.record.report_id)
+    assert not verify_res.ok
+    assert VerifyFailure.REVOKED in verify_res.failures
+
+    # 单份导出必须拒绝
+    with pytest.raises(ServiceError) as single_err:
+        service.export_report_file(analyst, first.record.report_id, tmp_path / "revoked.pdf")
+    assert single_err.value.code is ServiceErrorCode.REPORT_NOT_FOUND
+
+    # 批量导出拒绝写出已撤销 PDF，清单表头与行均为 9 列
+    batch = service.export_reports(
+        analyst, [first.record.report_id, "missing-id"], tmp_path / "batch"
+    )
+    assert batch.exported == 0
+    assert [f.reason for f in batch.failures] == ["revoked", "not_found"]
+    with batch.manifest.open(encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.reader(fh))
+    assert len(rows) == 3 and all(len(row) == 9 for row in rows)
+
+
+def test_tampered_disk_signature_is_rejected_at_sign_time(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    from gelinspect.domain.signing import SigningBlocker
+    from gelinspect.services.user_service import UserService
+    from tests.signature_helper import make_test_signature_png
+
+    stack = signing_stack
+    make_completed(stack)
+    service, _ = make_service(stack, tmp_path)
+    analyst = stack.login("analyst")
+    users = UserService(stack.auth, stack.database, data_dir=tmp_path / "data")
+    users.set_own_signature(analyst, make_test_signature_png("测试员"), source="draw")
+    fresh = stack.database.users.get(analyst.user.user_id)
+    assert fresh is not None and fresh.signature_path is not None
+    sig_file = tmp_path / "data" / fresh.signature_path
+    sig_file.write_bytes(b"tampered-png")
+
+    with pytest.raises(SigningNotAllowedError) as caught:
+        service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
+    assert any(b.blocker is SigningBlocker.SIGNATURE_MISSING for b in caught.value.blocks)

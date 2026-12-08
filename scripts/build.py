@@ -2,7 +2,7 @@
 
 用法::
 
-    uv run python scripts/build.py                    # 单一发布包：固定替代后端
+    uv run python scripts/build.py  # 单一发布包（含模拟/生产配置、模型与采样数据）
 
 产物放在 ``dist/``（已被 git 忽略），中间文件在 ``build/``：
 
@@ -15,7 +15,7 @@
 文件清单（SHA-256，Ed25519 签名，启动时校验）和第三方许可声明（``licenses/``）。
 
 构建步骤：生成 ``gelinspect/_build_info.py``（版本、构建标识、清单公钥；构建完删除）→
-``lrelease`` → Nuitka → 复制数据文件 → 许可声明 → 检查固定替代后端已包含→
+``lrelease`` → Nuitka → 复制数据文件与预设配置 → 许可声明 → 检查核心模块与依赖已包含 →
 清单签名 →（macOS）重新 ad-hoc 签名 → 打包 → ``dist/build-report.json``。
 """
 

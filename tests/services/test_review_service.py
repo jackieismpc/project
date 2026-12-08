@@ -253,3 +253,14 @@ def test_completed_result_can_be_re_reviewed_and_keeps_history(
     assert [entry.reviewed_by for entry in result.review_history] == ["analyst", "analyst"]
     assert len(stack.audit(AuditAction.TUBE_REVIEWED)) == 3
     assert stored(stack).state is ExperimentState.COMPLETED
+
+
+def test_stopped_experiment_cannot_be_reviewed(stack: Stack) -> None:
+    experiment = make_pending(stack, finish=False)
+    experiment.apply(ExperimentEvent.STOP)
+    stack.database.experiments.save(experiment)
+    reviewer = stack.login("analyst")
+
+    with pytest.raises(ServiceError) as caught:
+        service(stack).review_tube(reviewer, "EXP-REV-1", 3, Interpretation.POSITIVE, "尝试复核")
+    assert caught.value.code is ServiceErrorCode.REVIEW_NOT_ALLOWED

@@ -524,3 +524,10 @@ def test_camera_exposure_controls_visibility_and_explicit_save(
     page.type_box.setCurrentIndex(page.type_box.findData(VideoInput.FILE.value))
     assert not page.camera_exposure_box.isVisibleTo(page)
     page.reset_button.click()
+
+    # 输入会被规范化的值（如前导零/空白），保存后应立即回填且不再处于未保存状态
+    page.fields["idle_lock_minutes"].edit.setText("030")
+    assert page.is_dirty()
+    assert page.save()
+    assert not page.is_dirty()
+    assert page.fields["idle_lock_minutes"].edit.text() == "30"

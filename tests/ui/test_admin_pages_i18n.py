@@ -139,13 +139,10 @@ def test_signed_report_revision_notice_is_accurate_in_chinese_and_english(
 ) -> None:
     language.set_language(Language.ZH_CN, persist=False)
     message = describe_signing_blocks((SigningBlock(SigningBlocker.ALREADY_SIGNED),))[0]
-    assert message == "已签署的报告版本会保留；后续复核将生成修订版，需重新签署。"
+    assert message == "报告已签署锁定，禁止重复签署；如需修改请先取消签署。"
     language.set_language(Language.EN, persist=False)
     message = describe_signing_blocks((SigningBlock(SigningBlocker.ALREADY_SIGNED),))[0]
-    assert message == (
-        "Signed report versions are retained. Subsequent reviews create a revised version "
-        "that must be signed again."
-    )
+    assert message == "Report is signed and locked. Unsign it first if changes are required."
 
 
 def test_export_texts_registered_for_translation_match_the_service(

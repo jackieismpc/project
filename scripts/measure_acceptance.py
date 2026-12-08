@@ -65,7 +65,7 @@ from tests.ui.wizard_helpers import (
     click,
     open_wizard,
     pass_reagents,
-    select_tubes,
+    set_tubes,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -178,10 +178,9 @@ def prepare_wizard(rig: support.Rig, template: str, tubes: range) -> NewExperime
         support.settle(app)
     page = open_wizard(app, window, "experimenter")
     choose_template(app, page, template)
-    click(app, page.template_next)
     pass_reagents(app, page)
     click(app, page.reagent_next)
-    select_tubes(app, page, tubes)
+    set_tubes(app, page, tubes)
     click(app, page.sample_next)
     return page
 
@@ -196,7 +195,7 @@ def start_and_wait(rig: support.Rig, page: NewExperimentPage) -> dict[str, objec
     started_ui = time.perf_counter() - started
     monitor = window.page("monitor")
     tab_ms: list[float] = []
-    for index in (1, 2, 3, 0, 1, 0):  # 运行中切换标签的响应
+    for index in (1, 2, 0, 1, 0):  # 运行中切换标签的响应
         began = time.perf_counter()
         monitor.tabs.set_current(index)  # type: ignore[attr-defined]
         monitor.stack.setCurrentIndex(index)  # type: ignore[attr-defined]
@@ -235,7 +234,8 @@ def measure_flow(root: Path) -> support.Rig:
     flow["review_s"] = round(review_s, 3)
     flow["sign_s"] = round(support.sign_experiment(rig, experiment_id), 3)
     analyst = rig.context.auth.login("analyst", support.DEMO_PASSWORDS["analyst"])
-    record = rig.context.reports.signed_reports(analyst)[0]
+    items = rig.context.reports.report_list(analyst)
+    record = next(item.latest_report for item in items if item.latest_report is not None)
     verification, verify_s = timed(
         lambda: rig.context.reports.verify_report(analyst, record.report_id)
     )
@@ -415,7 +415,8 @@ def measure_reports(rig: support.Rig, tmp: Path) -> None:
         writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
         pages, seconds = timed(lambda p=preview, w=writer: reports.paint(p, w))
         out[f"渲染成 PDF {label}（{pages} 页）(ms)"] = round(seconds * 1000, 1)
-    record = reports.signed_reports(analyst)[0]
+    items = reports.report_list(analyst)
+    record = next(item.latest_report for item in items if item.latest_report is not None)
     path = reports.resolve(record)
     out["已签署 PDF 大小 (KB)"] = round(path.stat().st_size / 1024, 1)
     _, seconds = timed(
@@ -548,7 +549,8 @@ def measure_security(rig: support.Rig, tmp: Path) -> None:
         out["错误密码不能解开"] = True
     out["正确密码能解开"] = bool(read_encrypted_zip(path, "Export#Pass-2026"))
     # 签名 PDF 改一个字节
-    record = context.reports.signed_reports(analyst)[0]
+    items = context.reports.report_list(analyst)
+    record = next(item.latest_report for item in items if item.latest_report is not None)
     pdf = context.reports.resolve(record)
     original = pdf.read_bytes()
     broken = bytearray(original)

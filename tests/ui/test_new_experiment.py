@@ -1339,12 +1339,12 @@ def test_reediting_configuration_preserves_source_and_current_sample_text(
 
     monkeypatch.setattr(TemplateEditorDialog, "exec", save_dialog)
     monkeypatch.setattr(ConfirmDialog, "ask", lambda *_args, **_kwargs: True)
-    page._configure_selected()
+    page._open_tube_editor(page.draft().template)
     first = page.draft().template
     assert first is not None and page.draft().source_template_id == LIMIT.template_id
     page.draft().rows[0].name = "样品最新值"
     page._sync_samples()
-    page._configure_selected()
+    page._open_tube_editor(page.draft().template)
     request = page.draft().to_request()
     assert dialogs == 2
     assert request.source_template_id == LIMIT.template_id
@@ -1528,3 +1528,72 @@ def test_blank_template_save_failure_stays_open_and_retry_saves_once(
         if info.template.name == "Retry template"
     ]
     assert len(matches) == 1 and page.draft().template == matches[0].template
+
+
+def test_template_editor_preserves_step2_to_4_fields_and_reagent_clear_resets_mode(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from gelinspect.domain.templates import TemplateReagentPreset
+    from gelinspect.services.template_service import TemplateItemInput
+
+    session = app_context.auth.login("admin", "Gel@1234")
+    tpl = app_context.templates.create_template(
+        session,
+        TemplateDraft(
+            name="含预设与批号",
+            experiment_type=ExperimentType.LIMIT,
+            items=(
+                TemplateItemInput(sample_name="样品A", sample_batch_no="SB-001"),
+                TemplateItemInput(sample_name="样品B", sample_batch_no="SB-002"),
+            ),
+            tube_numbers=(1, 2),
+            reagent_presets=(
+                TemplateReagentPreset(
+                    kind=ReagentKind.WATER,
+                    mode="manual",
+                    product_code="W-01",
+                    batch_no="WAT2607A",
+                ),
+            ),
+            mvd=1280.0,
+            endotoxin_limit=0.25,
+        ),
+    )
+    editor = TemplateEditorDialog(
+        lambda d: app_context.templates.update_template(session, tpl.template_id, d),
+        initial=TemplateDraft(
+            name=tpl.name,
+            experiment_type=tpl.experiment_type,
+            items=tuple(
+                TemplateItemInput(
+                    sample_name=i.sample_name,
+                    sample_batch_no=i.sample_batch_no,
+                    role=i.role,
+                    dilution_factor=i.dilution_factor,
+                    spiked_endotoxin=i.spiked_endotoxin,
+                    lambda_multiple=i.lambda_multiple,
+                )
+                for i in tpl.items
+            ),
+            tube_numbers=(1, 2),
+            reagent_presets=tpl.reagent_presets,
+            mvd=tpl.mvd,
+            endotoxin_limit=tpl.endotoxin_limit,
+        ),
+        editing=True,
+    )
+    editor.name.setText("改名后仍保留")
+    saved_draft = editor.draft()
+    assert saved_draft.mvd == 1280.0 and saved_draft.endotoxin_limit == 0.25
+    assert saved_draft.reagent_presets == tpl.reagent_presets
+    assert [i.sample_batch_no for i in saved_draft.items] == ["SB-001", "SB-002"]
+    editor.deleteLater()
+
+    page = open_wizard(qapp, window)
+    card = page.reagent_cards[ReagentKind.WATER]
+    card.set_mode("manual")
+    card.batch_input.setText("WAT2607A")
+    card.clear()
+    assert card._mode == "scan"
+    assert card.batch_input.text() == ""
+    assert card.input.text() == ""
