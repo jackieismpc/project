@@ -201,11 +201,14 @@ def test_timezone_normalised_to_utc(database: Database) -> None:
 
 def test_media_and_report_roundtrip(database: Database) -> None:
     database.experiments.save(make_experiment())
+    database_path = database.engine.url.database
+    assert database_path is not None
+    data_dir = Path(database_path).parent
     video = MediaFile(
         "f1",
         "E1",
         MediaKind.VIDEO,
-        str(Path(database.engine.url.database).parent / "data/E1/row01.mp4"),
+        str(data_dir / "data/E1/row01.mp4"),
         SHA,
         T0,
         1,
@@ -215,7 +218,7 @@ def test_media_and_report_roundtrip(database: Database) -> None:
         "f2",
         "E1",
         MediaKind.IMAGE,
-        str(Path(database.engine.url.database).parent / "data/E1/row02_before.png"),
+        str(data_dir / "data/E1/row02_before.png"),
         "b" * 64,
         T0,
         2,
@@ -224,7 +227,7 @@ def test_media_and_report_roundtrip(database: Database) -> None:
         "f3",
         "E1",
         MediaKind.VIDEO,
-        str(Path(database.engine.url.database).parent / "data/E1/full.mp4"),
+        str(data_dir / "data/E1/full.mp4"),
         "c" * 64,
         T0,
     )
