@@ -76,19 +76,22 @@ class SqlUnitOfWork:
     不提交，所以完整性错误仍在仓储方法内抛出并被转换，提交由 ``Database.unit_of_work`` 负责。
     """
 
-    def __init__(self, session: Session, chain_keys: ChainKeys | None = None) -> None:
+    def __init__(
+        self, session: Session, chain_keys: ChainKeys | None = None, data_dir: Path | None = None
+    ) -> None:
         """绑定会话。
 
         Args:
             session: 已开始事务的会话。
             chain_keys: 审计链的可信分段和密钥。
+            data_dir: 媒体相对路径的基准目录。
         """
         self._session = session
         self._open = True
         self._poisoned = False
         self._experiments = SqlExperimentRepository(self._bound)
         self._audit = SqlAuditRepository(self._bound, chain_keys)
-        self._media = SqlMediaRepository(self._bound)
+        self._media = SqlMediaRepository(self._bound, data_dir)
         self._telemetry = SqlTelemetryRepository(self._bound)
         self._templates = SqlTemplateRepository(self._bound)
         self._reagent_checks = SqlReagentCheckRepository(self._bound)
@@ -177,13 +180,15 @@ class Database:
         engine: SQLAlchemy 引擎。
     """
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, data_dir: Path | None = None) -> None:
         """包装一个已迁移的引擎。
 
         Args:
             engine: 已升级到最新版本的引擎。
+            data_dir: 媒体相对路径的基准目录。
         """
         self.engine = engine
+        self._data_dir = data_dir
         self._sessions = sessionmaker(engine, expire_on_commit=False)
         self._chain_keys: ChainKeys | None = None
 
@@ -235,7 +240,7 @@ class Database:
                     if is_lock_error(error):
                         raise StorageBusyError(f"等待写锁超时：{error}") from error
                     raise
-                uow = SqlUnitOfWork(session, self._chain_keys)
+                uow = SqlUnitOfWork(session, self._chain_keys, self._data_dir)
                 yield uow
                 if uow.poisoned:
                     raise StorageError("工作单元内有写入失败，事务已回滚")
@@ -272,7 +277,7 @@ class Database:
     @property
     def media(self) -> SqlMediaRepository:
         """媒体文件记录仓储。"""
-        return SqlMediaRepository(self.session)
+        return SqlMediaRepository(self.session, self._data_dir)
 
     @property
     def reports(self) -> SqlReportRepository:
@@ -329,6 +334,6 @@ def open_database(path: str | Path, *, chain_keys: ChainKeys | None = None) -> D
     except Exception:
         engine.dispose()
         raise
-    database = Database(engine)
+    database = Database(engine, file.resolve().parent)
     database.use_chain_keys(chain_keys)
     return database

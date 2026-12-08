@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from gelinspect.domain.enums import ReportScope
 from gelinspect.domain.plate import ROW_COUNT
+from gelinspect.infrastructure.db.media_paths import MediaPaths
 from gelinspect.infrastructure.db.models import MediaFileRow, MediaPurgeRow, ReportRow
 from gelinspect.infrastructure.db.repositories._common import (
     SessionProvider,
@@ -58,13 +60,15 @@ def _translate(error: IntegrityError, what: str) -> Exception:
 class SqlMediaRepository(MediaRepository):
     """基于 SQLAlchemy 的媒体文件记录仓储。"""
 
-    def __init__(self, sessions: SessionProvider) -> None:
+    def __init__(self, sessions: SessionProvider, data_dir: Path | None = None) -> None:
         """记录会话提供者。
 
         Args:
             sessions: 返回事务会话上下文的可调用对象。
+            data_dir: 媒体相对路径的基准目录。
         """
         self._sessions = sessions
+        self._paths = MediaPaths(data_dir)
 
     def add(self, media: MediaFile) -> None:
         """新增记录。
@@ -87,7 +91,7 @@ class SqlMediaRepository(MediaRepository):
                         file_id=media.file_id,
                         experiment_id=media.experiment_id,
                         kind=media.kind.value,
-                        path=media.path,
+                        path=self._paths.store(media.path),
                         sha256=media.sha256,
                         row_index=media.row_index,
                         size_bytes=media.size_bytes,
@@ -99,14 +103,13 @@ class SqlMediaRepository(MediaRepository):
         except IntegrityError as error:
             raise _translate(error, f"文件 {media.file_id}") from error
 
-    @staticmethod
-    def _to_media(row: MediaFileRow) -> MediaFile:
+    def _to_media(self, row: MediaFileRow) -> MediaFile:
         """ORM 行转文件记录。"""
         return MediaFile(
             file_id=row.file_id,
             experiment_id=row.experiment_id,
             kind=MediaKind(row.kind),
-            path=row.path,
+            path=self._paths.load(row.path, row.experiment_id),
             sha256=row.sha256,
             created_at=row.created_at,
             row_index=row.row_index,
@@ -142,7 +145,7 @@ class SqlMediaRepository(MediaRepository):
                 session.add(
                     MediaPurgeRow(
                         file_id=media.file_id,
-                        path=media.path,
+                        path=self._paths.store(media.path),
                         sha256=media.sha256,
                         state=state,
                         updated_at=at,
@@ -155,7 +158,11 @@ class SqlMediaRepository(MediaRepository):
         """核对清理记录和原始登记的路径、哈希。"""
         with self._sessions() as session:
             row = session.get(MediaPurgeRow, media.file_id)
-            return row is not None and row.path == media.path and row.sha256 == media.sha256
+            return (
+                row is not None
+                and self._paths.store(row.path) == self._paths.store(media.path)
+                and row.sha256 == media.sha256
+            )
 
     def list_for_experiment(
         self,

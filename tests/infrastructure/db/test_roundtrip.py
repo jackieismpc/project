@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -200,9 +201,33 @@ def test_timezone_normalised_to_utc(database: Database) -> None:
 
 def test_media_and_report_roundtrip(database: Database) -> None:
     database.experiments.save(make_experiment())
-    video = MediaFile("f1", "E1", MediaKind.VIDEO, "data/E1/row01.mp4", SHA, T0, 1, 1024)
-    image = MediaFile("f2", "E1", MediaKind.IMAGE, "data/E1/row02_before.png", "b" * 64, T0, 2)
-    plain = MediaFile("f3", "E1", MediaKind.VIDEO, "data/E1/full.mp4", "c" * 64, T0)
+    video = MediaFile(
+        "f1",
+        "E1",
+        MediaKind.VIDEO,
+        str(Path(database.engine.url.database).parent / "data/E1/row01.mp4"),
+        SHA,
+        T0,
+        1,
+        1024,
+    )
+    image = MediaFile(
+        "f2",
+        "E1",
+        MediaKind.IMAGE,
+        str(Path(database.engine.url.database).parent / "data/E1/row02_before.png"),
+        "b" * 64,
+        T0,
+        2,
+    )
+    plain = MediaFile(
+        "f3",
+        "E1",
+        MediaKind.VIDEO,
+        str(Path(database.engine.url.database).parent / "data/E1/full.mp4"),
+        "c" * 64,
+        T0,
+    )
     for media in (video, image, plain):
         database.media.add(media)
     assert database.media.get("f1") == video

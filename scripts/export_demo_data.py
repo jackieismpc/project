@@ -162,6 +162,11 @@ def _prune_and_normalize_db(
         # 重置审计链，避免跨平台（macOS Keychain → Windows DPAPI）密钥无法解封
         for audit_table in ("audit_events", "audit_chain_head", "audit_chain_segments"):
             conn.execute(f'DELETE FROM "{audit_table}"')
+        # 迁移版本已是最新，启动不会再次执行初始化迁移；空链仍必须有链头。
+        conn.execute(
+            "INSERT INTO audit_chain_head (id, last_seq, last_hash) VALUES (1, 0, ?)",
+            ("0" * 64,),
+        )
 
         for old in dict.fromkeys(old_prefixes):
             conn.execute(
