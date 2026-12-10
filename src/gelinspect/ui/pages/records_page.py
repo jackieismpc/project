@@ -89,7 +89,7 @@ class RecordsPage(QWidget):
             self.tabs.set_current(0)
             self.stack.setCurrentIndex(0)
         self.history_page.set_session(session)
-        self.reports_page.set_session(session)
+        self.reports_page.bind_session(session)
 
     def set_ui_language(self, code: str) -> None:
         """同步报告中心预览区的界面语言。"""

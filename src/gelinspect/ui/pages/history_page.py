@@ -187,6 +187,10 @@ class HistoryPage(QWidget):
         self._session = session
         self.refresh()
 
+    def bind_session(self, session: Session | None) -> None:
+        """设置会话但不查询；用于尚未显示的惰性页面。"""
+        self._session = session
+
     @property
     def page_index(self) -> int:
         """当前页（从 0 起）。"""

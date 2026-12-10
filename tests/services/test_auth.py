@@ -103,6 +103,20 @@ def test_existing_database_updates_demo_password_once_and_preserves_records(
     database.users.set_password_hash(
         credentials.user.user_id, hash_password("Old@1234"), must_change_password=True
     )
+    # 模拟旧版数据库：当前程序尚未记录该演示账号的密码升级。
+    from sqlalchemy import text
+
+    with database.unit_of_work() as uow:
+        uow.session.execute(
+            text(
+                "CREATE TABLE IF NOT EXISTS app_migrations "
+                "(migration_id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
+            )
+        )
+        uow.session.execute(
+            text("DELETE FROM app_migrations WHERE migration_id = :id"),
+            {"id": "demo-password-gel-1234-v1:admin"},
+        )
 
     initialize_accounts(database, DemoAccounts())
     updated = database.users.get_credentials("admin")

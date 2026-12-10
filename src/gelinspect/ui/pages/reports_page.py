@@ -390,6 +390,10 @@ class ReportsPage(QWidget):
         self._session = session
         self.refresh()
 
+    def bind_session(self, session: Session | None) -> None:
+        """设置会话但不读取报告；用于尚未显示的惰性页面。"""
+        self._session = session
+
     def set_ui_language(self, code: str) -> None:
         """记录当前界面语言，报告操作使用该语言快照。
 

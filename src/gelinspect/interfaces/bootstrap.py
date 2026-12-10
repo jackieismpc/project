@@ -65,6 +65,10 @@ class AccountProvisioner(Protocol):
         """同步受控演示账号的默认凭据。"""
         ...
 
+    def mark_demo_password_managed(self, *, username: str) -> None:
+        """标记新建演示账号使用当前默认凭据。"""
+        ...
+
 
 @runtime_checkable
 class BootstrapHook(Protocol):

@@ -54,7 +54,9 @@ class DemoAccounts:
                 password=account.password,
                 must_change_password=False,
             )
-            if not created:
+            if created and account in DEMO_ACCOUNTS:
+                provisioner.mark_demo_password_managed(username=account.username)
+            elif account in DEMO_ACCOUNTS:
                 provisioner.update_demo_password(
                     username=account.username,
                     password=account.password,

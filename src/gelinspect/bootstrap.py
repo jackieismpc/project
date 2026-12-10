@@ -82,9 +82,6 @@ class DatabaseProvisioner:
         password: str,
     ) -> bool:
         """同步受控演示账号的密码；不存在的账号保持不变。"""
-        credentials = self._database.users.get_credentials(username)
-        if credentials is None:
-            return False
         # 仅在首次部署该版本升级时同步密码；此后保留用户主动修改的密码。
         with self._database.unit_of_work() as uow:
             uow.session.execute(
@@ -93,10 +90,14 @@ class DatabaseProvisioner:
                     "(migration_id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
                 )
             )
+            migration_id = f"{_DEMO_PASSWORD_UPGRADE}:{username}"
             if uow.session.execute(
                 text("SELECT 1 FROM app_migrations WHERE migration_id = :id"),
-                {"id": _DEMO_PASSWORD_UPGRADE},
+                {"id": migration_id},
             ).first():
+                return False
+            credentials = uow.users.get_credentials(username)
+            if credentials is None:
                 return False
             uow.users.set_password_hash(
                 credentials.user.user_id,
@@ -117,9 +118,30 @@ class DatabaseProvisioner:
                     "INSERT OR IGNORE INTO app_migrations (migration_id, applied_at) "
                     "VALUES (:id, :at)"
                 ),
-                {"id": _DEMO_PASSWORD_UPGRADE, "at": datetime.now(UTC).isoformat()},
+                {
+                    "id": migration_id,
+                    "at": datetime.now(UTC).isoformat(),
+                },
             )
         return True
+
+    def mark_demo_password_managed(self, *, username: str) -> None:
+        """标记新建演示账号使用当前默认凭据。"""
+        migration_id = f"{_DEMO_PASSWORD_UPGRADE}:{username}"
+        with self._database.unit_of_work() as uow:
+            uow.session.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS app_migrations "
+                    "(migration_id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
+                )
+            )
+            uow.session.execute(
+                text(
+                    "INSERT OR IGNORE INTO app_migrations (migration_id, applied_at) "
+                    "VALUES (:id, :at)"
+                ),
+                {"id": migration_id, "at": datetime.now(UTC).isoformat()},
+            )
 
     def create_user(
         self,
@@ -242,6 +264,8 @@ def initialize_accounts(database: Database, hook: BootstrapHook | None) -> bool:
     if added:
         _log.info("已写入内置模板：%s", ", ".join(added))
     if hook is not None:
-        hook.initialize(DatabaseProvisioner(database))
-        _log.info("已运行初始化钩子 %s", type(hook).__name__)
+        provisioner = DatabaseProvisioner(database)
+        hook.initialize(provisioner)
+        prefix = "首次启动：" if first_run else ""
+        _log.info("%s已运行初始化钩子 %s", prefix, type(hook).__name__)
     return first_run
