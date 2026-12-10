@@ -69,16 +69,28 @@ def read_video_frames(video_path: Path):
 
 
 def compute_diff_curve(grays):
-    """Compute mean adjacent-frame differences in the center region."""
+    """Compute mean optical-flow magnitude in the center region."""
     diffs = np.zeros(len(grays), dtype=np.float32)
     height, width = grays[0].shape
     y1, y2 = int(height * ROI_CROP[0]), int(height * ROI_CROP[1])
     x1, x2 = int(width * ROI_CROP[2]), int(width * ROI_CROP[3])
 
-    for index in range(1, len(grays)):
-        current = grays[index][y1:y2, x1:x2].astype(np.float32)
-        previous = grays[index - 1][y1:y2, x1:x2].astype(np.float32)
-        diffs[index] = float(np.abs(current - previous).mean())
+    previous = None
+    for index, gray in enumerate(grays):
+        current = cv2.resize(
+            gray[y1:y2, x1:x2],
+            None,
+            fx=0.5,
+            fy=0.5,
+            interpolation=cv2.INTER_AREA,
+        )
+        if previous is not None:
+            flow = cv2.calcOpticalFlowFarneback(
+                previous, current, None, 0.5, 3, 15, 3, 5, 1.2, 0
+            )
+            magnitude = cv2.magnitude(flow[..., 0], flow[..., 1])
+            diffs[index] = float(magnitude.mean())
+        previous = current
     return diffs
 
 
@@ -128,8 +140,8 @@ def save_debug_curve(diffs, smoothed, segments, out_path: Path):
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=(14, 4))
-    ax.plot(diffs, color="lightgray", linewidth=1, label="raw diff")
-    ax.plot(smoothed, color="steelblue", linewidth=2, label="median filtered")
+    ax.plot(diffs, color="lightgray", linewidth=1, label="raw optical flow")
+    ax.plot(smoothed, color="steelblue", linewidth=2, label="median filtered flow")
     for index, (start, end) in enumerate(segments, start=1):
         ax.axvspan(start, end, color="red", alpha=0.15)
         ax.text(start, np.max(smoothed) * 0.9, f"Act {index}", color="red", fontsize=10)

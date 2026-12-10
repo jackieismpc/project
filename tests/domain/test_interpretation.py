@@ -29,7 +29,6 @@ def test_undetermined_is_always_pending_review(status: TubeAnalysisStatus) -> No
 @pytest.mark.parametrize(
     "status",
     [
-        TubeAnalysisStatus.GEL_MISSING,
         TubeAnalysisStatus.LOW_QUALITY,
         TubeAnalysisStatus.TUBE_NOT_FOUND,
         TubeAnalysisStatus.FAILED,
@@ -40,10 +39,11 @@ def test_untrusted_status_ignores_state(status: TubeAnalysisStatus, state: GelSt
     assert GelStateMapping().interpret(status, state) is R
 
 
-def test_gel_missing_is_always_pending_review() -> None:
+def test_gel_missing_uses_state_when_provided_and_pending_when_none() -> None:
     mapping = GelStateMapping()
-    for state in (*GelState, None):
-        assert mapping.interpret(TubeAnalysisStatus.GEL_MISSING, state) is R
+    assert mapping.interpret(TubeAnalysisStatus.GEL_MISSING, None) is R
+    assert mapping.interpret(TubeAnalysisStatus.GEL_MISSING, GelState.NOT_GELLED) is N
+    assert mapping.interpret(TubeAnalysisStatus.GEL_MISSING, GelState.FULLY_GELLED) is P
 
 
 def test_mapping_is_configurable() -> None:

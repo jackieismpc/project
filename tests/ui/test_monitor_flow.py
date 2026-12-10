@@ -205,11 +205,137 @@ def check_judgment(
 
 
 def test_default_judgment_guide_maps_partially_gelled_to_positive(qapp: QApplication) -> None:
-    """默认映射下，判读依据对话框将部分凝固展示为阳性。"""
+    """默认映射下，判读依据对话框将部分凝固展示为阳性，并展示对齐 README 的判读步骤。"""
     from gelinspect.domain.interpretation import GelStateMapping
     from gelinspect.ui.pages.judgment_guide import JudgmentGuideDialog
+    from gelinspect.ui.widgets.label import Label
 
     guide = JudgmentGuideDialog(GelStateMapping())
     assert [r[1] for r in guide.mapping_rows] == ["阳性", "阳性", "阴性"]
+    body_text = "\n".join(lbl.text() for lbl in guide.findChildren(Label))
+    for keyword in (
+        "fill_ratio_t0",
+        "height_norm_t2",
+        "curvature_t2",
+        "0.60",
+        "[0.595, 0.605]",
+        "t2",
+    ):
+        assert keyword in body_text
     guide.deleteLater()
     settle(qapp)
+
+
+def test_pending_review_machine_state_and_gel_inspection_detail_ui(
+    qapp: QApplication, fast_window: MainWindow, fast_context: AppContext, tmp_path: Path
+) -> None:
+    """待复核管保留机器判读显示“阳性（待复核）”，单管页支持 t_pre/t2 标题与原样 note。"""
+    import cv2
+    import numpy as np
+
+    from gelinspect.domain.entities import TubeResult
+    from gelinspect.domain.enums import GelState, ReviewStatus, TubeAnalysisStatus
+    from gelinspect.domain.interpretation import GelStateMapping
+    from gelinspect.ui.widgets.marks import StateCell, state_label
+    from gelinspect.ui.widgets.plate_grid import well_accessible_name
+
+    assert state_label(WellState.POSITIVE, pending_review=True) == "阳性（待复核）"
+    assert state_label(WellState.NEGATIVE, pending_review=True) == "阴性（待复核）"
+    assert (
+        StateCell(
+            WellState.REVIEW, pending_review=True, machine_state=WellState.POSITIVE
+        ).label
+        == "阳性（待复核）"
+    )
+    assert (
+        well_accessible_name(
+            3, WellState.REVIEW, pending_review=True, machine_state=WellState.NEGATIVE
+        )
+        == "3 号管，阴性（待复核）"
+    )
+
+    monitor = start_sensitivity(qapp, fast_window)
+    experiment_id = monitor.experiment_id
+    assert experiment_id is not None
+    wait_finished(qapp, fast_context)
+    assert wait_for(qapp, lambda: monitor.view_model is not None and not monitor.view_model.live)
+    stored = fast_context.database.experiments.get(experiment_id)
+    assert stored is not None
+    t1, t2 = stored.assignments[0].tube_no, stored.assignments[1].tube_no
+
+    crop_dir = tmp_path / "crops"
+    crop_dir.mkdir(parents=True)
+    t_pre_path = crop_dir / "t_pre.jpg"
+    t2_path = crop_dir / "t2.jpg"
+    cv2.imwrite(str(t_pre_path), np.full((80, 40, 3), 80, dtype=np.uint8))
+    cv2.imwrite(str(t2_path), np.full((80, 40, 3), 160, dtype=np.uint8))
+
+    r1 = TubeResult.from_analysis(
+        tube_no=t1,
+        status=TubeAnalysisStatus.OK,
+        state=GelState.FULLY_GELLED,
+        mapping=GelStateMapping(),
+        score=0.602,
+        review_required=True,
+        message="综合得分位于复核区间",
+        features={
+            "review_required": True,
+            "crop_paths": {"t_pre": str(t_pre_path), "t2": str(t2_path)},
+            "extra": {"frame_pair_mode": "gel_inspection"},
+        },
+    )
+    r2 = TubeResult.from_analysis(
+        tube_no=t2,
+        status=TubeAnalysisStatus.GEL_MISSING,
+        state=GelState.NOT_GELLED,
+        mapping=GelStateMapping(),
+        score=0.0,
+        review_required=False,
+        message="未检测到凝胶，判为阴性",
+        features={
+            "review_required": False,
+            "crop_paths": {"t_pre": str(t_pre_path), "t2": str(t2_path)},
+            "extra": {"frame_pair_mode": "gel_inspection"},
+        },
+    )
+    with fast_context.database.unit_of_work() as uow:
+        uow.experiments.save_results(experiment_id, [r1, r2])
+    monitor.reload()
+    settle(qapp)
+
+    result_col = next(i for i, col in enumerate(monitor.table.model.columns) if col.key == "result")
+    assert monitor.plate.state(t1) is WellState.REVIEW
+    assert monitor.table.model.data(monitor.table.model.index(0, result_col)) == "阳性（待复核）"
+    assert monitor.table.model.data(monitor.table.model.index(1, result_col)) == "阴性"
+    monitor.plate.set_current_tube(t1)
+    assert monitor.plate.accessibleDescription() == f"{t1} 号管，阳性（待复核）"
+
+    assert fast_window.open_tube(experiment_id, t1)
+    detail = tube_page(fast_window)
+    assert wait_for(qapp, lambda: detail.images is not None)
+    settle(qapp)
+    assert detail._side_title(is_left=True) == "翻转前 t_pre"
+    assert detail._side_title(is_left=False) == "翻转后 t2"
+    assert detail.sequence_caption.text() == "关键帧序列：翻转前 t_pre、翻转后 t2"
+    assert detail.verdict_title.text() == "阳性（待复核）"
+    assert detail.verdict_sub.text() == "机器判读：阳性 · 需要人工复核后才能签署"
+    assert detail.status_note.text() == "综合得分位于复核区间"
+
+    assert fast_window.open_tube(experiment_id, t2)
+    assert wait_for(qapp, lambda: detail.images is not None)
+    settle(qapp)
+    assert detail.verdict_title.text() == "阴性"
+    assert detail.verdict_sub.text() == "机器判读"
+    assert detail.status_note.text() == "未检测到凝胶，判为阴性"
+
+    assert fast_window.open_tube(experiment_id, t1)
+    assert wait_for(qapp, lambda: detail.images is not None)
+    detail.negative_button.click()
+    detail.note.setPlainText("复核改判阴性")
+    detail.submit_button.click()
+    settle(qapp)
+    assert detail.verdict_title.text() == "阴性（人工）"
+    assert detail.verdict_sub.text() == "机器原判：阳性 · 已人工复核，以人工结论为准"
+    stored_after = fast_context.database.experiments.get(experiment_id)
+    assert stored_after is not None
+    assert stored_after.results[t1].review_status is ReviewStatus.REVIEWED

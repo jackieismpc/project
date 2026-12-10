@@ -137,8 +137,43 @@ def test_feature_scoring_and_thresholds_match_gel_inspection() -> None:
     assert (fill_s, height_s, flat_s) == (1.0, 1.0, 1.0)
     assert total == pytest.approx(1.0)
     assert classify_score(0.606) == "positive"
-    assert classify_score(0.600) == "REVIEW"
+    assert classify_score(0.6001) == "positive"
+    assert classify_score(0.600) == "negative"
+    assert classify_score(0.595) == "negative"
     assert classify_score(0.594) == "negative"
+
+
+def test_vendored_judge_boundaries_and_merge_tube_fragments(tmp_path: Path) -> None:
+    from gelinspect.infrastructure.analysis.gel_inspection.judge_by_features import run_judge
+    from gelinspect.infrastructure.analysis.gel_inspection.predict_segment import (
+        _merge_tube_fragments,
+    )
+
+    # _merge_tube_fragments 合并横向接近的碎片，保留间隔较大的独立试管
+    shape = (100, 300)
+    frag_a = {"mask": _make_rect_mask(shape, 20, 10, 50, 90) > 0, "conf": 0.8, "index": 0}
+    frag_b = {"mask": _make_rect_mask(shape, 30, 10, 60, 90) > 0, "conf": 0.9, "index": 1}
+    other = {"mask": _make_rect_mask(shape, 180, 10, 220, 90) > 0, "conf": 0.7, "index": 2}
+    merged = _merge_tube_fragments([frag_a, frag_b, other])
+    assert len(merged) == 2
+    assert merged[0]["conf"] == pytest.approx(0.9)
+
+    # run_judge：正常复核区间边界与缺少试管掩码场景
+    mask_dir = tmp_path / "masks"
+    mask_dir.mkdir()
+    # 管1：有 t0/t2 凝胶，无任何试管掩码 -> 暂判 negative + review_required=True
+    assert write_image(
+        mask_dir / "s1_t0_gel_inst0.png", _make_rect_mask(shape, 20, 20, 50, 50)
+    )
+    assert write_image(
+        mask_dir / "s1_t2_gel_inst0.png", _make_rect_mask(shape, 20, 25, 50, 55)
+    )
+    rows = run_judge(mask_dir, tmp_path / "judge.csv", ["s1"])  # type: ignore[no-untyped-call]
+    assert len(rows) == 1
+    assert rows[0]["prediction"] == "negative"
+    assert rows[0]["review_required"] is True
+    assert rows[0]["score"] == ""
+    assert "暂判阴性，需人工复核" in rows[0]["reason"]
 
 
 def test_analyzer_lifecycle_and_all_status_branches(
@@ -154,8 +189,8 @@ def test_analyzer_lifecycle_and_all_status_branches(
     t2_img[0, 0] = 210
 
     # 管1 (x~60): 正常阳性（饱满+高度0.5+平底）
-    # 管2 (x~200): t2 缺凝胶 -> GEL_MISSING + state=None
-    # 管3 (x~340): 只有试管掩码、无凝胶实例 -> GEL_MISSING（保留 crop_paths 与试管掩码）
+    # 管2 (x~200): t2 缺凝胶 -> GEL_MISSING + state=NOT_GELLED + review_required=False
+    # 管3 (x~340): 无凝胶空管 -> GEL_MISSING + state=NOT_GELLED + review_required=False
     # 管4: 完全未检出 -> TUBE_NOT_FOUND
     tube1 = _make_rect_mask(shape, 15, 10, 105, 190)
     tube2 = _make_rect_mask(shape, 155, 10, 245, 190)
@@ -209,14 +244,17 @@ def test_analyzer_lifecycle_and_all_status_branches(
     assert by_no[1].masks is not None
 
     assert by_no[2].status is TubeAnalysisStatus.GEL_MISSING
-    assert by_no[2].state is None
+    assert by_no[2].state is GelState.NOT_GELLED
+    assert by_no[2].review_required is False
+    assert by_no[2].message == "t2帧未检测到匹配凝胶，判为阴性"
     assert by_no[2].features.gel_missing_after is True
     assert by_no[2].features.area_after is None
     assert by_no[2].features.delta_area_pct is None
 
     assert by_no[3].status is TubeAnalysisStatus.GEL_MISSING
-    assert by_no[3].state is None
-    assert by_no[3].message == "未检测到凝胶，需人工复核"
+    assert by_no[3].state is GelState.NOT_GELLED
+    assert by_no[3].review_required is False
+    assert by_no[3].message == "未检测到凝胶，判为阴性"
     assert by_no[3].masks is not None
     assert "crop_paths" in by_no[3].features.extra
 

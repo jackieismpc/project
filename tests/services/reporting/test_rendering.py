@@ -375,3 +375,34 @@ def test_signature_moves_to_next_page_at_same_bottom_position_when_data_fills_pa
     assert overflow_rect == fixed_rect
     assert "实验操作人" not in page_texts[0] and "报告签署人" not in page_texts[0]
     assert "实验操作人" in page_texts[1] and "报告签署人" in page_texts[1]
+
+
+def test_pending_review_rows_render_machine_interpretation_with_pending_suffix() -> None:
+    from gelinspect.domain.enums import Interpretation
+    from gelinspect.services.reporting.document import ReportRowData
+    from gelinspect.services.reporting.html import result_text
+
+    pos_pending = ReportRowData(
+        1, "S1", None, None, None, None, Interpretation.POSITIVE, False, True
+    )
+    neg_pending = ReportRowData(
+        2, "S2", None, None, None, None, Interpretation.NEGATIVE, False, True
+    )
+    pos_manual = ReportRowData(
+        3, "S3", None, None, None, None, Interpretation.POSITIVE, True, False
+    )
+
+    zh_texts = ReportTexts(ReportLanguage.ZH_CN)
+    assert result_text(zh_texts, pos_pending) == "阳性（待复核）"
+    assert result_text(zh_texts, neg_pending) == "阴性（待复核）"
+    assert result_text(zh_texts, pos_manual) == "阳性（人工）"
+
+    en_texts = ReportTexts(ReportLanguage.EN)
+    assert result_text(en_texts, pos_pending) == "Positive (Pending review)"
+    assert result_text(en_texts, neg_pending) == "Negative (Pending review)"
+    assert result_text(en_texts, pos_manual) == "Positive (Manual)"
+
+    tw_texts = ReportTexts(ReportLanguage.ZH_TW)
+    assert result_text(tw_texts, pos_pending) == "陽性（待複核）"
+    assert result_text(tw_texts, neg_pending) == "陰性（待複核）"
+    assert result_text(tw_texts, pos_manual) == "陽性（人工）"

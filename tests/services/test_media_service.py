@@ -334,3 +334,59 @@ def test_tube_images_count_mismatch_falls_back_to_tube_mask_not_black_column(
     # 裁剪结果包含明亮的试管像素，而非全黑边缘列
     assert float(imgs.before.image.mean()) > 80.0
     assert float(imgs.after.image.mean()) > 90.0
+
+
+def test_tube_images_prefers_t2_crop_and_handles_missing_t_pre(
+    harness: HarnessFactory, tmp_path: Path
+) -> None:
+    """新版算法优先加载 t_pre + t2 裁剪图，t_pre 为 None 时仍正常展示 t2。"""
+    import cv2
+
+    from gelinspect.interfaces.storage import MediaFile, MediaKind
+    from gelinspect.services.video.paths import sha256_file
+    from tests.services.conftest import NOW
+
+    h = harness(tubes_of_rows(1))
+    h.save_and_start()
+    h.incubating()
+    h.fire_rows()
+    h.finished()
+    media = MediaService(_Auth(), h.database)  # type: ignore[arg-type]
+
+    tube_dir = tmp_path / "algo_out" / "vis" / "tubes" / "row_01_act1" / "tube_01"
+    tube_dir.mkdir(parents=True)
+    t_pre_path = tube_dir / "t_pre.jpg"
+    t2_path = tube_dir / "t2.jpg"
+    cv2.imwrite(str(t_pre_path), np.full((120, 40, 3), 70, dtype=np.uint8))
+    cv2.imwrite(str(t2_path), np.full((120, 40, 3), 190, dtype=np.uint8))
+    for path in (t_pre_path, t2_path):
+        h.database.media.add(
+            MediaFile(
+                file_id=f"new-{path.stem}",
+                experiment_id=EXP_ID,
+                kind=MediaKind.IMAGE,
+                path=str(path),
+                sha256=sha256_file(path),
+                created_at=NOW,
+                row_index=1,
+                size_bytes=path.stat().st_size,
+            )
+        )
+
+    imgs = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        1,
+        crop_paths={"t_pre": str(t_pre_path), "t2": str(t2_path)},
+    )
+    assert imgs.before is not None and imgs.before.source_name == "t_pre.jpg"
+    assert imgs.after is not None and imgs.after.source_name == "t2.jpg"
+
+    only_t2 = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        1,
+        crop_paths={"t2": str(t2_path)},
+    )
+    assert only_t2.before is None
+    assert only_t2.after is not None and only_t2.after.source_name == "t2.jpg"

@@ -75,14 +75,14 @@ def _stamp(value: datetime | None, zone: tzinfo | None, fmt: str = "%Y-%m-%d %H:
 
 
 def result_text(texts: ReportTexts, row: ReportRowData) -> str:
-    """结果表“阴阳性”一列的文字，人工复核过的标注“（人工）”。
+    """结果表“阴阳性”一列的文字，人工复核过的标注“（人工）”，待复核的标注“（待复核）”。
 
     Args:
         texts: 报告文字。
         row: 结果表的一行。
 
     Returns:
-        例如“阳性（人工）”；没有结果时为“无结果”。
+        例如“阳性（人工）”、“阳性（待复核）”；没有结果时为“无结果”。
     """
     if row.interpretation is Interpretation.POSITIVE:
         text = texts.s(S.POSITIVE)
@@ -94,6 +94,8 @@ def result_text(texts: ReportTexts, row: ReportRowData) -> str:
         return texts.s(S.NO_RESULT)
     if row.reviewed:
         text += texts.s(S.REVIEWED)
+    elif row.pending_review:
+        text += texts.s(S.PENDING_SUFFIX)
     return text
 
 
@@ -228,7 +230,9 @@ class _Builder:
         for row in section.rows:
             positive = row.interpretation is Interpretation.POSITIVE
             weight = "font-weight:700;" if positive else ""
-            pending = row.interpretation in (None, Interpretation.PENDING_REVIEW)
+            pending = (
+                row.interpretation in (None, Interpretation.PENDING_REVIEW) or row.pending_review
+            )
             colour = f"color:{WARN};" if pending else ""
             body.append(
                 "<tr>"

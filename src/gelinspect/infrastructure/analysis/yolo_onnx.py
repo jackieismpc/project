@@ -346,7 +346,8 @@ def _build_gel_missing_tube(
             gel_before=None,
             gel_after=None,
         ),
-        message="未检测到凝胶",
+        review_required=True,
+        message="未检测到对应判读记录，需人工复核",
     )
 
 

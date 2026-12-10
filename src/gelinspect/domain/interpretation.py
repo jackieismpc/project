@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from gelinspect.domain.enums import GelState, Interpretation, TubeAnalysisStatus
 
-_TRUSTED_STATUSES = frozenset({TubeAnalysisStatus.OK})
+_TRUSTED_STATUSES = frozenset({TubeAnalysisStatus.OK, TubeAnalysisStatus.GEL_MISSING})
 """``state`` 可以直接用于判读的算法状态。"""
 
 
@@ -113,9 +113,9 @@ class GelStateMapping:
     ) -> Interpretation:
         """根据算法输出得出判读。
 
-        只有 ``ok`` 且 ``state`` 非空时才使用映射规则，
-        其余情况（包括 ``gel_missing``、带 ``state`` 的 ``low_quality`` 等）都是待复核。
-        启用低置信度阈值时，可信的结果若低于阈值也是待复核。
+        ``ok`` 或 ``gel_missing`` 且 ``state`` 非空时使用映射规则，
+        其余情况（包括 ``state`` 为空、``tube_not_found``、``low_quality``、``failed`` 等）
+        都是待复核。启用低置信度阈值时，可信的结果若低于阈值也是待复核。
 
         Args:
             status: 算法状态。

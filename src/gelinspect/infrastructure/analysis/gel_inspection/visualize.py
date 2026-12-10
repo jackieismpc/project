@@ -8,7 +8,7 @@ import numpy as np
 
 from .image_utils import read_image, resolve_frame_path, write_image
 
-_COLOR = {"positive": (0, 200, 0), "negative": (0, 0, 220), "REVIEW": (0, 200, 255)}
+_COLOR = {"positive": (0, 200, 0), "negative": (0, 0, 220)}
 _MASK_COLOR = (255, 0, 0)
 _ALPHA = 0.35
 
@@ -25,7 +25,29 @@ def _x_center(mask):
     return float(xs.mean()) if len(xs) else float("inf")
 
 
-def _draw(img, mask, color, label):
+def _draw_tube_label(image, mask, label, color):
+    if mask is None:
+        return
+    if mask.shape != image.shape[:2]:
+        mask = cv2.resize(
+            mask.astype(np.uint8),
+            (image.shape[1], image.shape[0]),
+            interpolation=cv2.INTER_NEAREST,
+        ).astype(bool)
+    ys, xs = np.where(mask)
+    if not len(xs):
+        return
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale, thickness = 0.5, 2
+    (text_width, text_height), _ = cv2.getTextSize(label, font, scale, thickness)
+    x = int(xs.mean() - text_width / 2)
+    x = max(min(x, image.shape[1] - text_width - 2), 2)
+    y = max(int(ys.min()) - 6, text_height + 2)
+    cv2.putText(image, label, (x, y), font, scale, color, thickness)
+
+
+def _draw(img, mask, color, label=None):
     overlay = img.copy()
     overlay[mask > 0] = color
     img = cv2.addWeighted(overlay, _ALPHA, img, 1 - _ALPHA, 0)
@@ -33,7 +55,7 @@ def _draw(img, mask, color, label):
         (mask * 255).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
     )
     cv2.drawContours(img, contours, -1, color, 2)
-    if contours:
+    if contours and label:
         x, y, w, h = cv2.boundingRect(max(contours, key=cv2.contourArea))
         tx, ty = max(x + w // 2 - 40, 2), max(y - 6, 14)
         # cv2.putText(img, label, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 3) # 黑色描边
@@ -65,27 +87,29 @@ def _save_tube_crops(source_dir, tube_crops_dir, tube_correspondence):
         sample_dir = source_dir / stem
         sample_crops_dir = tube_crops_dir / stem
         t_pre_path = Path(sample["t_pre_image_path"]) if sample["t_pre_image_path"] else None
-        t0_path = resolve_frame_path(sample_dir, "t0")
+        t2_path = resolve_frame_path(sample_dir, "t2")
 
         images = {
             "t_pre": read_image(t_pre_path) if t_pre_path else None,
-            "t0": read_image(t0_path),
+            "t2": read_image(t2_path),
         }
         for frame, image in images.items():
             if image is None:
-                frame_path = t_pre_path if frame == "t_pre" else t0_path
+                frame_path = t_pre_path if frame == "t_pre" else t2_path
                 if frame_path is not None:
                     raise ValueError(f"无法读取试管裁剪原图：{frame_path}")
 
         for tube in sample["tubes"]:
-            pre_tube, t0_tube = tube["t_pre"], tube["t0"]
-            if pre_tube is None or t0_tube is None:
+            pre_tube, t2_tube = tube["t_pre"], tube["t2"]
+            if t2_tube is None:
                 continue
 
             tube_dir = sample_crops_dir / f"tube_{tube['position']:02d}"
             tube_dir.mkdir(parents=True, exist_ok=True)
-            tube_paths = {}
-            for frame, tube_frame in (("t_pre", pre_tube), ("t0", t0_tube)):
+            tube_paths = {"t_pre": None, "t2": None}
+            for frame, tube_frame in (("t_pre", pre_tube), ("t2", t2_tube)):
+                if tube_frame is None:
+                    continue
                 mask = _load_mask(Path(tube_frame["mask_path"]))
                 if mask is None:
                     raise FileNotFoundError(f"缺少 {frame} 试管掩码：{tube_frame['mask_path']}")
@@ -114,6 +138,9 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
 
     sorted_rows = []
     image_map, vis_map = {}, {}
+    tube_correspondence_by_stem = {
+        sample["stem"]: sample["tubes"] for sample in tube_correspondence
+    }
 
     for stem, rows in sorted(grouped.items()):
         sample_dir = source_dir / stem
@@ -122,11 +149,19 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
         img_t0, img_t2 = read_image(t0_path), read_image(t2_path)
         if img_t0 is None or img_t2 is None:
             raise ValueError(f"无法读取样本图像：{t0_path} 或 {t2_path}")
+        t2_tube_masks = {
+            tube["position"]: _load_mask(
+                mask_dir / f"{stem}_t2_tube_inst{tube['t2']['instance']}.png"
+            )
+            for tube in tube_correspondence_by_stem.get(stem, [])
+            if tube["t2"] is not None
+        }
 
         for row in rows:
             position = int(row["position"])
             t0_instance = row["t0_instance"]
-            color = _COLOR.get(row["prediction"], (200, 200, 200))
+            review_required = row["review_required"] == "True"
+            color = (0, 200, 255) if review_required else _COLOR[row["prediction"]]
             if t0_instance != "":
                 mask_t0 = _load_mask(mask_dir / f"{stem}_t0_gel_inst{t0_instance}.png")
                 if mask_t0 is None:
@@ -137,24 +172,13 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
                         interpolation=cv2.INTER_NEAREST,
                     ).astype(bool)
                 x_center = _x_center(mask_t0)
-                img_t0 = _draw(img_t0, mask_t0, _MASK_COLOR, f"#{position} mask")
+                img_t0 = _draw(img_t0, mask_t0, _MASK_COLOR)
             else:
                 tube_instance = row["tube_instance"]
                 tube_mask = _load_mask(mask_dir / f"{stem}_t0_tube_inst{tube_instance}.png")
                 if tube_mask is None:
                     raise ValueError(f"缺少 t0 试管掩码：{stem} 实例 {tube_instance}")
                 x_center = _x_center(tube_mask)
-                label_x = max(min(int(x_center) - 48, img_t0.shape[1] - 100), 2)
-                cv2.putText(
-                    img_t0, f"#{position} negative", (label_x, 28),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, _COLOR["negative"], 2,
-                )
-                cv2.putText(
-                    img_t2,
-                    f"#{position} negative: no gel",
-                    (max(min(int(x_center) - 48, img_t2.shape[1] - 100), 2), 28),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, _COLOR["negative"], 2,
-                )
 
             t2_instance = row["t2_instance"]
             if t2_instance != "":
@@ -166,8 +190,21 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
                         mask_t2.astype(np.uint8), (img_t2.shape[1], img_t2.shape[0]),
                         interpolation=cv2.INTER_NEAREST,
                     ).astype(bool)
-                label = row["prediction"]
-                img_t2 = _draw(img_t2, mask_t2, color, label)
+                img_t2 = _draw(img_t2, mask_t2, color)
+
+            if row["prediction"] == "negative" or t2_instance != "":
+                tube_mask_t2 = t2_tube_masks.get(position)
+                if tube_mask_t2 is None and t2_instance != "":
+                    tube_mask_t2 = mask_t2
+                label = f"Tube #{position}: {row['prediction']}"
+                if review_required:
+                    label += " (pending review)"
+                _draw_tube_label(
+                    img_t2,
+                    tube_mask_t2,
+                    label,
+                    color,
+                )
 
             sorted_rows.append({
                 **row,
@@ -192,8 +229,8 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
         fieldnames = [
             "stem", "position", "tube_instance", "t0_instance", "t2_instance",
             "x_center", "gel_area_t0", "fill_ratio_t0", "height_norm_t2",
-            "curvature_t2", "fill_score", "height_score", "flatness_score",
-            "score", "prediction", "reason",
+            "curvature_t2", "fill_score",
+            "height_score", "flatness_score", "score", "prediction", "review_required", "reason",
         ]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

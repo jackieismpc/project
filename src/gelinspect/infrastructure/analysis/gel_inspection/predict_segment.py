@@ -19,6 +19,43 @@ def _mask_iou(m1, m2):
     return inter / union if union > 0 else 0.0
 
 
+def _merge_tube_fragments(tubes):
+    """Merge horizontally adjacent mask fragments belonging to the same tube."""
+    if len(tubes) < 2:
+        return tubes
+
+    candidates, widths = [], []
+    for item in tubes:
+        ys, xs = np.nonzero(item["mask"])
+        if len(xs):
+            candidates.append((float(xs.mean()), item))
+            widths.append(int(xs.max() - xs.min() + 1))
+    if len(candidates) < 2:
+        return tubes
+
+    max_center_distance = float(np.median(widths)) * 0.5
+    candidates.sort(key=lambda candidate: candidate[0])
+
+    groups = []
+    for center_x, item in candidates:
+        if not groups or center_x - groups[-1][0][0] > max_center_distance:
+            groups.append([])
+        groups[-1].append((center_x, item))
+
+    merged = []
+    for group in groups:
+        items = [item for _, item in group]
+        if len(items) == 1:
+            merged.append(items[0])
+            continue
+        merged.append({
+            "mask": np.logical_or.reduce([item["mask"] for item in items]),
+            "conf": max(item["conf"] for item in items),
+            "index": items[0]["index"],
+        })
+    return merged
+
+
 def _filter_duplicate_gels_by_tube(gels, tubes):
     """Keep only the highest-confidence gel candidate at each tube's horizontal position."""
     if len(gels) < 2:
@@ -320,6 +357,8 @@ def run_predict(
 
         gel_class_id = next((class_id for class_id, name in names.items() if name == "gel"), None)
         tube_class_id = next((class_id for class_id, name in names.items() if name == "tube"), None)
+        if tube_class_id in by_class:
+            by_class[tube_class_id] = _merge_tube_fragments(by_class[tube_class_id])
         if gel_class_id in by_class and tube_class_id is not None:
             by_class[gel_class_id] = _filter_duplicate_gels_by_tube(
                 by_class[gel_class_id], by_class.get(tube_class_id, [])

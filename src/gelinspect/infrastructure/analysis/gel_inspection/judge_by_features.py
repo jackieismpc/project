@@ -104,12 +104,8 @@ def score_features(fill_ratio, height_norm, curvature):
 
 
 def classify_score(score):
-    """根据阈值和复核缓冲区返回阳性、阴性或复核。"""
-    lower_bound = SCORE_THRESHOLD - SCORE_REVIEW_BUFFER
-    upper_bound = SCORE_THRESHOLD + SCORE_REVIEW_BUFFER
-    if lower_bound <= score <= upper_bound:
-        return "REVIEW"
-    return "positive" if score > upper_bound else "negative"
+    """根据判定阈值返回阳性或阴性。"""
+    return "positive" if score > SCORE_THRESHOLD else "negative"
 
 
 def run_judge(mask_dir, output_csv, sample_stems):
@@ -173,37 +169,48 @@ def run_judge(mask_dir, output_csv, sample_stems):
 
             fill_t0 = height_norm = curvature = None
             fill_score = height_score = flatness_score = total_score = None
-            prediction, reason = "REVIEW", ""
+            prediction, reason = "negative", ""
+            review_required = False
             if gel_t2 is None:
-                reason = "某一帧未检测到或无法匹配"
+                reason = "t2帧未检测到匹配凝胶，判为阴性"
+            elif tube_t0 is None and tube_t2 is None:
+                review_required = True
+                reason = "试管掩码缺失，无法计算判读得分，暂判阴性，需人工复核"
             elif tube_t0 is None or tube_t2 is None:
-                reason = "试管掩码缺失，无法计算判读得分"
+                review_required = True
+                reason = "单帧试管掩码缺失，无法计算判读得分，暂判阴性，需人工复核"
             else:
                 gel_area = int(gel_t0["mask"].sum())
                 tube_area = int(tube_t0["mask"].sum())
                 tube_w = _tube_width(tube_t2["mask"])
                 if tube_area <= 0 or tube_w <= 0:
-                    reason = "试管掩码几何基准无效，无法计算判读得分"
+                    review_required = True
+                    reason = "试管掩码几何基准无效，无法计算判读得分，暂判阴性，需人工复核"
                 else:
                     fill_t0 = gel_area / tube_area
                     _, _, height = _get_y_bounds(gel_t2["mask"])
                     height_norm = height / tube_w
                     curvature = _get_bottom_curvature(gel_t2["mask"], tube_w)
-                    fill_score, height_score, flatness_score, total_score = score_features(
+                    fill_score, height_score, flatness_score, raw_score = score_features(
                         fill_t0, height_norm, curvature
                     )
-                    total_score = round(total_score, 4)
-                    prediction = classify_score(total_score)
-                    if prediction == "REVIEW":
+                    total_score = round(raw_score, 4)
+                    prediction = classify_score(raw_score)
+                    lower_bound = SCORE_THRESHOLD - SCORE_REVIEW_BUFFER
+                    upper_bound = SCORE_THRESHOLD + SCORE_REVIEW_BUFFER
+                    review_required = lower_bound <= raw_score <= upper_bound
+                    if review_required:
                         reason = (
                             f"综合得分 {total_score:.2f} 落在复核区间 "
                             f"[{SCORE_THRESHOLD - SCORE_REVIEW_BUFFER:.2f}, "
-                            f"{SCORE_THRESHOLD + SCORE_REVIEW_BUFFER:.2f}]，需人工复核"
+                            f"{SCORE_THRESHOLD + SCORE_REVIEW_BUFFER:.2f}]，"
+                            f"判为{'阳性' if prediction == 'positive' else '阴性'}，需人工复核"
                         )
                     else:
                         reason = (
                             f"综合得分 {total_score:.2f} "
-                            f"{'高于' if prediction == 'positive' else '低于'}复核区间，"
+                            f"{'大于' if prediction == 'positive' else '不大于'}判定阈值 "
+                            f"{SCORE_THRESHOLD:.2f}，"
                             f"判为{'阳性' if prediction == 'positive' else '阴性'}"
                         )
 
@@ -222,6 +229,7 @@ def run_judge(mask_dir, output_csv, sample_stems):
                 "flatness_score": round(flatness_score, 4) if flatness_score is not None else "",
                 "score": round(total_score, 4) if total_score is not None else "",
                 "prediction": prediction,
+                "review_required": review_required,
                 "reason": reason,
             })
 
@@ -243,6 +251,7 @@ def run_judge(mask_dir, output_csv, sample_stems):
                 "flatness_score": "",
                 "score": "",
                 "prediction": "negative",
+                "review_required": False,
                 "reason": "未检测到凝胶，判为阴性",
             })
 
@@ -251,7 +260,7 @@ def run_judge(mask_dir, output_csv, sample_stems):
     fieldnames = [
         "stem", "position", "tube_instance", "t0_instance", "t2_instance", "gel_area_t0",
         "fill_ratio_t0", "height_norm_t2", "curvature_t2", "fill_score",
-        "height_score", "flatness_score", "score", "prediction", "reason",
+        "height_score", "flatness_score", "score", "prediction", "review_required", "reason",
     ]
     with open(output_csv, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)

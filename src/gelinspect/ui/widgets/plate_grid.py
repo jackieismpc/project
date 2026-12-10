@@ -92,7 +92,13 @@ _COL_GAP = 6
 
 
 def well_accessible_name(
-    tube_no: int, state: WellState, *, selected: bool = False, manual: bool = False
+    tube_no: int,
+    state: WellState,
+    *,
+    selected: bool = False,
+    manual: bool = False,
+    pending_review: bool = False,
+    machine_state: WellState | None = None,
 ) -> str:
     """生成孔的无障碍名称，与设计稿的 ``aria-label`` 一致。
 
@@ -101,12 +107,18 @@ def well_accessible_name(
         state: 显示状态。
         selected: 选择模式下是否已选中。
         manual: 是否来自人工复核。
+        pending_review: 是否处于待复核状态。
+        machine_state: 待复核时的机器判读状态。
 
     Returns:
-        例如 ``7 号管，待复核`` 或 ``7 号管，阳性（人工）``。
+        例如 ``7 号管，待复核``、``7 号管，阳性（待复核）`` 或 ``7 号管，阳性（人工）``。
     """
+    if pending_review and machine_state in (WellState.POSITIVE, WellState.NEGATIVE):
+        shown = state_label(machine_state, pending_review=True)
+    else:
+        shown = state_label(state, manual=manual)
     text = QCoreApplication.translate("PlateGrid", "{no} 号管，{state}").format(
-        no=tube_no, state=state_label(state, manual=manual)
+        no=tube_no, state=shown
     )
     if selected:
         text += QCoreApplication.translate("PlateGrid", "，已选中")
@@ -139,6 +151,7 @@ class PlateGrid(QWidget):
         self._mode = mode
         self._states: dict[int, WellState] = {}
         self._reviewed: set[int] = set()
+        self._pending_machine_states: dict[int, WellState] = {}
         self._selected: set[int] = set()
         self._countdowns: dict[int, tuple[str, bool]] = {}
         self._current = 1
@@ -238,6 +251,26 @@ class PlateGrid(QWidget):
     def is_reviewed(self, tube_no: int) -> bool:
         """查询某支试管是否已标注为人工复核。"""
         return tube_no in self._reviewed
+
+    def set_pending_machine_states(self, states: Mapping[int, WellState]) -> None:
+        """设置待复核孔位的机器判读状态（用于无障碍描述展示）。
+
+        Args:
+            states: 待复核管号到机器判读状态的映射。
+
+        Raises:
+            InvalidPlatePositionError: 某个管号超出范围。
+        """
+        for tube_no in states:
+            tube_to_position(tube_no)
+        cleaned: dict[int, WellState] = {
+            tube_no: state
+            for tube_no, state in states.items()
+            if state in (WellState.POSITIVE, WellState.NEGATIVE)
+        }
+        if cleaned != self._pending_machine_states:
+            self._pending_machine_states = cleaned
+            self._update_accessible()
 
     def set_active_row(self, row_index: int | None) -> None:
         """高亮当前选择的整排。"""
@@ -614,12 +647,16 @@ class PlateGrid(QWidget):
         """刷新无障碍名称与描述（读屏软件读出当前孔）。"""
         self.setAccessibleName(plate_title())
         tube = self._current
+        state = self.state(tube)
+        machine_state = self._pending_machine_states.get(tube)
         self.setAccessibleDescription(
             well_accessible_name(
                 tube,
-                self.state(tube),
+                state,
                 selected=tube in self._selected,
                 manual=tube in self._reviewed,
+                pending_review=state is WellState.REVIEW and machine_state is not None,
+                machine_state=machine_state,
             )
         )
 

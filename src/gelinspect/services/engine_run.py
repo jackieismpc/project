@@ -1323,12 +1323,22 @@ class EngineRun:
             else Thresholds(info.thresholds.not_gelled_max, info.thresholds.fully_gelled_min)
         )
         _algo_promoted_keys = (
+            "position",
+            "tube_instance",
+            "orig_instance",
+            "t2_instance",
+            "gel_area",
             "fill_ratio_t0",
             "height_norm_t2",
             "curvature_t2",
             "fill_score",
             "height_score",
             "flatness_score",
+            "prediction",
+            "review_required",
+            "note",
+            "mask_path",
+            "x_center",
             "crop_paths",
             "tube_mask_paths",
             "vis_path",
@@ -1366,6 +1376,7 @@ class EngineRun:
                     model_version=info.model_version,
                     config_version=info.config_version,
                     message=tube.message,
+                    review_required=tube.review_required,
                     elapsed_ms=result.elapsed_ms,
                 )
             )
@@ -1424,11 +1435,14 @@ class EngineRun:
 
     def _result_event(self, row: _Row, result: TubeResult) -> WellUpdated:
         interpretation = result.auto_interpretation
-        status = {
-            Interpretation.POSITIVE: WellStatus.POSITIVE,
-            Interpretation.NEGATIVE: WellStatus.NEGATIVE,
-            Interpretation.PENDING_REVIEW: WellStatus.PENDING_REVIEW,
-        }[interpretation]
+        if result.needs_review:
+            status = WellStatus.PENDING_REVIEW
+        else:
+            status = {
+                Interpretation.POSITIVE: WellStatus.POSITIVE,
+                Interpretation.NEGATIVE: WellStatus.NEGATIVE,
+                Interpretation.PENDING_REVIEW: WellStatus.PENDING_REVIEW,
+            }[interpretation]
         return WellUpdated(
             experiment_id=self.experiment_id,
             at=self._clock.now(),

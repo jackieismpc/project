@@ -209,6 +209,11 @@ class TubeRow:
         """是否已人工复核。"""
         return self.result is not None and self.result.reviewed_interpretation is not None
 
+    @property
+    def needs_review(self) -> bool:
+        """是否仍在等待人工复核。"""
+        return self.result is not None and self.result.needs_review
+
 
 @dataclass(frozen=True, slots=True)
 class RowInfo:
@@ -317,7 +322,7 @@ _PHASE_STATUS = {
 
 
 def result_status(result: TubeResult) -> WellStatus:
-    """单管结果对应的孔状态；人工复核结论优先于算法结果。
+    """单管结果对应的孔状态；待复核优先显示待复核，已复核以人工结论为准。
 
     Args:
         result: 单管结果。
@@ -325,6 +330,8 @@ def result_status(result: TubeResult) -> WellStatus:
     Returns:
         孔的显示状态。
     """
+    if result.needs_review:
+        return WellStatus.PENDING_REVIEW
     return {
         Interpretation.POSITIVE: WellStatus.POSITIVE,
         Interpretation.NEGATIVE: WellStatus.NEGATIVE,

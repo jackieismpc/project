@@ -142,9 +142,13 @@ def test_convert_v2_dual_frame_and_missing_t2_satisfies_contract(tmp_path: Path)
 
     assert t1.status is TubeAnalysisStatus.OK
     assert t1.state is GelState.FULLY_GELLED
+    assert t1.review_required is False
+    assert t1.message == "阳性"
     assert t1.features.extra["fill_ratio_t0"] == 0.18
     assert t2.status is TubeAnalysisStatus.GEL_MISSING
     assert t2.state is None
+    assert t2.review_required is True
+    assert t2.message == "某一帧未检测到或无法匹配"
     assert t2.features.gel_missing_after is True
     assert t2.features.area_after is None
     assert t2.features.delta_area_pct is None
@@ -290,8 +294,8 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
     assert "t2_instance" not in extra  # None 被安全过滤
 
 
-def test_convert_empty_tube_without_gel_maps_to_gel_missing_pending_review(tmp_path: Path) -> None:
-    """空管 orig_instance=None 应保留 GEL_MISSING 并置 state=None，交由软件判为待复核。"""
+def test_convert_empty_tube_without_gel_preserves_negative_and_note(tmp_path: Path) -> None:
+    """空管 orig_instance=None 保留 GEL_MISSING、NOT_GELLED、review_required=False 与 note。"""
     run_dir = tmp_path / "row_01"
     _write_mask(run_dir / "masks" / "row_01_act1_t0_tube_inst2.png", (100, 160), (50, 10, 80, 90))
     img_res = AlgorithmImageResult(
@@ -306,6 +310,7 @@ def test_convert_empty_tube_without_gel_maps_to_gel_missing_pending_review(tmp_p
                 t2_instance=None,
                 gel_area=0,
                 prediction="negative",
+                review_required=False,
                 note="未检测到凝胶，判为阴性",
                 mask_path=None,
                 x_center=65.0,
@@ -321,15 +326,164 @@ def test_convert_empty_tube_without_gel_maps_to_gel_missing_pending_review(tmp_p
         frame_pair_mode="gel_inspection",
     )
     assert out.status is TubeAnalysisStatus.GEL_MISSING
-    assert out.state is None
+    assert out.state is GelState.NOT_GELLED
     assert out.score is None
+    assert out.review_required is False
     assert out.features.gel_missing_before is True
     assert out.features.gel_missing_after is True
     assert out.features.extra["tube_instance"] == 2
+    assert out.features.extra["review_required"] is False
     assert out.masks is not None
     assert out.masks.tube_before.any()
     assert out.masks.gel_before is None and out.masks.gel_after is None
-    assert out.message == "未检测到凝胶，需人工复核"
+    assert out.message == "未检测到凝胶，判为阴性"
+
+
+def test_convert_t2_missing_gel_preserves_negative_and_note(tmp_path: Path) -> None:
+    """t2 帧未检测到匹配凝胶时保留 GEL_MISSING + NOT_GELLED + review_required=False + 原样 note。"""
+    run_dir = tmp_path / "row_01"
+    _write_mask(run_dir / "masks" / "s_t0_gel_inst0.png", (100, 160), (20, 20, 40, 40))
+    _write_mask(run_dir / "masks" / "s_t0_tube_inst0.png", (100, 160), (15, 10, 45, 90))
+    inst = AlgorithmInstance(
+        position=1,
+        tube_instance=0,
+        orig_instance=0,
+        t2_instance=None,
+        gel_area=400,
+        prediction="negative",
+        review_required=False,
+        note="t2帧未检测到匹配凝胶，判为阴性",
+    )
+    img_res = AlgorithmImageResult(
+        stem="s",
+        t0_image_path=str(run_dir / "frames" / "s" / "t0.jpg"),
+        image_path=str(run_dir / "frames" / "s" / "t2.jpg"),
+        instances=[inst],
+    )
+    out = convert_instance_to_tube_analysis(
+        1,
+        inst,
+        run_dir=run_dir,
+        image_result=img_res,
+        target_shape=(100, 160),
+        frame_pair_mode="gel_inspection",
+    )
+    assert out.status is TubeAnalysisStatus.GEL_MISSING
+    assert out.state is GelState.NOT_GELLED
+    assert out.review_required is False
+    assert out.message == "t2帧未检测到匹配凝胶，判为阴性"
+
+
+def test_convert_review_buffer_and_missing_tube_mask_preserve_prediction_and_review_required(
+    tmp_path: Path,
+) -> None:
+    """复核区间保留 positive/negative 与 review_required；缺试管掩码暂判阴性并要求复核。"""
+    run_dir = tmp_path / "row_01"
+    _write_mask(run_dir / "masks" / "s_t0_gel_inst0.png", (100, 160), (20, 20, 40, 40))
+    _write_mask(run_dir / "masks" / "s_t2_gel_inst0.png", (100, 160), (20, 25, 40, 45))
+    _write_mask(run_dir / "masks" / "s_t0_tube_inst0.png", (100, 160), (15, 10, 45, 90))
+    _write_mask(run_dir / "masks" / "s_t2_tube_inst0.png", (100, 160), (15, 10, 45, 90))
+
+    pos_review = AlgorithmInstance(
+        position=1,
+        tube_instance=0,
+        orig_instance=0,
+        t2_instance=0,
+        score=0.602,
+        prediction="positive",
+        review_required=True,
+        note="综合得分 0.60 落在复核区间 [0.59, 0.61]，判为阳性，需人工复核",
+    )
+    neg_review = AlgorithmInstance(
+        position=1,
+        tube_instance=0,
+        orig_instance=0,
+        t2_instance=0,
+        score=0.598,
+        prediction="negative",
+        review_required=True,
+        note="综合得分 0.60 落在复核区间 [0.59, 0.61]，判为阴性，需人工复核",
+    )
+    no_tube_mask = AlgorithmInstance(
+        position=1,
+        tube_instance=None,
+        orig_instance=0,
+        t2_instance=0,
+        score=None,
+        prediction="negative",
+        review_required=True,
+        note="试管掩码缺失，无法计算判读得分，暂判阴性，需人工复核",
+    )
+    img_res = AlgorithmImageResult(
+        stem="s",
+        t0_image_path=str(run_dir / "frames" / "s" / "t0.jpg"),
+        image_path=str(run_dir / "frames" / "s" / "t2.jpg"),
+        instances=[pos_review, neg_review, no_tube_mask],
+    )
+    tr = LetterboxTransform.fit((100, 160), (100, 160))
+
+    out_pos = convert_instance_to_tube_analysis(
+        1,
+        pos_review,
+        run_dir=run_dir,
+        image_result=img_res,
+        target_shape=(100, 160),
+        transform_before=tr,
+        transform_after=tr,
+    )
+    assert out_pos.status is TubeAnalysisStatus.OK
+    assert out_pos.state is GelState.FULLY_GELLED
+    assert out_pos.review_required is True
+    assert out_pos.message == pos_review.note
+
+    out_neg = convert_instance_to_tube_analysis(
+        1,
+        neg_review,
+        run_dir=run_dir,
+        image_result=img_res,
+        target_shape=(100, 160),
+        transform_before=tr,
+        transform_after=tr,
+    )
+    assert out_neg.status is TubeAnalysisStatus.OK
+    assert out_neg.state is GelState.NOT_GELLED
+    assert out_neg.review_required is True
+    assert out_neg.message == neg_review.note
+
+    out_no_tube = convert_instance_to_tube_analysis(
+        1,
+        no_tube_mask,
+        run_dir=run_dir,
+        image_result=img_res,
+        target_shape=(100, 160),
+        transform_before=tr,
+        transform_after=tr,
+    )
+    assert out_no_tube.status is TubeAnalysisStatus.OK
+    assert out_no_tube.state is GelState.NOT_GELLED
+    assert out_no_tube.score is None
+    assert out_no_tube.review_required is True
+    assert out_no_tube.message == no_tube_mask.note
+
+
+def test_tube_crop_paths_supports_new_t_pre_t2_and_legacy_t0() -> None:
+    from gelinspect.infrastructure.analysis.algorithm_json import TubeCropPaths
+
+    new_only_t2 = TubeCropPaths.model_validate({"t_pre": None, "t2": "/tmp/tube_01/t2.jpg"})
+    assert new_only_t2.t_pre is None and new_only_t2.t2 == "/tmp/tube_01/t2.jpg"
+    assert new_only_t2.t0 is None
+
+    new_both = TubeCropPaths.model_validate(
+        {"t_pre": "/tmp/tube_01/t_pre.jpg", "t2": "/tmp/tube_01/t2.jpg"}
+    )
+    assert new_both.t_pre == "/tmp/tube_01/t_pre.jpg"
+    assert new_both.t2 == "/tmp/tube_01/t2.jpg"
+
+    legacy = TubeCropPaths.model_validate(
+        {"t_pre": "/tmp/tube_01/t_pre.jpg", "t0": "/tmp/tube_01/t0.jpg"}
+    )
+    assert legacy.t_pre == "/tmp/tube_01/t_pre.jpg"
+    assert legacy.t0 == "/tmp/tube_01/t0.jpg"
 
 
 def test_convert_review_distinguishes_scored_partial_from_unscored_anomaly(tmp_path: Path) -> None:
@@ -422,6 +576,7 @@ def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(
     assert rows[0]["tube_instance"] == 0
     assert rows[0]["t0_instance"] == ""
     assert rows[0]["prediction"] == "negative"
+    assert rows[0]["review_required"] is False
     assert rows[0]["gel_area_t0"] == 0
 
     corr = [
@@ -459,8 +614,8 @@ def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(
     assert not (vis_dir / "originals").exists()
     crop_map = vis_res["tube_crop_paths"][("row_01", 1)]
     assert Path(crop_map["t_pre"]).is_file()
-    assert Path(crop_map["t0"]).is_file()
-    assert "tubes" in Path(crop_map["t0"]).parts
+    assert Path(crop_map["t2"]).is_file()
+    assert "tubes" in Path(crop_map["t2"]).parts
 
 
 def test_match_instances_to_tubes_prefers_explicit_tube_instance() -> None:

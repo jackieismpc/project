@@ -9,9 +9,17 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from gelinspect.domain.entities import AuditEvent
-from gelinspect.domain.enums import AuditAction, ExperimentType, Role
-from gelinspect.domain.state_machine import ExperimentState
+from gelinspect.domain.entities import AuditEvent, TubeResult
+from gelinspect.domain.enums import (
+    AuditAction,
+    ExperimentType,
+    GelState,
+    Interpretation,
+    Role,
+    TubeAnalysisStatus,
+)
+from gelinspect.domain.interpretation import GelStateMapping
+from gelinspect.domain.state_machine import ExperimentEvent, ExperimentState
 from gelinspect.interfaces.storage import ExperimentQuery, PageRequest
 from gelinspect.services import export_service as export_module
 from gelinspect.services.audit_service import AuditFilter
@@ -116,6 +124,7 @@ def test_results_workbook_contains_samples_and_review_without_experiment_conclus
     first = dict(zip(columns, [c.value for c in tubes[2]], strict=True))
     assert tubes.max_row == 19
     for needed in ("管号", "排", "样品名称", "最终判读", "复核状态", "复核人", "复核备注",
+                   "凝胶面积 gel_area", "需人工复核 review_required",
                    "面积变化率 ΔA（%）", "轴向偏移 Δs", "模型版本", "配置版本"):  # fmt: skip
         assert needed in columns
     reviewed = [
@@ -170,13 +179,99 @@ def test_headers_follow_the_label_translation_and_cover_every_export_text(
 
     labels = ExportLabels(text=record)
     admin = stack.login("admin")
-    make_completed(stack, experiment_id="EXP-X-0002", layout_confirmed=False)  # 有未满足的前提
+    pending_exp = make_completed(
+        stack, experiment_id="EXP-X-0002", layout_confirmed=False
+    )  # 有未满足的前提
+    # 补充待复核（含阳性/阴性机器判读）与 review_required=True/False 用例以覆盖全部导出文本
+    pending_exp.state = ExperimentState.PENDING_REVIEW
+    pending_exp.completed_at = None
+    stack.database.experiments.save(pending_exp)
+    stack.database.experiments.save_results(
+        "EXP-X-0002",
+        [
+            TubeResult.from_analysis(
+                tube_no=1,
+                status=TubeAnalysisStatus.OK,
+                state=GelState.FULLY_GELLED,
+                mapping=GelStateMapping(),
+                review_required=True,
+                features={"gel_area": 1250.5, "review_required": True},
+            ),
+            TubeResult.from_analysis(
+                tube_no=2,
+                status=TubeAnalysisStatus.OK,
+                state=GelState.NOT_GELLED,
+                mapping=GelStateMapping(),
+                review_required=False,
+                features={"gel_area": 0.0, "review_required": False},
+            ),
+        ],
+    )
     exports.export_results(admin, ["EXP-X-0001", "EXP-X-0002"], tmp_path / "r.xlsx", labels)
     exports.export_history(admin, ExperimentQuery(), tmp_path / "h.xlsx", labels)
     exports.export_audit(admin, AuditFilter(), tmp_path / "a.xlsx", labels)
     assert used == set(EXPORT_TEXTS)  # 服务层用到的文字都登记了，界面才会翻译
     headers = [c.value for c in load_workbook(tmp_path / "h.xlsx")["_历史列表_"][1]]
     assert headers[0] == "[试验编号]"
+
+
+def test_results_export_includes_gel_area_review_required_and_pending_suffix(
+    stack: Stack, exports: ExportService, tmp_path: Path
+) -> None:
+    from simulation.sample_data import sensitivity_experiment
+
+    experiment = sensitivity_experiment()
+    experiment.experiment_id = "EXP-PENDING-EXCEL"
+    for event in (
+        ExperimentEvent.SUBMIT_FOR_REAGENT_CHECK,
+        ExperimentEvent.REAGENT_CHECK_PASSED,
+        ExperimentEvent.START,
+        ExperimentEvent.ROW_DUE,
+        ExperimentEvent.ROW_CAPTURED,
+    ):
+        experiment.apply(event)
+    experiment.record_result(
+        TubeResult.from_analysis(
+            tube_no=1,
+            status=TubeAnalysisStatus.OK,
+            state=GelState.FULLY_GELLED,
+            mapping=GelStateMapping(),
+            review_required=True,
+            features={"gel_area": 1820.0, "review_required": True},
+            message="边界复核",
+        )
+    )
+    experiment.record_result(
+        TubeResult.from_analysis(
+            tube_no=2,
+            status=TubeAnalysisStatus.GEL_MISSING,
+            state=GelState.NOT_GELLED,
+            mapping=GelStateMapping(),
+            review_required=False,
+            features={"gel_area": 0.0, "review_required": False},
+            message="未检测到凝胶，判为阴性",
+        )
+    )
+    stack.database.experiments.save(experiment)
+
+    target = tmp_path / "pending.xlsx"
+    exports.export_results(stack.login("analyst"), ["EXP-PENDING-EXCEL"], target)
+    sheet = load_workbook(target)["单管结果"]
+    columns = [c.value for c in sheet[1]]
+    rows = [
+        dict(zip(columns, [c.value for c in r], strict=True))
+        for r in sheet.iter_rows(min_row=2)
+    ]
+    assert len(rows) == 18
+    by_tube = {r["管号"]: r for r in rows}
+    assert by_tube[1]["最终判读"] == f"{Interpretation.POSITIVE.value}（待复核）"
+    assert by_tube[1]["凝胶面积 gel_area"] == 1820.0
+    assert by_tube[1]["需人工复核 review_required"] == "是"
+    assert by_tube[2]["最终判读"] == Interpretation.NEGATIVE.value
+    assert by_tube[2]["凝胶面积 gel_area"] == 0.0
+    assert by_tube[2]["需人工复核 review_required"] == "否"
+    assert by_tube[3]["最终判读"] in (None, "")
+    assert by_tube[3]["需人工复核 review_required"] in (None, "")
 
 
 def test_history_export_follows_the_filter_across_pages(

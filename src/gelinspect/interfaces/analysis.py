@@ -334,7 +334,8 @@ class TubeAnalysis(ContractModel):
         confidence: 置信度，0–1。
         features: 凝胶特征。
         masks: 掩码，用于界面叠加和存档。
-        message: 失败原因。
+        review_required: 算法是否要求人工复核，与 ``state`` 独立。
+        message: 失败原因或算法判读说明。
         score_terms: 融合评分的分项（可选），键为 ``delta_area_pct``、``delta_s``、``sigma_area``、
             ``sigma_axial`` 中的若干个。给出时必须同时给出 ``score``，且各项 ω·f 之和与 ``score``
             相差不超过 0.001。界面用它逐项展示判读过程。
@@ -347,6 +348,7 @@ class TubeAnalysis(ContractModel):
     confidence: float | None = Field(default=None, ge=0, le=1)
     features: GelFeatures = Field(default_factory=GelFeatures)
     masks: TubeMasks | None = None
+    review_required: bool = False
     message: str | None = None
     score_terms: dict[str, ScoreTerm] | None = None
 

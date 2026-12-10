@@ -244,6 +244,7 @@ class TubeResult:
         model_version: str | None = None,
         config_version: str | None = None,
         message: str | None = None,
+        review_required: bool = False,
         elapsed_ms: float | None = None,
     ) -> TubeResult:
         """由算法输出构造单管结果，并得出判读和复核状态。
@@ -258,11 +259,12 @@ class TubeResult:
             features: 特征快照。
             model_version: 模型版本。
             config_version: 阈值配置版本。
-            message: 失败原因。
+            message: 失败原因或算法说明。
+            review_required: 算法是否标记需要人工复核（与判定标签独立）。
             elapsed_ms: 分析耗时（毫秒）。
 
         Returns:
-            单管结果。判读为待复核时，复核状态为 ``PENDING``。
+            单管结果。判读为待复核或 ``review_required=True`` 时，复核状态为 ``PENDING``。
 
         Raises:
             InvalidPlatePositionError: 管号超出范围。
@@ -285,7 +287,7 @@ class TubeResult:
             auto_interpretation=interpretation,
             review_status=(
                 ReviewStatus.PENDING
-                if interpretation is Interpretation.PENDING_REVIEW
+                if review_required or interpretation is Interpretation.PENDING_REVIEW
                 else ReviewStatus.NOT_REQUIRED
             ),
             score=score,
@@ -305,7 +307,10 @@ class TubeResult:
     @property
     def needs_review(self) -> bool:
         """是否仍在等待人工复核。"""
-        return self.final_interpretation is Interpretation.PENDING_REVIEW
+        return (
+            self.review_status is ReviewStatus.PENDING
+            or self.final_interpretation is Interpretation.PENDING_REVIEW
+        )
 
     def with_review(
         self,

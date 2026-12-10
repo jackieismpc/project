@@ -10,6 +10,10 @@ from openpyxl import load_workbook
 from PySide6.QtGui import QRawFont
 from PySide6.QtWidgets import QApplication
 
+from gelinspect.domain.entities import TubeResult
+from gelinspect.domain.enums import GelState, TubeAnalysisStatus
+from gelinspect.domain.interpretation import GelStateMapping
+from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import ExperimentQuery
 from gelinspect.services.audit_service import AuditFilter
 from gelinspect.services.export_service import ExportService
@@ -32,7 +36,23 @@ def traditional(qapp: QApplication) -> Iterator[LanguageManager]:
 def test_excel_headers_and_values_are_traditional_chinese(
     stack: Stack, traditional: LanguageManager, tmp_path: Path
 ) -> None:
-    make_completed(stack)
+    exp = make_completed(stack)
+    exp.state = ExperimentState.PENDING_REVIEW
+    exp.completed_at = None
+    stack.database.experiments.save(exp)
+    stack.database.experiments.save_results(
+        exp.experiment_id,
+        [
+            TubeResult.from_analysis(
+                tube_no=1,
+                status=TubeAnalysisStatus.OK,
+                state=GelState.FULLY_GELLED,
+                mapping=GelStateMapping(),
+                review_required=True,
+                features={"gel_area": 1024.0, "review_required": True},
+            )
+        ],
+    )
     exports = ExportService(stack.auth, stack.database, clock=lambda: NOW)
     admin = stack.login("admin")
     labels = export_labels()
@@ -43,7 +63,16 @@ def test_excel_headers_and_values_are_traditional_chinese(
     results = load_workbook(tmp_path / "r.xlsx")
     assert results.sheetnames[:2] == ["試驗", "單管結果"]
     header = [c.value for c in results["單管結果"][1]]
-    for expected in ("管號", "樣品名稱", "稀釋倍數", "複核狀態", "最終判讀", "面積變化率 ΔA（%）"):
+    for expected in (
+        "管號",
+        "樣品名稱",
+        "稀釋倍數",
+        "複核狀態",
+        "最終判讀",
+        "凝膠面積 gel_area",
+        "需人工複核 review_required",
+        "面積變化率 ΔA（%）",
+    ):
         assert expected in header
     history = [c.value for c in load_workbook(tmp_path / "h.xlsx")["歷史清單"][1]]
     assert history[0] == "試驗編號" and "簽署時間" in history
@@ -64,5 +93,14 @@ def test_excel_headers_and_values_are_traditional_chinese(
     assert not {c for t in texts for c in t if not font.supportsCharacter(ord(c))}
     column = header.index("最終判讀")
     values = {row[column].value for row in results["單管結果"].iter_rows(min_row=2)}
-    assert values and values <= {"陽性", "陰性", "待複核", "陽性（人工）", "陰性（人工）"}
+    assert values and values <= {
+        "陽性",
+        "陰性",
+        "待複核",
+        "陽性（待複核）",
+        "陰性（待複核）",
+        "陽性（人工）",
+        "陰性（人工）",
+    }
     assert "陽性（人工）" in values
+    assert "陽性（待複核）" in values

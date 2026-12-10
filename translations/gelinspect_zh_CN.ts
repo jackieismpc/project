@@ -1095,6 +1095,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>（待复核）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>评分</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1127,6 +1131,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>凝胶面积 gel_area</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>初始占比 fill_ratio_t0</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1148,6 +1156,18 @@
     </message>
     <message>
         <source>平整度分 flatness_score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>需人工复核 review_required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>是</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>否</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1524,27 +1544,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>取图：每排翻转前、翻转后各取至少 3 帧图像。</source>
+        <source>取图：每排提取翻转前参考帧 t_pre（可选）、翻转后起始帧 t0 及动作结束后 2 秒帧 t2（水平匹配距离上限 120 像素）。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>分割：在图像中识别每支试管的试管区域和凝胶区域。</source>
+        <source>分割：识别每支试管的试管区域和凝胶区域，并按水平位置从左到右建立对应关系。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>特征：计算面积变化率 ΔA、试管坐标系下的质心偏移 Δs，以及多帧之间的面积波动 σ_A 和位置波动 σ_s。</source>
+        <source>特征：计算填充比例 fill_ratio_t0（权重 0.20）、高度归一化 height_norm_t2（权重 0.40）和下缘曲率 curvature_t2（权重 0.40）。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>评分：每项特征归一化到 0–1（越大越像凝胶），按权重加权得到融合评分 Score。</source>
+        <source>评分：将三项特征归一化后按 0.20 / 0.40 / 0.40 加权得到综合得分 score。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>三态：Score 不低于完全凝固阈值为完全凝固，不高于未凝固阈值为未凝固，其余为部分凝固。</source>
+        <source>判定：综合得分严格大于 0.60 判为阳性，否则判为阴性；得分位于 [0.595, 0.605]（含边界）时仍给出阳性/阴性判定，同时标记需人工复核。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
+        <source>异常与复核：无凝胶或 t2 未匹配到凝胶直接判为阴性；缺少试管掩码或评分几何基准无效时暂判阴性并要求人工复核。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3237,6 +3257,10 @@
     </message>
     <message>
         <source>（人工）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>（待复核）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5147,11 +5171,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>机器原判：{auto} · 已人工复核，以人工结论为准</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{auto}（待复核）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器判读：{auto} · 需要人工复核后才能签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>机器判读：{algo} · 需要人工复核后才能签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>机器判读</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5160,6 +5200,10 @@
     </message>
     <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关键帧序列：翻转前 t_pre、翻转后 t2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5578,6 +5622,10 @@
     </message>
     <message>
         <source>（人工）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>（待复核）</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

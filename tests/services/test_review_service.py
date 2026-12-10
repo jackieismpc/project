@@ -255,6 +255,39 @@ def test_completed_result_can_be_re_reviewed_and_keeps_history(
     assert stored(stack).state is ExperimentState.COMPLETED
 
 
+def test_review_required_machine_positive_clears_pending_after_review(stack: Stack) -> None:
+    experiment = ready_experiment(range(1, 3), "EXP-REV-REQ")
+    for event in (ExperimentEvent.START, ExperimentEvent.ROW_DUE, ExperimentEvent.ROW_CAPTURED):
+        experiment.apply(event)
+    experiment.record_result(
+        TubeResult.from_analysis(
+            tube_no=1,
+            status=TubeAnalysisStatus.OK,
+            state=GelState.FULLY_GELLED,
+            mapping=GelStateMapping(),
+            score=0.602,
+            review_required=True,
+            message="综合得分 0.60 落在复核区间 [0.59, 0.61]，判为阳性，需人工复核",
+        )
+    )
+    experiment.record_result(_result(2, GelState.NOT_GELLED))
+    experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
+    stack.database.experiments.save(experiment)
+
+    reviews = service(stack)
+    analyst = stack.login("analyst")
+    outcome = reviews.review_tube(analyst, "EXP-REV-REQ", 1, Interpretation.POSITIVE, "确认阳性")
+    assert outcome.remaining == ()
+    assert outcome.state is ExperimentState.COMPLETED
+    updated = stack.database.experiments.get("EXP-REV-REQ")
+    assert updated is not None
+    res1 = updated.results[1]
+    assert res1.auto_interpretation is Interpretation.POSITIVE
+    assert res1.final_interpretation is Interpretation.POSITIVE
+    assert res1.review_status is ReviewStatus.REVIEWED
+    assert res1.needs_review is False
+
+
 def test_stopped_experiment_cannot_be_reviewed(stack: Stack) -> None:
     experiment = make_pending(stack, finish=False)
     experiment.apply(ExperimentEvent.STOP)

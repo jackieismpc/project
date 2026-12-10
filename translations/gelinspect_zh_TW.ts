@@ -1095,6 +1095,10 @@
         <translation>（人工）</translation>
     </message>
     <message>
+        <source>（待复核）</source>
+        <translation>（待複核）</translation>
+    </message>
+    <message>
         <source>评分</source>
         <translation>評分</translation>
     </message>
@@ -1127,6 +1131,10 @@
         <translation>翻轉後面積</translation>
     </message>
     <message>
+        <source>凝胶面积 gel_area</source>
+        <translation>凝膠面積 gel_area</translation>
+    </message>
+    <message>
         <source>初始占比 fill_ratio_t0</source>
         <translation>初始佔比 fill_ratio_t0</translation>
     </message>
@@ -1149,6 +1157,18 @@
     <message>
         <source>平整度分 flatness_score</source>
         <translation>平整度分 flatness_score</translation>
+    </message>
+    <message>
+        <source>需人工复核 review_required</source>
+        <translation>需人工複核 review_required</translation>
+    </message>
+    <message>
+        <source>是</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>否</source>
+        <translation>否</translation>
     </message>
     <message>
         <source>模型版本</source>
@@ -1524,28 +1544,28 @@
         <translation>軟體的判讀步驟</translation>
     </message>
     <message>
-        <source>取图：每排翻转前、翻转后各取至少 3 帧图像。</source>
-        <translation>取圖：每排翻轉前、翻轉後各取至少 3 張影像。</translation>
+        <source>取图：每排提取翻转前参考帧 t_pre（可选）、翻转后起始帧 t0 及动作结束后 2 秒帧 t2（水平匹配距离上限 120 像素）。</source>
+        <translation>取圖：每排擷取翻轉前參考影格 t_pre（可選）、翻轉後起始影格 t0 及動作結束後 2 秒影格 t2（水平匹配距離上限 120 像素）。</translation>
     </message>
     <message>
-        <source>分割：在图像中识别每支试管的试管区域和凝胶区域。</source>
-        <translation>分割：在影像中辨識每支試管的試管區域和凝膠區域。</translation>
+        <source>分割：识别每支试管的试管区域和凝胶区域，并按水平位置从左到右建立对应关系。</source>
+        <translation>分割：辨識每支試管的試管區域與凝膠區域，並依水平位置由左至右建立對應關係。</translation>
     </message>
     <message>
-        <source>特征：计算面积变化率 ΔA、试管坐标系下的质心偏移 Δs，以及多帧之间的面积波动 σ_A 和位置波动 σ_s。</source>
-        <translation>特徵：計算面積變化率 ΔA、試管座標系下的質心偏移 Δs，以及多張影像之間的面積波動 σ_A 和位置波動 σ_s。</translation>
+        <source>特征：计算填充比例 fill_ratio_t0（权重 0.20）、高度归一化 height_norm_t2（权重 0.40）和下缘曲率 curvature_t2（权重 0.40）。</source>
+        <translation>特徵：計算填充比例 fill_ratio_t0（權重 0.20）、高度歸一化 height_norm_t2（權重 0.40）與下緣曲率 curvature_t2（權重 0.40）。</translation>
     </message>
     <message>
-        <source>评分：每项特征归一化到 0–1（越大越像凝胶），按权重加权得到融合评分 Score。</source>
-        <translation>評分：每項特徵正規化到 0–1（越大越像凝膠），按權重加權得到融合評分 Score。</translation>
+        <source>评分：将三项特征归一化后按 0.20 / 0.40 / 0.40 加权得到综合得分 score。</source>
+        <translation>評分：將三項特徵歸一化後依 0.20 / 0.40 / 0.40 加權得到綜合得分 score。</translation>
     </message>
     <message>
-        <source>三态：Score 不低于完全凝固阈值为完全凝固，不高于未凝固阈值为未凝固，其余为部分凝固。</source>
-        <translation>三態：Score 不低於完全凝固閾值為完全凝固，不高於未凝固閾值為未凝固，其餘為部分凝固。</translation>
+        <source>判定：综合得分严格大于 0.60 判为阳性，否则判为阴性；得分位于 [0.595, 0.605]（含边界）时仍给出阳性/阴性判定，同时标记需人工复核。</source>
+        <translation>判定：綜合得分嚴格大於 0.60 判為陽性，否則判為陰性；得分位於 [0.595, 0.605]（含邊界）時仍給出陽性/陰性判定，同時標記需人工複核。</translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
-        <translation>陰陽性：按下表換算；未檢測到凝膠、影像品質差、找不到試管、分析失敗等異常試管一律待人工覆核，不會預設判為陰性。</translation>
+        <source>异常与复核：无凝胶或 t2 未匹配到凝胶直接判为阴性；缺少试管掩码或评分几何基准无效时暂判阴性并要求人工复核。</source>
+        <translation>異常與複核：無凝膠或 t2 未匹配到凝膠直接判為陰性；缺少試管遮罩或評分幾何基準無效時暫判陰性並要求人工複核。</translation>
     </message>
     <message>
         <source>凝固状态与阴阳性（当前配置）</source>
@@ -3238,6 +3258,10 @@
     <message>
         <source>（人工）</source>
         <translation>（人工）</translation>
+    </message>
+    <message>
+        <source>（待复核）</source>
+        <translation>（待複核）</translation>
     </message>
     <message>
         <source>标示灵敏度 λ</source>
@@ -5149,12 +5173,28 @@
         <translation>{human}（人工）</translation>
     </message>
     <message>
+        <source>机器原判：{auto} · 已人工复核，以人工结论为准</source>
+        <translation>機器原判：{auto} · 已人工覆核，以人工結論為準</translation>
+    </message>
+    <message>
         <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
         <translation>機器原判：{algo}（{auto}） · 已人工覆核，以人工結論為準</translation>
     </message>
     <message>
+        <source>{auto}（待复核）</source>
+        <translation>{auto}（待複核）</translation>
+    </message>
+    <message>
+        <source>机器判读：{auto} · 需要人工复核后才能签署</source>
+        <translation>機器判讀：{auto} · 需要人工覆核後才能簽署</translation>
+    </message>
+    <message>
         <source>机器判读：{algo} · 需要人工复核后才能签署</source>
         <translation>機器判讀：{algo} · 需要人工覆核後才能簽署</translation>
+    </message>
+    <message>
+        <source>机器判读</source>
+        <translation>機器判讀</translation>
     </message>
     <message>
         <source>机器判读 · {algo}</source>
@@ -5163,6 +5203,10 @@
     <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
         <translation>關鍵幀序列：翻轉前 t_pre、翻轉後 t0</translation>
+    </message>
+    <message>
+        <source>关键帧序列：翻转前 t_pre、翻转后 t2</source>
+        <translation>關鍵幀序列：翻轉前 t_pre、翻轉後 t2</translation>
     </message>
     <message>
         <source>3帧序列：翻转前3帧、翻转后3帧（t0→t2）</source>
@@ -5581,6 +5625,10 @@
     <message>
         <source>（人工）</source>
         <translation>（人工）</translation>
+    </message>
+    <message>
+        <source>（待复核）</source>
+        <translation>（待複核）</translation>
     </message>
 </context>
 <context>

@@ -25,7 +25,7 @@ def _build_tube_correspondence(mask_dir: Path, sample_frames: dict) -> list:
             for frame, marker in frame_markers
         }
         counts = [len(instances_by_frame[frame]) for frame, _ in frame_markers]
-        tube_count = max(counts, default=0)
+        tube_count = max(len(instances_by_frame["t0"]), len(instances_by_frame["t2"]))
 
         if "t_pre" not in paths:
             status = "t_pre_missing"
@@ -297,6 +297,7 @@ class GelInspector:
                 "score": float(row["score"]) if row["score"] != "" and row["score"] is not None else None,
                 "t2_instance": int(row["t2_instance"]) if row["t2_instance"] != "" else None,
                 "prediction": row["prediction"],
+                "review_required": row["review_required"] == "True",
                 "note": row["reason"],
                 "mask_path": str(
                     self.mask_dir / f"{stem}_t0_gel_inst{row['t0_instance']}.png"
@@ -330,7 +331,7 @@ class GelInspector:
             "total_instances": len(all_insts),
             "positive": sum(1 for i in all_insts if i["prediction"] == "positive"),
             "negative": sum(1 for i in all_insts if i["prediction"] == "negative"),
-            "review": sum(1 for i in all_insts if i["prediction"] == "REVIEW"),
+            "review": sum(1 for i in all_insts if i["review_required"]),
             "score_threshold": SCORE_THRESHOLD,
         }
 

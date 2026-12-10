@@ -42,6 +42,7 @@ class S(StrEnum):
     PENDING = "pending"
     NO_RESULT = "no_result"
     REVIEWED = "reviewed"
+    PENDING_SUFFIX = "pending_suffix"
     LABELED_LAMBDA = "labeled_lambda"
     IMAGES_TITLE = "images_title"
     ROW_N = "row_n"
@@ -91,6 +92,7 @@ SOURCES: dict[S, str] = {
     S.PENDING: str(QT_TRANSLATE_NOOP("Report", "待复核")),
     S.NO_RESULT: str(QT_TRANSLATE_NOOP("Report", "无结果")),
     S.REVIEWED: str(QT_TRANSLATE_NOOP("Report", "（人工）")),
+    S.PENDING_SUFFIX: str(QT_TRANSLATE_NOOP("Report", "（待复核）")),
     S.LABELED_LAMBDA: str(QT_TRANSLATE_NOOP("Report", "标示灵敏度 λ")),
     S.IMAGES_TITLE: str(QT_TRANSLATE_NOOP("Report", "8 连图（每排翻转前、翻转后代表帧）")),
     S.ROW_N: str(QT_TRANSLATE_NOOP("Report", "第 {row} 排")),

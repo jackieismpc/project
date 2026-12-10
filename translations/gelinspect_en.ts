@@ -1095,6 +1095,10 @@
         <translation> (Manual)</translation>
     </message>
     <message>
+        <source>（待复核）</source>
+        <translation> (Pending review)</translation>
+    </message>
+    <message>
         <source>评分</source>
         <translation>Score</translation>
     </message>
@@ -1127,6 +1131,10 @@
         <translation>Area after flip</translation>
     </message>
     <message>
+        <source>凝胶面积 gel_area</source>
+        <translation>Gel Area (gel_area)</translation>
+    </message>
+    <message>
         <source>初始占比 fill_ratio_t0</source>
         <translation>Initial Fill Ratio (fill_ratio_t0)</translation>
     </message>
@@ -1149,6 +1157,18 @@
     <message>
         <source>平整度分 flatness_score</source>
         <translation>Flatness Score (flatness_score)</translation>
+    </message>
+    <message>
+        <source>需人工复核 review_required</source>
+        <translation>Manual Review Required (review_required)</translation>
+    </message>
+    <message>
+        <source>是</source>
+        <translation>Yes</translation>
+    </message>
+    <message>
+        <source>否</source>
+        <translation>No</translation>
     </message>
     <message>
         <source>模型版本</source>
@@ -1524,28 +1544,28 @@
         <translation>How the software reads a tube</translation>
     </message>
     <message>
-        <source>取图：每排翻转前、翻转后各取至少 3 帧图像。</source>
-        <translation>Capture: take at least 3 frames of each row before and after inversion.</translation>
+        <source>取图：每排提取翻转前参考帧 t_pre（可选）、翻转后起始帧 t0 及动作结束后 2 秒帧 t2（水平匹配距离上限 120 像素）。</source>
+        <translation>Capture: extract optional pre-flip reference frame t_pre, post-flip initial frame t0, and 2 s post-flip frame t2 for each row (horizontal matching limit: 120 px).</translation>
     </message>
     <message>
-        <source>分割：在图像中识别每支试管的试管区域和凝胶区域。</source>
-        <translation>Segmentation: find the tube region and the gel region of each tube in the images.</translation>
+        <source>分割：识别每支试管的试管区域和凝胶区域，并按水平位置从左到右建立对应关系。</source>
+        <translation>Segmentation: detect the tube and gel regions for each tube and match them left to right by horizontal position.</translation>
     </message>
     <message>
-        <source>特征：计算面积变化率 ΔA、试管坐标系下的质心偏移 Δs，以及多帧之间的面积波动 σ_A 和位置波动 σ_s。</source>
-        <translation>Features: compute the area change ΔA, the centroid shift Δs in tube coordinates, and the frame-to-frame area variation σ_A and position variation σ_s.</translation>
+        <source>特征：计算填充比例 fill_ratio_t0（权重 0.20）、高度归一化 height_norm_t2（权重 0.40）和下缘曲率 curvature_t2（权重 0.40）。</source>
+        <translation>Features: compute fill ratio fill_ratio_t0 (weight 0.20), normalized height height_norm_t2 (weight 0.40), and lower-edge curvature curvature_t2 (weight 0.40).</translation>
     </message>
     <message>
-        <source>评分：每项特征归一化到 0–1（越大越像凝胶），按权重加权得到融合评分 Score。</source>
-        <translation>Score: normalize each feature to 0–1 (higher means more gel-like) and combine them with weights into the fused score.</translation>
+        <source>评分：将三项特征归一化后按 0.20 / 0.40 / 0.40 加权得到综合得分 score。</source>
+        <translation>Scoring: normalize the three features and combine them with weights 0.20 / 0.40 / 0.40 to obtain the overall score.</translation>
     </message>
     <message>
-        <source>三态：Score 不低于完全凝固阈值为完全凝固，不高于未凝固阈值为未凝固，其余为部分凝固。</source>
-        <translation>Gel state: a score at or above the fully-gelled threshold means fully gelled, at or below the not-gelled threshold means not gelled, and anything in between means partially gelled.</translation>
+        <source>判定：综合得分严格大于 0.60 判为阳性，否则判为阴性；得分位于 [0.595, 0.605]（含边界）时仍给出阳性/阴性判定，同时标记需人工复核。</source>
+        <translation>Decision: score strictly above 0.60 is classified as positive, otherwise negative; scores in [0.595, 0.605] (inclusive) still output positive/negative while flagging manual review.</translation>
     </message>
     <message>
-        <source>阴阳性：按下表换算；未检测到凝胶、图像质量差、找不到试管、分析失败等异常试管一律待人工复核，不会默认判为阴性。</source>
-        <translation>Result: converted using the table below. Tubes with missing gel, poor image quality, tube not found, or analysis failure always require manual review and are never defaulted to negative.</translation>
+        <source>异常与复核：无凝胶或 t2 未匹配到凝胶直接判为阴性；缺少试管掩码或评分几何基准无效时暂判阴性并要求人工复核。</source>
+        <translation>Exceptions and review: no gel or no matching gel in t2 is classified directly as negative; missing tube mask or invalid geometric baseline yields a tentative negative result requiring manual review.</translation>
     </message>
     <message>
         <source>凝固状态与阴阳性（当前配置）</source>
@@ -3238,6 +3258,10 @@
     <message>
         <source>（人工）</source>
         <translation> (Manual)</translation>
+    </message>
+    <message>
+        <source>（待复核）</source>
+        <translation> (Pending review)</translation>
     </message>
     <message>
         <source>标示灵敏度 λ</source>
@@ -5149,12 +5173,28 @@ Correct the configuration file and restart the application.</translation>
         <translation>{human} (Manual)</translation>
     </message>
     <message>
+        <source>机器原判：{auto} · 已人工复核，以人工结论为准</source>
+        <translation>Machine result: {auto} · Manually reviewed; manual verdict applies</translation>
+    </message>
+    <message>
         <source>机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准</source>
         <translation>Machine result: {algo} ({auto}) · Manually reviewed; manual verdict applies</translation>
     </message>
     <message>
+        <source>{auto}（待复核）</source>
+        <translation>{auto} (Pending review)</translation>
+    </message>
+    <message>
+        <source>机器判读：{auto} · 需要人工复核后才能签署</source>
+        <translation>Machine result: {auto} · Manual review required before signing</translation>
+    </message>
+    <message>
         <source>机器判读：{algo} · 需要人工复核后才能签署</source>
         <translation>Machine result: {algo} · Manual review required before signing</translation>
+    </message>
+    <message>
+        <source>机器判读</source>
+        <translation>Machine result</translation>
     </message>
     <message>
         <source>机器判读 · {algo}</source>
@@ -5163,6 +5203,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>
         <translation>Keyframe sequence: pre-flip t_pre, post-flip t0</translation>
+    </message>
+    <message>
+        <source>关键帧序列：翻转前 t_pre、翻转后 t2</source>
+        <translation>Keyframe sequence: pre-flip t_pre, post-flip t2</translation>
     </message>
     <message>
         <source>3帧序列：翻转前3帧、翻转后3帧（t0→t2）</source>
@@ -5581,6 +5625,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>（人工）</source>
         <translation> (Manual)</translation>
+    </message>
+    <message>
+        <source>（待复核）</source>
+        <translation> (Pending review)</translation>
     </message>
 </context>
 <context>

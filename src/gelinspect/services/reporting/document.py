@@ -41,6 +41,7 @@ class ReportRowData:
         spiked_endotoxin: 外加内毒素（EU/mL）。
         interpretation: 最终判读（人工复核后以复核为准）；没有结果为 None。
         reviewed: 判读是否来自人工复核。
+        pending_review: 是否仍在等待人工复核。
     """
 
     tube_no: int
@@ -51,6 +52,7 @@ class ReportRowData:
     spiked_endotoxin: float | None
     interpretation: Interpretation | None
     reviewed: bool
+    pending_review: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +232,7 @@ def build_section(
                 spiked_endotoxin=assignment.spiked_endotoxin,
                 interpretation=None if result is None else result.final_interpretation,
                 reviewed=result is not None and result.review_status is ReviewStatus.REVIEWED,
+                pending_review=result is not None and result.needs_review,
             )
         )
     endotoxin = batches.get(ReagentKind.ENDOTOXIN)

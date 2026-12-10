@@ -273,6 +273,11 @@ def _is_gel_inspection_result(result: TubeResult | None) -> bool:
     return isinstance(extra, dict) and extra.get("frame_pair_mode") == "gel_inspection"
 
 
+def _uses_legacy_t0_crop(result: TubeResult | None) -> bool:
+    crop_paths = _tube_crop_paths(result)
+    return crop_paths is not None and "t0" in crop_paths and "t2" not in crop_paths
+
+
 def _correspondence_status(result: TubeResult | None) -> str | None:
     if result is None:
         return None
@@ -686,8 +691,11 @@ class TubeDetailPage(QWidget):
         return post_flip and (self._images is None or self._images.after_initial is not None)
 
     def _side_title(self, *, is_left: bool) -> str:
-        if _is_gel_inspection_result(self._result()):
-            return self.tr("翻转前 t_pre") if is_left else self.tr("翻转后 t0")
+        result = self._result()
+        if _is_gel_inspection_result(result):
+            if is_left:
+                return self.tr("翻转前 t_pre")
+            return self.tr("翻转后 t0") if _uses_legacy_t0_crop(result) else self.tr("翻转后 t2")
         if self._using_t0_pair():
             return self.tr("翻转后 t0") if is_left else self.tr("翻转后 t2")
         return self.tr("翻转前") if is_left else self.tr("翻转后")
@@ -798,22 +806,40 @@ class TubeDetailPage(QWidget):
             return
         reviewed = result.reviewed_interpretation
         algorithm = gel_state_label(result.gel_state)
+        gel_inspection_mode = _is_gel_inspection_result(result)
         if reviewed is not None:
             self.mark.set_state(interpretation_state(reviewed))
             self.verdict_title.setText(
                 self.tr("{human}（人工）").format(human=interpretation_label(reviewed))
             )
-            self.verdict_sub.setText(
-                self.tr("机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准").format(
+            if gel_inspection_mode:
+                sub = self.tr("机器原判：{auto} · 已人工复核，以人工结论为准").format(
+                    auto=interpretation_label(result.auto_interpretation)
+                )
+            else:
+                sub = self.tr("机器原判：{algo}（{auto}） · 已人工复核，以人工结论为准").format(
                     algo=algorithm,
                     auto=interpretation_label(result.auto_interpretation),
                 )
-            )
+            self.verdict_sub.setText(sub)
+        elif result.needs_review:
+            self.mark.set_state(WellState.REVIEW)
+            if result.auto_interpretation in (Interpretation.POSITIVE, Interpretation.NEGATIVE):
+                auto_text = interpretation_label(result.auto_interpretation)
+                self.verdict_title.setText(self.tr("{auto}（待复核）").format(auto=auto_text))
+                self.verdict_sub.setText(
+                    self.tr("机器判读：{auto} · 需要人工复核后才能签署").format(auto=auto_text)
+                )
+            else:
+                self.verdict_title.setText(interpretation_label(result.auto_interpretation))
+                self.verdict_sub.setText(
+                    self.tr("机器判读：{algo} · 需要人工复核后才能签署").format(algo=algorithm)
+                )
         else:
             self.mark.set_state(interpretation_state(result.auto_interpretation))
             self.verdict_title.setText(interpretation_label(result.auto_interpretation))
-            if result.needs_review:
-                sub = self.tr("机器判读：{algo} · 需要人工复核后才能签署").format(algo=algorithm)
+            if gel_inspection_mode:
+                sub = self.tr("机器判读")
             else:
                 sub = self.tr("机器判读 · {algo}").format(algo=algorithm)
             self.verdict_sub.setText(sub)
@@ -830,11 +856,15 @@ class TubeDetailPage(QWidget):
             )
         self.zone_label.setVisible(basis.thresholds is not None)
         self._render_judgment(result, basis)
-        if result.analysis_status is not TubeAnalysisStatus.OK or result.message:
-            note = analysis_status_label(result.analysis_status)
-            if result.message:
-                note += f"：{result.message}"
+        if result.message:
+            if result.analysis_status is TubeAnalysisStatus.OK or gel_inspection_mode:
+                note = result.message
+            else:
+                note = f"{analysis_status_label(result.analysis_status)}：{result.message}"
             self.status_note.setText(note)
+            self.status_note.setVisible(True)
+        elif result.analysis_status is not TubeAnalysisStatus.OK:
+            self.status_note.setText(analysis_status_label(result.analysis_status))
             self.status_note.setVisible(True)
         else:
             self.status_note.setVisible(False)
@@ -949,8 +979,12 @@ class TubeDetailPage(QWidget):
         if gel_inspection_mode:
             angle_suffix = f" · {angle:.1f}°" if isinstance(angle, float) else ""
             before = self.tr("翻转前 t_pre") + " · 0.0°"
-            after = self.tr("翻转后 t0") + angle_suffix
-            self.sequence_caption.setText(self.tr("关键帧序列：翻转前 t_pre、翻转后 t0"))
+            if _uses_legacy_t0_crop(result):
+                after = self.tr("翻转后 t0") + angle_suffix
+                self.sequence_caption.setText(self.tr("关键帧序列：翻转前 t_pre、翻转后 t0"))
+            else:
+                after = self.tr("翻转后 t2") + angle_suffix
+                self.sequence_caption.setText(self.tr("关键帧序列：翻转前 t_pre、翻转后 t2"))
         elif using_t0:
             angle_suffix = f" · {angle:.1f}°" if isinstance(angle, float) else ""
             before = self.tr("翻转后 t0") + angle_suffix

@@ -495,7 +495,7 @@ class MediaService:
             tube_no: 管号 1–96。
             post_flip_span: 为 True 时表示 ``before`` 槽位掩码对应翻转后首帧 ``t0``，
                 翻转前代表帧与序列改用孔位裁剪且不叠加 ``t0`` 掩码。
-            crop_paths: 可选的算法单管裁剪路径映射（``t_pre``/``t0``）。
+            crop_paths: 可选的算法单管裁剪路径映射（``t_pre``/``t2``，兼容旧版 ``t0``）。
             tube_mask_paths: 可选的算法单管掩码路径映射（``t_pre``/``t0``/``t2``），
                 当 ``count_mismatch`` 导致无单管裁剪图时，用于按真实试管掩码裁剪。
 
@@ -520,7 +520,8 @@ class MediaService:
         raw = latest_raw_images(files)
         reader = _Reader()
 
-        # 优先使用后端算法直接裁剪好的单管图（t_pre / t0），前端只读盘展示与复制 3 帧过渡。
+        # 优先使用后端算法直接裁剪好的单管图（t_pre / t2，兼容旧版 t0），
+        # 前端只读盘展示与复制 3 帧过渡。
         algo_crops = self._load_algorithm_tube_images(
             experiment_id=experiment_id,
             tube_no=tube_no,
@@ -677,7 +678,7 @@ class MediaService:
 
         selected: dict[str, tuple[Path, MediaFile | None]] = {}
         if crop_paths:
-            for key in ("t_pre", "t0"):
+            for key in ("t_pre", "t2", "t0"):
                 resolved = _resolve_media(crop_paths.get(key))
                 if resolved is not None:
                     selected[key] = resolved
@@ -685,14 +686,15 @@ class MediaService:
         if not selected:
             found_crops = latest_tube_crops(files, hole_index)
             for key, found_item in found_crops.items():
-                if key in ("t_pre", "t0"):
+                if key in ("t_pre", "t2", "t0"):
                     selected[key] = (Path(found_item.path), found_item)
 
         if selected:
             sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
             sequences: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
-            for side_key, frame_key in (("before", "t_pre"), ("after", "t0")):
-                entry = selected.get(frame_key)
+            after_entry = selected.get("t2") or selected.get("t0")
+            side_entries = (("before", selected.get("t_pre")), ("after", after_entry))
+            for side_key, entry in side_entries:
                 if entry is None:
                     continue
                 path, media_item = entry
@@ -756,7 +758,8 @@ class MediaService:
 
         fallback_sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
         fallback_seq: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
-        for side_key, frame_key in (("before", "t_pre"), ("after", "t0")):
+        after_key = "t2" if algo_frames.get("t2") is not None else "t0"
+        for side_key, frame_key in (("before", "t_pre"), ("after", after_key)):
             frame_item = algo_frames.get(frame_key)
             if frame_item is None:
                 continue

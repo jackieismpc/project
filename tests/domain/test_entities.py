@@ -330,3 +330,30 @@ def test_audit_event_requires_aware_time() -> None:
             action=AuditAction.LOGIN,
             detail="d",
         )
+
+
+def test_review_required_keeps_machine_interpretation_until_reviewed() -> None:
+    pending = TubeResult.from_analysis(
+        tube_no=1,
+        status=TubeAnalysisStatus.OK,
+        state=GelState.FULLY_GELLED,
+        mapping=MAPPING,
+        score=0.602,
+        review_required=True,
+        message="综合得分 0.60 落在复核区间",
+    )
+    assert pending.auto_interpretation is Interpretation.POSITIVE
+    assert pending.final_interpretation is Interpretation.POSITIVE
+    assert pending.review_status is ReviewStatus.PENDING
+    assert pending.needs_review is True
+
+    reviewed = pending.with_review(
+        interpretation=Interpretation.NEGATIVE,
+        reviewed_by="analyst",
+        reviewed_at=NOW,
+        note="复核改判阴性",
+    )
+    assert reviewed.auto_interpretation is Interpretation.POSITIVE
+    assert reviewed.final_interpretation is Interpretation.NEGATIVE
+    assert reviewed.review_status is ReviewStatus.REVIEWED
+    assert reviewed.needs_review is False

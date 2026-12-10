@@ -47,14 +47,18 @@ STATE_LABELS: dict[WellState, str] = {
 
 
 _MANUAL_SUFFIX = str(QT_TRANSLATE_NOOP("WellState", "（人工）"))
+_PENDING_SUFFIX = str(QT_TRANSLATE_NOOP("WellState", "（待复核）"))
 
 
-def state_label(state: WellState, *, manual: bool = False) -> str:
+def state_label(
+    state: WellState, *, manual: bool = False, pending_review: bool = False
+) -> str:
     """状态的当前语言名称，用于无障碍名称、图例和表格。
 
     Args:
         state: 孔状态。
         manual: 是否来自人工复核（仅阳性和阴性追加人工标记）。
+        pending_review: 是否处于待复核状态（仅阳性和阴性追加待复核标记）。
 
     Returns:
         翻译后的名称。
@@ -62,24 +66,35 @@ def state_label(state: WellState, *, manual: bool = False) -> str:
     text = QCoreApplication.translate("WellState", STATE_LABELS[state])
     if manual and state in (WellState.POSITIVE, WellState.NEGATIVE):
         text += QCoreApplication.translate("WellState", _MANUAL_SUFFIX)
+    elif pending_review and state in (WellState.POSITIVE, WellState.NEGATIVE):
+        text += QCoreApplication.translate("WellState", _PENDING_SUFFIX)
     return text
 
 
 @dataclass(frozen=True, slots=True)
 class StateCell:
-    """表格状态列单元格值：孔状态加是否人工复核标记。
+    """表格状态列单元格值：孔状态加复核/待复核标记。
 
     Attributes:
         state: 孔状态。
         manual: 是否来自人工复核。
+        pending_review: 是否仍在等待人工复核。
+        machine_state: 机器判读对应的显示状态（待复核时用于显示如“阳性（待复核）”）。
     """
 
     state: WellState
     manual: bool = False
+    pending_review: bool = False
+    machine_state: WellState | None = None
 
     @property
     def label(self) -> str:
         """单元格显示文字。"""
+        if self.pending_review and self.machine_state in (
+            WellState.POSITIVE,
+            WellState.NEGATIVE,
+        ):
+            return state_label(self.machine_state, pending_review=True)
         return state_label(self.state, manual=self.manual)
 
 

@@ -183,6 +183,7 @@ EXPORT_TEXTS: tuple[str, ...] = (
     "复核时间",
     "复核备注",
     "（人工）",
+    "（待复核）",
     "评分",
     "置信度",
     "面积变化率 ΔA（%）",
@@ -191,12 +192,16 @@ EXPORT_TEXTS: tuple[str, ...] = (
     "轴向时序标准差 σ_s",
     "翻转前面积",
     "翻转后面积",
+    "凝胶面积 gel_area",
     "初始占比 fill_ratio_t0",
     "高度归一化 height_norm_t2",
     "下缘曲率 curvature_t2",
     "初始占比分 fill_score",
     "高度分 height_score",
     "平整度分 flatness_score",
+    "需人工复核 review_required",
+    "是",
+    "否",
     "模型版本",
     "配置版本",
     "分析耗时（ms）",
@@ -347,12 +352,14 @@ def write_results(
                 "轴向时序标准差 σ_s",
                 "翻转前面积",
                 "翻转后面积",
+                "凝胶面积 gel_area",
                 "初始占比 fill_ratio_t0",
                 "高度归一化 height_norm_t2",
                 "下缘曲率 curvature_t2",
                 "初始占比分 fill_score",
                 "高度分 height_score",
                 "平整度分 flatness_score",
+                "需人工复核 review_required",
                 "模型版本",
                 "配置版本",
                 "分析耗时（ms）",
@@ -401,8 +408,20 @@ def write_results(
                 lab.role(assignment.role),
             ]
             if result is None:
-                tubes.add([*common, *([""] * 26)])
+                tubes.add([*common, *([""] * 28)])
                 continue
+            review_req = result.features.get("review_required")
+            if result.review_status is ReviewStatus.REVIEWED:
+                final_text = lab.interpretation(result.final_interpretation) + lab.text("（人工）")
+            elif result.needs_review and result.final_interpretation in (
+                Interpretation.POSITIVE,
+                Interpretation.NEGATIVE,
+            ):
+                final_text = lab.interpretation(result.final_interpretation) + lab.text(
+                    "（待复核）"
+                )
+            else:
+                final_text = lab.interpretation(result.final_interpretation)
             tubes.add(
                 [
                     *common,
@@ -410,11 +429,7 @@ def write_results(
                     "" if result.gel_state is None else lab.gel_state(result.gel_state),
                     lab.interpretation(result.auto_interpretation),
                     lab.review_status(result.review_status),
-                    (
-                        lab.interpretation(result.final_interpretation) + lab.text("（人工）")
-                        if result.review_status is ReviewStatus.REVIEWED
-                        else lab.interpretation(result.final_interpretation)
-                    ),
+                    final_text,
                     result.reviewed_by or "",
                     _stamp(result.reviewed_at),
                     result.review_note or "",
@@ -426,12 +441,20 @@ def write_results(
                     _feature(result, "sigma_axial"),
                     _feature(result, "area_before"),
                     _feature(result, "area_after"),
+                    _feature(result, "gel_area"),
                     _feature(result, "fill_ratio_t0"),
                     _feature(result, "height_norm_t2"),
                     _feature(result, "curvature_t2"),
                     _feature(result, "fill_score"),
                     _feature(result, "height_score"),
                     _feature(result, "flatness_score"),
+                    (
+                        lab.text("是")
+                        if review_req is True
+                        else lab.text("否")
+                        if review_req is False
+                        else ""
+                    ),
                     result.model_version or "",
                     result.config_version or "",
                     result.elapsed_ms,

@@ -169,7 +169,7 @@ class DashboardService:
             state=item.state,
             positives=final.count(Interpretation.POSITIVE),
             negatives=final.count(Interpretation.NEGATIVE),
-            pending=final.count(Interpretation.PENDING_REVIEW),
+            pending=sum(1 for r in results if r.needs_review),
             finished=item.state in _FINISHED and bool(results),
             created_at=item.created_at,
             completed_at=item.completed_at,

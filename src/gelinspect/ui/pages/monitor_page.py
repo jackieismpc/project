@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gelinspect.domain.enums import ReagentKind
+from gelinspect.domain.enums import Interpretation, ReagentKind
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import ROW_COUNT, row_label
 from gelinspect.domain.state_machine import ExperimentState
@@ -62,6 +62,7 @@ from gelinspect.ui.labels import (
 from gelinspect.ui.pages.monitor_format import (
     countdown,
     experiment_title,
+    interpretation_state,
     mono_span,
     status_badge,
     well_state,
@@ -688,6 +689,16 @@ class MonitorPage(QWidget):
         }
         self.plate.set_states(states)
         self.plate.set_reviewed(t.tube_no for t in view.tubes if t.reviewed)
+        self.plate.set_pending_machine_states(
+            {
+                t.tube_no: interpretation_state(t.result.auto_interpretation)
+                for t in view.tubes
+                if t.needs_review
+                and t.result is not None
+                and t.result.auto_interpretation
+                in (Interpretation.POSITIVE, Interpretation.NEGATIVE)
+            }
+        )
         for index in range(1, ROW_COUNT + 1):
             if index not in self._rows:
                 self.plate.set_countdown(index, "")
@@ -704,7 +715,18 @@ class MonitorPage(QWidget):
                 "batch": t.batch_no or "",
                 "dilution": _plain(t.dilution_factor),
                 "spike": _plain(t.spiked_endotoxin),
-                "result": StateCell(states[t.tube_no], manual=t.reviewed),
+                "result": StateCell(
+                    states[t.tube_no],
+                    manual=t.reviewed,
+                    pending_review=t.needs_review,
+                    machine_state=(
+                        interpretation_state(t.result.auto_interpretation)
+                        if t.result is not None
+                        and t.result.auto_interpretation
+                        in (Interpretation.POSITIVE, Interpretation.NEGATIVE)
+                        else None
+                    ),
+                ),
             }
             for t in view.tubes
         ]

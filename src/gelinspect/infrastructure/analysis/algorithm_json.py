@@ -65,6 +65,7 @@ class AlgorithmInstance(BaseModel):
     score: float | None = None
     t2_instance: int | None = None
     prediction: str
+    review_required: bool = False
     note: str | None = None
     mask_path: str | None = None
     x_center: float | None = None
@@ -97,8 +98,8 @@ class TubeCropPaths(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    t_pre: str
-    t0: str
+    t_pre: str | None = None
+    t0: str | None = None
     t2: str | None = None
 
 
@@ -451,6 +452,7 @@ def _build_extra_features(
         "score": instance.score,
         "prediction": instance.prediction,
         "raw_prediction": instance.prediction,
+        "review_required": instance.review_required,
         "note": instance.note,
         "x_center": instance.x_center,
         "mask_path": instance.mask_path,
@@ -604,12 +606,27 @@ def convert_instance_to_tube_analysis(
         extra["frame_pair_mode"] = "post_flip_span"
     score = min(1.0, max(0.0, float(instance.score))) if instance.score is not None else None
     pred = instance.prediction.strip().lower()
+    unknown_pred = False
+    if pred == "positive":
+        mapped_state: GelState | None = GelState.FULLY_GELLED
+        effective_review_required = instance.review_required
+    elif pred == "negative":
+        mapped_state = GelState.NOT_GELLED
+        effective_review_required = instance.review_required
+    elif pred == "review":
+        mapped_state = GelState.PARTIALLY_GELLED if score is not None else None
+        effective_review_required = True
+    else:
+        mapped_state = None
+        effective_review_required = True
+        unknown_pred = True
 
     has_tube_mask = tube_before_raw is not None or tube_after_raw is not None
     if missing_before and missing_after and not has_tube_mask:
         return TubeAnalysis(
             tube_no=tube_no,
             status=TubeAnalysisStatus.TUBE_NOT_FOUND,
+            review_required=effective_review_required,
             message=instance.note or "未检测到试管与凝胶掩码",
             features=GelFeatures(extra=extra),
         )
@@ -627,14 +644,12 @@ def convert_instance_to_tube_analysis(
     )
 
     if missing_before or missing_after:
-        note = instance.note
-        if not note or note == "未检测到凝胶，判为阴性":
-            note = "未检测到凝胶，需人工复核"
         return TubeAnalysis(
             tube_no=tube_no,
             status=TubeAnalysisStatus.GEL_MISSING,
-            state=None,
-            score=None,
+            state=mapped_state,
+            score=score,
+            review_required=effective_review_required,
             features=GelFeatures(
                 area_before=None if missing_before else area_before,
                 area_after=None if missing_after else area_after,
@@ -645,7 +660,7 @@ def convert_instance_to_tube_analysis(
                 extra=extra,
             ),
             masks=masks,
-            message=note,
+            message=instance.note,
         )
 
     assert area_before is not None and area_after is not None
@@ -659,42 +674,36 @@ def convert_instance_to_tube_analysis(
         extra=extra,
     )
 
-    if pred == "positive":
-        state: GelState | None = GelState.FULLY_GELLED
-        status = TubeAnalysisStatus.OK
-    elif pred == "negative":
-        state = GelState.NOT_GELLED
-        status = TubeAnalysisStatus.OK
-    elif pred == "review":
-        if score is None:
-            return TubeAnalysis(
-                tube_no=tube_no,
-                status=TubeAnalysisStatus.LOW_QUALITY,
-                state=None,
-                score=None,
-                features=features,
-                masks=masks,
-                message=instance.note or "无法计算判读得分，需人工复核",
-            )
-        state = GelState.PARTIALLY_GELLED
-        status = TubeAnalysisStatus.OK
-    else:
+    if unknown_pred:
         return TubeAnalysis(
             tube_no=tube_no,
             status=TubeAnalysisStatus.LOW_QUALITY,
             state=None,
             score=score,
+            review_required=True,
             features=features,
             masks=masks,
             message=instance.note or f"未知算法预测：{instance.prediction}",
         )
+    if pred == "review" and mapped_state is None:
+        return TubeAnalysis(
+            tube_no=tube_no,
+            status=TubeAnalysisStatus.LOW_QUALITY,
+            state=None,
+            score=None,
+            review_required=True,
+            features=features,
+            masks=masks,
+            message=instance.note or "无法计算判读得分，需人工复核",
+        )
 
     return TubeAnalysis(
         tube_no=tube_no,
-        status=status,
-        state=state,
+        status=TubeAnalysisStatus.OK,
+        state=mapped_state,
         score=score,
+        review_required=effective_review_required,
         features=features,
         masks=masks,
-        message=None,
+        message=instance.note,
     )

@@ -152,7 +152,7 @@ def latest_algorithm_images(files: Sequence[MediaFile]) -> dict[str, MediaFile]:
 
 
 def latest_tube_crops(files: Sequence[MediaFile], position: int) -> dict[str, MediaFile]:
-    """一排最新一次算法落盘的单管裁剪图（``t_pre``/``t0``）。"""
+    """一排最新一次算法落盘的单管裁剪图（``t_pre``/``t2``，兼容旧版 ``t0``）。"""
     target_dir = f"tube_{position:02d}"
     by_dir: dict[Path, list[tuple[str, MediaFile]]] = {}
     for item in files:
