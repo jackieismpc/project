@@ -21,7 +21,7 @@ import yaml
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from gelinspect.domain.enums import TubeAnalysisStatus
+from gelinspect.domain.enums import GelState, TubeAnalysisStatus
 from gelinspect.infrastructure.analysis.algorithm_json import (
     AlgorithmImageResult,
     AlgorithmInstance,
@@ -333,7 +333,7 @@ def _build_gel_missing_tube(
     return TubeAnalysis(
         tube_no=slot.tube_no,
         status=TubeAnalysisStatus.GEL_MISSING,
-        state=None,
+        state=GelState.NOT_GELLED,
         score=None,
         features=GelFeatures(
             gel_missing_before=True,
@@ -347,7 +347,7 @@ def _build_gel_missing_tube(
             gel_after=None,
         ),
         review_required=True,
-        message="未检测到对应判读记录，需人工复核",
+        message="未检测到对应判读记录，暂判阴性，需人工复核",
     )
 
 
@@ -568,8 +568,10 @@ class YoloOnnxAnalyzer:
                     TubeAnalysis(
                         tube_no=slot.tube_no,
                         status=TubeAnalysisStatus.TUBE_NOT_FOUND,
+                        state=GelState.NOT_GELLED,
+                        review_required=True,
                         features=GelFeatures(extra=mapping_extra),
-                        message="未检测到试管",
+                        message="未检测到试管，暂判阴性，需人工复核",
                     )
                 )
             elif inst is None and tube is not None:

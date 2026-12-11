@@ -621,7 +621,8 @@ def convert_instance_to_tube_analysis(
         return TubeAnalysis(
             tube_no=tube_no,
             status=TubeAnalysisStatus.TUBE_NOT_FOUND,
-            review_required=effective_review_required,
+            state=mapped_state,
+            review_required=True,
             message=instance.note or "未检测到试管与凝胶掩码",
             features=GelFeatures(extra=extra),
         )

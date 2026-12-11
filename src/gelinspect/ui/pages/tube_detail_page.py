@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from gelinspect.domain.entities import TubeResult
-from gelinspect.domain.enums import Interpretation, TubeAnalysisStatus
+from gelinspect.domain.enums import Interpretation
 from gelinspect.domain.judgment import JudgmentBasis, Thresholds, read_judgment
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import row_label, tube_to_position
@@ -45,7 +45,6 @@ from gelinspect.ui.labels import (
 )
 from gelinspect.ui.pages.judgment_guide import JudgmentGuideDialog
 from gelinspect.ui.pages.monitor_format import (
-    analysis_status_label,
     experiment_title,
     gel_state_label,
     interpretation_label,
@@ -479,10 +478,6 @@ class TubeDetailPage(QWidget):
             tile.setVisible(False)
             grid.addWidget(tile, index // 2, index % 2)
         card.body.addLayout(grid)
-        self.status_note = Label("", "warn")
-        self.status_note.setWordWrap(True)
-        self.status_note.setVisible(False)
-        card.body.addWidget(self.status_note)
         return card
 
     def _build_judgment(self) -> Card:
@@ -801,7 +796,6 @@ class TubeDetailPage(QWidget):
             self.score_bar.set_thresholds(None)
             self.zone_label.setVisible(False)
             self.score_value.setText("–")
-            self.status_note.setVisible(False)
             self._render_judgment(None)
             return
         reviewed = result.reviewed_interpretation
@@ -856,18 +850,6 @@ class TubeDetailPage(QWidget):
             )
         self.zone_label.setVisible(basis.thresholds is not None)
         self._render_judgment(result, basis)
-        if result.message:
-            if result.analysis_status is TubeAnalysisStatus.OK or gel_inspection_mode:
-                note = result.message
-            else:
-                note = f"{analysis_status_label(result.analysis_status)}：{result.message}"
-            self.status_note.setText(note)
-            self.status_note.setVisible(True)
-        elif result.analysis_status is not TubeAnalysisStatus.OK:
-            self.status_note.setText(analysis_status_label(result.analysis_status))
-            self.status_note.setVisible(True)
-        else:
-            self.status_note.setVisible(False)
 
     def _feature_names(self) -> dict[str, str]:
         return {

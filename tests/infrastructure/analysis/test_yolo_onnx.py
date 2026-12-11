@@ -259,6 +259,8 @@ def test_analyzer_lifecycle_and_all_status_branches(
     assert "crop_paths" in by_no[3].features.extra
 
     assert by_no[4].status is TubeAnalysisStatus.TUBE_NOT_FOUND
+    assert by_no[4].state is GelState.NOT_GELLED
+    assert by_no[4].review_required is True
     assert by_no[4].masks is None
 
     # 常量黑帧不抛异常，统一返回 LOW_QUALITY
@@ -647,6 +649,8 @@ def test_slot_mapping_position_and_grid_align_with_plate_holes(
     assert check_row_result(req_grid, res_grid) == []
     by_grid = {t.tube_no: t for t in res_grid.tubes}
     assert by_grid[1].status is TubeAnalysisStatus.TUBE_NOT_FOUND
+    assert by_grid[1].state is GelState.NOT_GELLED
+    assert by_grid[1].review_required is True
     assert by_grid[2].status is TubeAnalysisStatus.OK
     assert by_grid[6].status is TubeAnalysisStatus.OK
     grid_analyzer.close()

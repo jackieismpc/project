@@ -319,14 +319,13 @@ def test_pending_review_machine_state_and_gel_inspection_detail_ui(
     assert detail.sequence_caption.text() == "关键帧序列：翻转前 t_pre、翻转后 t2"
     assert detail.verdict_title.text() == "阳性（待复核）"
     assert detail.verdict_sub.text() == "机器判读：阳性 · 需要人工复核后才能签署"
-    assert detail.status_note.text() == "综合得分位于复核区间"
+    assert not hasattr(detail, "status_note")
 
     assert fast_window.open_tube(experiment_id, t2)
     assert wait_for(qapp, lambda: detail.images is not None)
     settle(qapp)
     assert detail.verdict_title.text() == "阴性"
     assert detail.verdict_sub.text() == "机器判读"
-    assert detail.status_note.text() == "未检测到凝胶，判为阴性"
 
     assert fast_window.open_tube(experiment_id, t1)
     assert wait_for(qapp, lambda: detail.images is not None)

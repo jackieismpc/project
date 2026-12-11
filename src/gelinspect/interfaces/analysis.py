@@ -48,7 +48,7 @@ _MESSAGE_REQUIRED = frozenset(
         TubeAnalysisStatus.FAILED,
     }
 )
-_NO_RESULT = frozenset({TubeAnalysisStatus.TUBE_NOT_FOUND, TubeAnalysisStatus.FAILED})
+_NO_SCORE_OR_MASKS = frozenset({TubeAnalysisStatus.TUBE_NOT_FOUND, TubeAnalysisStatus.FAILED})
 _SCORE_TOLERANCE = 1e-3
 """``score_terms`` 加权和与 ``score`` 允许的差。"""
 
@@ -367,14 +367,15 @@ class TubeAnalysis(ContractModel):
             raise ValueError("gel_missing 状态与特征中的缺失标记必须同时出现")
         if self.status is TubeAnalysisStatus.OK and (self.state is None or self.masks is None):
             raise ValueError("ok 状态必须给出 state 和 masks")
-        if self.status in _NO_RESULT and (
-            self.state is not None
-            or self.score is not None
+        if self.status is TubeAnalysisStatus.FAILED and self.state is not None:
+            raise ValueError("failed 状态下 state 必须为 None")
+        if self.status in _NO_SCORE_OR_MASKS and (
+            self.score is not None
             or self.confidence is not None
             or self.masks is not None
         ):
             raise ValueError(
-                f"{self.status.value} 状态下 state、score、confidence、masks 必须为 None"
+                f"{self.status.value} 状态下 score、confidence、masks 必须为 None"
             )
         if self.status in _MESSAGE_REQUIRED and not self.message:
             raise ValueError(f"{self.status.value} 状态必须给出 message")

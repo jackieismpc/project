@@ -16,8 +16,14 @@ from dataclasses import dataclass
 
 from gelinspect.domain.enums import GelState, Interpretation, TubeAnalysisStatus
 
-_TRUSTED_STATUSES = frozenset({TubeAnalysisStatus.OK, TubeAnalysisStatus.GEL_MISSING})
-"""``state`` 可以直接用于判读的算法状态。"""
+_TRUSTED_STATUSES = frozenset(
+    {
+        TubeAnalysisStatus.OK,
+        TubeAnalysisStatus.GEL_MISSING,
+        TubeAnalysisStatus.TUBE_NOT_FOUND,
+    }
+)
+"""``state`` 非空时可用于给出机器判读的算法状态。"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,8 +119,8 @@ class GelStateMapping:
     ) -> Interpretation:
         """根据算法输出得出判读。
 
-        ``ok`` 或 ``gel_missing`` 且 ``state`` 非空时使用映射规则，
-        其余情况（包括 ``state`` 为空、``tube_not_found``、``low_quality``、``failed`` 等）
+        ``ok``、``gel_missing`` 或 ``tube_not_found`` 且 ``state`` 非空时使用映射规则，
+        其余情况（包括 ``state`` 为空、``low_quality``、``failed`` 等）
         都是待复核。启用低置信度阈值时，可信的结果若低于阈值也是待复核。
 
         Args:
