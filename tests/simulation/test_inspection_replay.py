@@ -208,13 +208,14 @@ def test_inspection_replay_sparse_holes_match_algorithm_position(tmp_path: Path)
     root = _create_mini_inspection(tmp_path / "inspection")
     analyzer = InspectionReplayAnalyzer(inspection_dir=root)
     analyzer.load(None)
-    # 仅选孔2与孔3，应直接匹配 Video_B 的 position=2（阴性）和 position=3（部分凝固）
+    # 仅选孔2与孔3，应直接匹配 Video_B 的 position=2（阴性）和 position=3（阳性候选，需复核）
     req = _request_for([2, 3])
     res = analyzer.analyze_row(req)
     assert check_row_result(req, res) == []
     by_no = {t.tube_no: t for t in res.tubes}
     assert by_no[2].state is GelState.NOT_GELLED
-    assert by_no[3].state is GelState.PARTIALLY_GELLED
+    assert by_no[3].state is GelState.FULLY_GELLED
+    assert by_no[3].review_required is True
     analyzer.close()
 
 

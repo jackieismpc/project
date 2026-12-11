@@ -72,17 +72,32 @@ def test_file_source_plays_all_frames_then_eof(tmp_path: Path) -> None:
         source.read()
 
 
-def test_file_source_loop_and_pacing(tmp_path: Path) -> None:
+def test_file_source_loop_and_pacing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from gelinspect.infrastructure.video import file_source
+
     path = make_mp4(tmp_path / "a.mp4", 5, 20.0)
     waits: list[float] = []
-    source = FileVideoSource(loop=True, sleep=waits.append)
+
+    class FakeClock:
+        now = 0.0
+
+        def monotonic(self) -> float:
+            return self.now
+
+        def sleep(self, duration: float) -> None:
+            waits.append(duration)
+            self.now += duration
+
+    clock = FakeClock()
+    monkeypatch.setattr(file_source.time, "monotonic", clock.monotonic)
+    source = FileVideoSource(loop=True, sleep=clock.sleep)
     source.open(VideoConfig(device=str(path)))
     frames = [source.read() for _ in range(12)]
     assert all(f is not None for f in frames)
     assert [f.sequence for f in frames if f] == list(range(12))  # 循环时序号继续递增
-    # 注入的 sleep 不真实等待，所以相邻两次的“应等待时间”差一个帧间隔（1/20 秒）
-    steps = [b - a for a, b in zip(waits, waits[1:], strict=False)]
-    assert steps and all(s == pytest.approx(0.05, abs=0.01) for s in steps)
+    # 使用可控时钟，避免视频解码耗时影响帧率限速断言。
+    assert len(waits) == 11
+    assert all(wait == pytest.approx(0.05, abs=0.001) for wait in waits)
     source.close()
 
 
