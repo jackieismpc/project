@@ -38,6 +38,9 @@ Name: "default"; MessagesFile: "compiler:Default.isl"
 [Files]
 Source: "..\..\dist\GelInspect\*"; DestDir: "{app}"; Excludes: "data\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Dirs]
+Name: "{app}\data"; Flags: uninsneveruninstall
+
 [Icons]
 Name: "{group}\GelInspect"; Filename: "{app}\GelInspect.exe"
 Name: "{group}\第三方许可声明"; Filename: "{app}\licenses\THIRD_PARTY_NOTICES.txt"

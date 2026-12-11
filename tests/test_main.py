@@ -178,6 +178,35 @@ def test_ui_runtime_selection_is_loaded_and_explicit_paths_take_precedence(
     assert resolve_runtime_paths(None, None, selection_file=selector) == (None, None)
 
 
+def test_missing_saved_data_directory_falls_back_to_packaged_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    selector = tmp_path / "runtime-selection.json"
+    selector.write_text(
+        json.dumps({"profile": "production", "data_dir": str(tmp_path / "old-machine" / "data")}),
+        encoding="utf-8",
+    )
+    packaged_config = tmp_path / "GelInspect" / "config" / "production.yaml"
+    packaged_config.parent.mkdir(parents=True)
+    packaged_config.write_text(
+        (ROOT / "simulation" / "config.example.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    default_data = packaged_config.parent.parent / "data"
+    monkeypatch.setattr(startup, "run_mode", lambda: startup.RunMode.PACKAGED)
+    monkeypatch.setattr(
+        startup,
+        "preset_config_path",
+        lambda _profile: packaged_config,
+    )
+    monkeypatch.setattr(startup, "default_data_dir", lambda: default_data)
+    selected_config, selected_data = resolve_runtime_paths(None, None, selection_file=selector)
+
+    assert selected_config == packaged_config
+    assert selected_data is None
+    assert "当前机器不存在的已保存数据目录" in caplog.text
+
+
 def test_missing_optional_runtime_selection_is_silent(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

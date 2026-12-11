@@ -275,7 +275,13 @@ def resolve_runtime_paths(
             Path(selection["data_dir"]) if selection.get("data_dir") else None
         )
         if selected_data is not None and not selected_data.is_dir():
-            raise ConfigError(f"数据目录不存在：{selected_data}")
+            # 启动选择保存在用户配置目录中，安装包复制到另一台机器后，
+            # 旧路径（例如原机器的 E: 盘）可能不存在，应使用新机器的默认位置。
+            if data_dir is None and os.environ.get(DATA_DIR_ENV) is None:
+                _log.warning("忽略当前机器不存在的已保存数据目录：%s", selected_data)
+                selected_data = None
+            else:
+                raise ConfigError(f"数据目录不存在：{selected_data}")
         candidate = load_config(selected_config)
         if selected_data is not None:
             candidate = candidate.model_copy(update={"data_dir": selected_data})

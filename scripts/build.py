@@ -395,6 +395,11 @@ def install_data(app_dir: Path, staging: Path) -> None:
     install_camera_sdk(app_dir)
     config_dir = app_dir / "config"
     config_dir.mkdir(exist_ok=True)
+    # Keep an empty runtime data directory in the portable ZIP. ZIP tools omit
+    # empty folders, and customer data must not be copied from the build machine.
+    data_dir = app_dir / RUNTIME_DATA_DIRECTORY
+    data_dir.mkdir(exist_ok=True)
+    (data_dir / ".keep").touch()
     config = {key: value for key, value in DEFAULT_CONFIG.items() if key != "data_dir"}
     config["security"] = {"key_protection": "auto", "integrity_check": True}
     import yaml
