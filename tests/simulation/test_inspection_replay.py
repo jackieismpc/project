@@ -78,6 +78,7 @@ def _create_mini_inspection(root: Path) -> Path:
                         "t2_instance": 0,
                         "score": 0.85,
                         "prediction": "positive",
+                        "review_required": False,
                     }
                 ],
             },
@@ -93,6 +94,7 @@ def _create_mini_inspection(root: Path) -> Path:
                         "t2_instance": 0,
                         "score": 0.81,
                         "prediction": "positive",
+                        "review_required": False,
                     },
                     {
                         "position": 2,
@@ -100,13 +102,15 @@ def _create_mini_inspection(root: Path) -> Path:
                         "t2_instance": 1,
                         "score": 0.42,
                         "prediction": "negative",
+                        "review_required": False,
                     },
                     {
                         "position": 3,
                         "orig_instance": 2,
                         "t2_instance": 2,
                         "score": 0.60,
-                        "prediction": "REVIEW",
+                        "prediction": "positive",
+                        "review_required": True,
                         "note": "落在复核区间",
                     },
                 ],
@@ -174,14 +178,14 @@ def test_inspection_replay_analyzer_best_fit_and_missing_policies(tmp_path: Path
     assert res1.tubes[0].features is not None
     assert res1.tubes[0].features.extra.get("frame_pair_mode") == "post_flip_span"
 
-    # 3 管优先选 Video_B（positive / negative / partially_gelled）
+    # 3 管优先选 Video_B（positive / negative / positive requiring review）
     req3 = _request_for([3, 1, 2])
     res3 = analyzer.analyze_row(req3)
     assert check_row_result(req3, res3) == []
     by_no = {t.tube_no: t for t in res3.tubes}
     assert by_no[1].state is GelState.FULLY_GELLED
     assert by_no[2].state is GelState.NOT_GELLED
-    assert by_no[3].state is GelState.PARTIALLY_GELLED
+    assert by_no[3].state is GelState.FULLY_GELLED
 
     # 5 管超出 Video_B 的 3 支 → tube_not_found
     req5 = _request_for([1, 2, 3, 4, 5])

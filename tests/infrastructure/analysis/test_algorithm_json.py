@@ -7,6 +7,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from pydantic import ValidationError
 
 from gelinspect.domain.enums import GelState, TubeAnalysisStatus
 from gelinspect.infrastructure.analysis.algorithm_json import (
@@ -93,6 +94,7 @@ def test_convert_v2_dual_frame_and_missing_t2_satisfies_contract(tmp_path: Path)
                         "curvature_t2": 0.08,
                         "score": 0.78,
                         "prediction": "positive",
+                        "review_required": False,
                         "note": "阳性",
                         "mask_path": "runs/inspection/x/masks/Video_1_t0_gel_inst1.png",
                         "x_center": 30.0,
@@ -103,7 +105,8 @@ def test_convert_v2_dual_frame_and_missing_t2_satisfies_contract(tmp_path: Path)
                         "t2_instance": None,
                         "gel_area": 300,
                         "score": None,
-                        "prediction": "REVIEW",
+                        "prediction": "negative",
+                        "review_required": True,
                         "note": "某一帧未检测到或无法匹配",
                         "mask_path": "runs/inspection/x/masks/Video_1_t0_gel_inst0.png",
                         "x_center": 115.0,
@@ -146,7 +149,7 @@ def test_convert_v2_dual_frame_and_missing_t2_satisfies_contract(tmp_path: Path)
     assert t1.message == "阳性"
     assert t1.features.extra["fill_ratio_t0"] == 0.18
     assert t2.status is TubeAnalysisStatus.GEL_MISSING
-    assert t2.state is None
+    assert t2.state is GelState.NOT_GELLED
     assert t2.review_required is True
     assert t2.message == "某一帧未检测到或无法匹配"
     assert t2.features.gel_missing_after is True
@@ -184,6 +187,7 @@ def test_convert_v1_single_frame_format(tmp_path: Path) -> None:
                 orig_instance=0,
                 gel_area=400,
                 prediction="negative",
+                review_required=False,
                 note="低于阈值",
             )
         ],
@@ -243,6 +247,7 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
                 position=1,
                 orig_instance=0,
                 prediction="negative",
+                review_required=False,
                 score=0.0,
                 fill_score=0.0,
                 x_center=102.0,
@@ -251,6 +256,7 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
                 position=2,
                 orig_instance=1,
                 prediction="positive",
+                review_required=False,
                 score=0.85,
                 x_center=298.0,
             ),
@@ -486,67 +492,15 @@ def test_tube_crop_paths_supports_new_t_pre_t2_and_legacy_t0() -> None:
     assert legacy.t0 == "/tmp/tube_01/t0.jpg"
 
 
-def test_convert_review_distinguishes_scored_partial_from_unscored_anomaly(tmp_path: Path) -> None:
-    """pred=REVIEW：有得分时为部分凝固（默认阳性），无得分时为图像质量异常（待复核）。"""
-    from gelinspect.domain.enums import Interpretation
-    from gelinspect.domain.interpretation import GelStateMapping
-
-    run_dir = tmp_path / "row_01"
-    _write_mask(run_dir / "masks" / "s_t0_gel_inst0.png", (100, 160), (20, 20, 40, 40))
-    _write_mask(run_dir / "masks" / "s_t2_gel_inst0.png", (100, 160), (20, 25, 40, 45))
-    _write_mask(run_dir / "masks" / "s_t0_tube_inst0.png", (100, 160), (15, 10, 45, 90))
-    _write_mask(run_dir / "masks" / "s_t2_tube_inst0.png", (100, 160), (15, 10, 45, 90))
-
-    scored_inst = AlgorithmInstance(
-        position=1, orig_instance=0, t2_instance=0, prediction="REVIEW", score=0.5
-    )
-    unscored_inst = AlgorithmInstance(
-        position=1,
-        orig_instance=0,
-        t2_instance=0,
-        prediction="REVIEW",
-        score=None,
-        note="试管掩码缺失，无法计算判读得分",
-    )
-    img_res = AlgorithmImageResult(
-        stem="s",
-        t0_image_path=str(run_dir / "frames" / "s" / "t0.jpg"),
-        image_path=str(run_dir / "frames" / "s" / "t2.jpg"),
-        instances=[scored_inst, unscored_inst],
-    )
-    tr = LetterboxTransform.fit((100, 160), (100, 160))
-
-    scored_out = convert_instance_to_tube_analysis(
-        1,
-        scored_inst,
-        run_dir=run_dir,
-        image_result=img_res,
-        target_shape=(100, 160),
-        transform_before=tr,
-        transform_after=tr,
-        frame_pair_mode="gel_inspection",
-    )
-    unscored_out = convert_instance_to_tube_analysis(
-        1,
-        unscored_inst,
-        run_dir=run_dir,
-        image_result=img_res,
-        target_shape=(100, 160),
-        transform_before=tr,
-        transform_after=tr,
-        frame_pair_mode="gel_inspection",
-    )
-
-    mapping = GelStateMapping()
-    assert scored_out.status is TubeAnalysisStatus.OK
-    assert scored_out.state is GelState.PARTIALLY_GELLED
-    assert mapping.interpret(scored_out.status, scored_out.state) is Interpretation.POSITIVE
-
-    assert unscored_out.status is TubeAnalysisStatus.LOW_QUALITY
-    assert unscored_out.state is None
-    assert (
-        mapping.interpret(unscored_out.status, unscored_out.state) is Interpretation.PENDING_REVIEW
-    )
+def test_algorithm_contract_rejects_legacy_review_prediction() -> None:
+    """当前算法必须直接输出二分类预测；旧 REVIEW 哨兵值不做兼容回退。"""
+    try:
+        AlgorithmInstance.model_validate(
+            {"position": 1, "prediction": "REVIEW", "review_required": False}
+        )
+    except ValidationError:
+        return
+    raise AssertionError("旧 REVIEW 哨兵值不应被当前算法协议接受")
 
 
 def test_vendored_judge_and_visualize_handles_empty_tube_and_vis_tubes_dir(
@@ -649,6 +603,7 @@ def test_match_instances_to_tubes_prefers_explicit_tube_instance() -> None:
                 tube_instance=7,
                 orig_instance=3,
                 prediction="negative",
+                review_required=False,
                 score=0.298,
                 x_center=1248.9,
             ),
@@ -657,6 +612,7 @@ def test_match_instances_to_tubes_prefers_explicit_tube_instance() -> None:
                 tube_instance=5,
                 orig_instance=7,
                 prediction="negative",
+                review_required=False,
                 score=0.3796,
                 x_center=756.8,
             ),

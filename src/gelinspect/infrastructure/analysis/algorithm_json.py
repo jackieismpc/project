@@ -15,6 +15,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import cv2
 import numpy as np
@@ -64,8 +65,8 @@ class AlgorithmInstance(BaseModel):
     flatness_score: float | None = None
     score: float | None = None
     t2_instance: int | None = None
-    prediction: str
-    review_required: bool = False
+    prediction: Literal["positive", "negative"]
+    review_required: bool
     note: str | None = None
     mask_path: str | None = None
     x_center: float | None = None
@@ -605,21 +606,15 @@ def convert_instance_to_tube_analysis(
     elif is_dual_frame:
         extra["frame_pair_mode"] = "post_flip_span"
     score = min(1.0, max(0.0, float(instance.score))) if instance.score is not None else None
-    pred = instance.prediction.strip().lower()
-    unknown_pred = False
+    pred = instance.prediction
     if pred == "positive":
         mapped_state: GelState | None = GelState.FULLY_GELLED
         effective_review_required = instance.review_required
     elif pred == "negative":
         mapped_state = GelState.NOT_GELLED
         effective_review_required = instance.review_required
-    elif pred == "review":
-        mapped_state = GelState.PARTIALLY_GELLED if score is not None else None
-        effective_review_required = True
     else:
-        mapped_state = None
-        effective_review_required = True
-        unknown_pred = True
+        raise ValueError(f"算法 prediction 必须为 positive 或 negative：{instance.prediction!r}")
 
     has_tube_mask = tube_before_raw is not None or tube_after_raw is not None
     if missing_before and missing_after and not has_tube_mask:
@@ -673,29 +668,6 @@ def convert_instance_to_tube_analysis(
         centroid_after=centroid_after,
         extra=extra,
     )
-
-    if unknown_pred:
-        return TubeAnalysis(
-            tube_no=tube_no,
-            status=TubeAnalysisStatus.LOW_QUALITY,
-            state=None,
-            score=score,
-            review_required=True,
-            features=features,
-            masks=masks,
-            message=instance.note or f"未知算法预测：{instance.prediction}",
-        )
-    if pred == "review" and mapped_state is None:
-        return TubeAnalysis(
-            tube_no=tube_no,
-            status=TubeAnalysisStatus.LOW_QUALITY,
-            state=None,
-            score=None,
-            review_required=True,
-            features=features,
-            masks=masks,
-            message=instance.note or "无法计算判读得分，需人工复核",
-        )
 
     return TubeAnalysis(
         tube_no=tube_no,
