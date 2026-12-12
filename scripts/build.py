@@ -401,6 +401,10 @@ def install_data(app_dir: Path, staging: Path) -> None:
     data_dir.mkdir(exist_ok=True)
     (data_dir / ".keep").touch()
     config = {key: value for key, value in DEFAULT_CONFIG.items() if key != "data_dir"}
+    if sys.platform == "win32":
+        # Resolve the default from the executable bundle location at runtime so
+        # a portable folder can be moved without retaining the build machine path.
+        config["data_dir"] = RUNTIME_DATA_DIRECTORY
     config["security"] = {"key_protection": "auto", "integrity_check": True}
     import yaml
 
