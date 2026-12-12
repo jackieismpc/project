@@ -338,7 +338,7 @@ class SettingsPage(QWidget):
         self.runtime_profile_label = Label("", "lab")
         self.runtime_profile_box = QComboBox()
         self.runtime_profile_box.setMinimumHeight(44)
-        for profile_value in ("production", "simulation", "inspection_replay", "custom"):
+        for profile_value in ("production", "custom"):
             self.runtime_profile_box.addItem("", profile_value)
         self.runtime_profile_box.currentIndexChanged.connect(self._on_runtime_profile_changed)
         self.runtime_card.body.addWidget(self.runtime_profile_label)
@@ -582,7 +582,7 @@ class SettingsPage(QWidget):
         )
 
     def _current_runtime(self) -> tuple[str, str, str]:
-        profile = str(self.runtime_profile_box.currentData() or "simulation")
+        profile = str(self.runtime_profile_box.currentData() or "production")
         config_path = self.runtime_paths["config_path"].text() if profile == "custom" else ""
         data_dir = self.runtime_paths["data_dir"].text()
         return (profile, config_path, data_dir)
@@ -634,7 +634,7 @@ class SettingsPage(QWidget):
                 self._fill(self._saved_draft)
                 profile, config_path, data_dir = self._saved_runtime
                 idx = self.runtime_profile_box.findData(profile)
-                self.runtime_profile_box.setCurrentIndex(idx if idx >= 0 else 1)
+                self.runtime_profile_box.setCurrentIndex(idx if idx >= 0 else 0)
                 self.runtime_custom_row.setVisible(profile == "custom")
                 self.runtime_paths["config_path"].setText(config_path)
                 self.runtime_paths["data_dir"].setText(data_dir)
@@ -792,11 +792,11 @@ class SettingsPage(QWidget):
 
     def _fill_runtime_selection(self) -> None:
         selection = self._services.settings.runtime_selection()
-        profile = selection.get("profile", "simulation")
+        profile = selection.get("profile", "production")
         self._loading_settings = True
         try:
             index = self.runtime_profile_box.findData(profile)
-            self.runtime_profile_box.setCurrentIndex(index if index >= 0 else 1)
+            self.runtime_profile_box.setCurrentIndex(index if index >= 0 else 0)
             self.runtime_custom_row.setVisible(self.runtime_profile_box.currentData() == "custom")
             self.runtime_paths["config_path"].setText(selection.get("config_path", ""))
             self.runtime_paths["data_dir"].setText(selection.get("data_dir", ""))
@@ -1000,7 +1000,7 @@ class SettingsPage(QWidget):
         if self._locked:
             self._runtime_error(self.tr("实验正在运行，不能切换启动配置或数据目录。"))
             return False
-        profile = str(self.runtime_profile_box.currentData() or "simulation")
+        profile = str(self.runtime_profile_box.currentData() or "production")
         config_path = self.runtime_paths["config_path"].text() if profile == "custom" else ""
         data_dir = self.runtime_paths["data_dir"].text()
         current = self._services.settings.runtime_selection()
@@ -1271,8 +1271,6 @@ class SettingsPage(QWidget):
         for index, text in enumerate(
             (
                 self.tr("生产模式"),
-                self.tr("模拟模式"),
-                self.tr("真实数据模拟展示"),
                 self.tr("其他（导入自定义配置）"),
             )
         ):

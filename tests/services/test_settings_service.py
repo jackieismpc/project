@@ -483,13 +483,13 @@ def test_runtime_path_selection_is_authorized_validated_and_persisted(
 
     context.settings.save_runtime_selection(
         admin(context),
-        profile="simulation",
+        profile="custom",
         config_path=str(config_file),
         data_dir=str(target_data),
     )
     persisted = json.loads(selection.read_text(encoding="utf-8"))
     assert persisted == {
-        "profile": "simulation",
+        "profile": "custom",
         "config_path": str(config_file.resolve()),
         "data_dir": str(target_data.resolve()),
     }
@@ -505,9 +505,9 @@ def test_explicitly_saving_effective_runtime_paths_persists_them_without_prior_s
     selection = tmp_path / "stable" / "runtime-selection.json"
     monkeypatch.setattr(context.settings, "_runtime_selection_path", selection)
     effective = context.config
-    preset = preset_config_path(RuntimeProfile.SIMULATION)
+    preset = preset_config_path(RuntimeProfile.PRODUCTION)
     values = {
-        "profile": "simulation",
+        "profile": "production",
         "config_path": str(preset) if preset is not None and preset.is_file() else "",
         "data_dir": str(effective.data_dir),
     }
@@ -543,7 +543,7 @@ def test_runtime_path_selection_rejects_bad_paths_and_running_experiment(
     )
     with pytest.raises(ServiceError) as caught:
         context.settings.save_runtime_selection(
-            admin(context), profile="simulation", config_path="", data_dir=str(target_data)
+            admin(context), profile="production", config_path="", data_dir=str(target_data)
         )
     assert caught.value.code is ServiceErrorCode.SETTINGS_BUSY
 
@@ -567,14 +567,14 @@ def test_runtime_selection_ignores_paths_that_no_longer_exist(
         encoding="utf-8",
     )
     effective = context.settings.runtime_selection()
-    assert effective["profile"] == "simulation"  # 自定义配置没了，回落默认预设
-    assert Path(effective["config_path"]) == preset_config_path(RuntimeProfile.SIMULATION)
+    assert effective["profile"] == "production"  # 自定义配置没了，回落默认预设
+    assert Path(effective["config_path"]) == preset_config_path(RuntimeProfile.PRODUCTION)
     assert effective["data_dir"] == str(context.config.data_dir)
     assert not context.settings.runtime_selection_is_saved(effective)
 
     # 只切换运行模式时不再被这条死记录拦住。
     context.settings.save_runtime_selection(
-        admin(context), profile="simulation", config_path="", data_dir=effective["data_dir"]
+        admin(context), profile="production", config_path="", data_dir=effective["data_dir"]
     )
     persisted = json.loads(selection.read_text(encoding="utf-8"))
     assert persisted["data_dir"] == str(context.config.data_dir)

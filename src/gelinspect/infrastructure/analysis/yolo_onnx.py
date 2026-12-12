@@ -78,7 +78,7 @@ class SegmentConfig(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
-    conf: float = Field(default=0.7, gt=0.0, le=1.0)
+    conf: float = Field(default=0.65, gt=0.0, le=1.0)
     nms_iou: float = Field(default=0.7, gt=0.0, le=1.0)
     iou_dup_thres: float = Field(default=0.7, gt=0.0, le=1.0)
     min_area_ratio: float = Field(default=0.0005, ge=0.0, le=1.0)

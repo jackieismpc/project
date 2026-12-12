@@ -17,7 +17,7 @@ reverse_x: false
 # max_slot_x_dist: 80.0      # 可选：grid 模式单孔最大允许横向偏差（像素）
 
 segment:
-  conf: 0.7
+  conf: 0.65
   nms_iou: 0.7
   iou_dup_thres: 0.7
   min_area_ratio: 0.0005

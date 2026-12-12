@@ -620,3 +620,94 @@ def test_match_instances_to_tubes_prefers_explicit_tube_instance() -> None:
     matched = match_instances_to_tubes(img_res, sample_corr)
     assert matched[4][1] is not None and matched[4][1].prediction == "negative"
     assert matched[5][1] is not None and matched[5][1].prediction == "negative"
+
+
+def test_extract_thresholds_default_margin_is_0_005() -> None:
+    thr = extract_thresholds(AlgorithmSummary(score_threshold=0.6))
+    assert thr is not None
+    assert thr.not_gelled_max == pytest.approx(0.595)
+    assert thr.fully_gelled_min == pytest.approx(0.605)
+
+
+def test_match_instances_to_tubes_keeps_unlinked_gel_instance() -> None:
+    from gelinspect.infrastructure.analysis.algorithm_json import (
+        SampleTubeCorrespondence,
+        TubeCorrespondenceEntry,
+        TubeFrameMatch,
+        match_instances_to_tubes,
+    )
+
+    sample_corr = SampleTubeCorrespondence(
+        stem="s1",
+        status="matched",
+        tubes=[
+            TubeCorrespondenceEntry(
+                position=1,
+                t0=TubeFrameMatch(instance=0, x_center=100.0, mask_path="a.png"),
+                t2=TubeFrameMatch(instance=0, x_center=100.0, mask_path="b.png"),
+            )
+        ],
+    )
+    img_res = AlgorithmImageResult(
+        stem="s1",
+        instances=[
+            AlgorithmInstance(
+                position=1,
+                tube_instance=0,
+                orig_instance=0,
+                prediction="positive",
+                review_required=False,
+            ),
+            AlgorithmInstance(
+                position=2,
+                tube_instance=None,
+                orig_instance=1,
+                prediction="negative",
+                review_required=True,
+            ),
+        ],
+    )
+    matched = match_instances_to_tubes(img_res, sample_corr)
+    assert 1 in matched and matched[1][1] is not None and matched[1][1].prediction == "positive"
+    assert 2 in matched and matched[2][0] is None and matched[2][1] is not None
+    assert matched[2][1].review_required is True
+
+
+def test_convert_instance_populates_three_feature_score_terms(tmp_path: Path) -> None:
+    masks_dir = tmp_path / "masks"
+    masks_dir.mkdir()
+    mask = np.zeros((40, 40), dtype=np.uint8)
+    mask[10:30, 10:30] = 255
+    cv2.imwrite(str(masks_dir / "s1_t0_tube_inst0.png"), mask)
+    cv2.imwrite(str(masks_dir / "s1_t2_tube_inst0.png"), mask)
+    cv2.imwrite(str(masks_dir / "s1_t0_gel_inst0.png"), mask)
+    cv2.imwrite(str(masks_dir / "s1_t2_gel_inst0.png"), mask)
+    inst = AlgorithmInstance(
+        position=1,
+        tube_instance=0,
+        orig_instance=0,
+        t2_instance=0,
+        gel_area=400,
+        fill_ratio_t0=0.1,
+        height_norm_t2=0.5,
+        curvature_t2=0.05,
+        fill_score=1.0,
+        height_score=1.0,
+        flatness_score=0.6667,
+        score=0.8667,
+        prediction="positive",
+        review_required=False,
+    )
+    img_res = AlgorithmImageResult(stem="s1", instances=[inst])
+    tube = convert_instance_to_tube_analysis(
+        1,
+        inst,
+        run_dir=tmp_path,
+        image_result=img_res,
+        target_shape=(40, 40),
+    )
+    assert tube.score_terms is not None
+    assert set(tube.score_terms) == {"fill_ratio_t0", "height_norm_t2", "curvature_t2"}
+    assert tube.score_terms["fill_ratio_t0"].weight == pytest.approx(0.2)
+    assert tube.score_terms["height_norm_t2"].weight == pytest.approx(0.4)
+    assert tube.score_terms["curvature_t2"].weight == pytest.approx(0.4)

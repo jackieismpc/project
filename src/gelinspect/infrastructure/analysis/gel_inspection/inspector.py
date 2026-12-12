@@ -301,7 +301,11 @@ class GelInspector:
                 "score": float(row["score"]) if row["score"] != "" and row["score"] is not None else None,
                 "t2_instance": int(row["t2_instance"]) if row["t2_instance"] != "" else None,
                 "prediction": row["prediction"],
-                "review_required": row["review_required"] == "True",
+                "review_required": (
+                    row["review_required"]
+                    if isinstance(row["review_required"], bool)
+                    else str(row["review_required"]).strip().lower() == "true"
+                ),
                 "note": row["reason"],
                 "mask_path": str(
                     self.mask_dir / f"{stem}_t0_gel_inst{row['t0_instance']}.png"

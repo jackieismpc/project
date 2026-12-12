@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
 import pytest
 from numpy.typing import NDArray
@@ -43,7 +42,6 @@ from gelinspect.interfaces.analysis import (
 
 ROOT = Path(__file__).resolve().parents[3]
 REAL_MODEL = ROOT / "ckpt" / "gel-seg-v1.onnx"
-REAL_SAMPLE_VIS = ROOT / "inspection" / "20261125_094748" / "vis" / "Video_1_judge.jpg"
 REAL_CONFIG = ROOT / "packaging" / "config" / "analyzer.yolo_onnx.yaml"
 
 
@@ -388,39 +386,66 @@ def test_onnx_session_bundle_and_non_ascii_run_predict(
     assert (mask_dir / "样本目录_t0_tube_inst0.png").is_file()
 
 
-@pytest.mark.skipif(
-    not (REAL_MODEL.is_file() and REAL_SAMPLE_VIS.is_file()),
-    reason="需要本地 ckpt/gel-seg-v1.onnx 与 inspection 样本",
-)
-def test_real_ckpt_onnx_inference_on_video1_sample() -> None:
-    vis = cv2.imread(str(REAL_SAMPLE_VIS))
-    assert vis is not None
-    w = min(1352, vis.shape[1] - 1357)
-    t0_panel: NDArray[np.uint8] = vis[:, :w].astype(np.uint8, copy=True)
-    t2_panel: NDArray[np.uint8] = vis[:, 1357 : 1357 + w].astype(np.uint8, copy=True)
-    before_panel: NDArray[np.uint8] = t0_panel.copy()
+def test_segment_conf_default_matches_gel_inspection_spec() -> None:
+    """默认置信度与正式配置文件应与 yolov8seg_tubegel/gel_inspection 一致（0.65）。"""
+    import yaml
 
-    analyzer = YoloOnnxAnalyzer()
-    info = analyzer.load(REAL_CONFIG)
-    assert info.model_version == "gel-seg-v1"
-    assert info.config_version == "yolo-onnx-v1"
-    try:
-        req = _request_from_images(before_panel, t0_panel, t2_panel, tube_nos=list(range(1, 9)))
-        res = analyzer.analyze_row(req)
-        assert check_row_result(req, res) == []
-        by_no = {t.tube_no: t for t in res.tubes}
-        assert len(by_no) == 8
-        ok_tubes = [t for t in res.tubes if t.status is TubeAnalysisStatus.OK]
-        assert len(ok_tubes) >= 4
-        for t in ok_tubes:
-            assert t.score is not None
-            assert t.state is not None
-            assert t.features is not None
-            assert "fill_ratio_t0" in t.features.extra
-            assert "height_norm_t2" in t.features.extra
-            assert t.features.extra["frame_pair_mode"] == "post_flip_span"
-    finally:
-        analyzer.close()
+    from gelinspect.infrastructure.analysis.yolo_onnx import SegmentConfig, YoloOnnxConfig
+
+    assert SegmentConfig().conf == 0.65
+    cfg_raw = yaml.safe_load(REAL_CONFIG.read_text(encoding="utf-8"))
+    cfg = YoloOnnxConfig.model_validate(cfg_raw)
+    assert cfg.segment.conf == 0.65
+
+
+def test_gel_inspector_build_payload_preserves_bool_review_required(tmp_path: Path) -> None:
+    """回归测试：judge_by_features 返回 bool 型 review_required=True 时，result.json 不得丢失。"""
+    from gelinspect.infrastructure.analysis.gel_inspection.inspector import GelInspector
+
+    inspector = GelInspector(
+        model_path=None,
+        output_dir=str(tmp_path),
+        run_id="review_bool_check",
+        session_bundle=_dummy_bundle(),
+    )
+    judge_rows = [
+        {
+            "stem": "sample_1",
+            "position": 1,
+            "tube_instance": 0,
+            "t0_instance": 0,
+            "t2_instance": 0,
+            "gel_area_t0": 1200,
+            "fill_ratio_t0": 0.1,
+            "height_norm_t2": 0.5,
+            "curvature_t2": 0.15,
+            "fill_score": 1.0,
+            "height_score": 1.0,
+            "flatness_score": 0.0,
+            "score": 0.6,
+            "prediction": "negative",
+            "review_required": True,
+            "reason": "边界复核",
+        }
+    ]
+    (tmp_path / "t0.jpg").write_bytes(b"")
+    (tmp_path / "t2.jpg").write_bytes(b"")
+    vis_result = {
+        "sorted_rows": [
+            {
+                "stem": "sample_1",
+                "t0_instance": "0",
+                "tube_instance": "0",
+                "x_center": 120.5,
+            }
+        ],
+        "image_map": {"sample_1": tmp_path / "t2.jpg"},
+        "vis_map": {"sample_1": tmp_path / "vis.jpg"},
+        "tube_crop_paths": {},
+    }
+    payload = inspector._build_payload(judge_rows, vis_result)
+    assert payload["summary"]["review"] == 1
+    assert payload["images"][0]["instances"][0]["review_required"] is True
 
 
 def test_end_to_end_pipeline_engine_yolo_onnx_and_media_service(

@@ -49,8 +49,6 @@ class RuntimeProfile(StrEnum):
     """启动配置预设模式。"""
 
     PRODUCTION = "production"
-    SIMULATION = "simulation"
-    INSPECTION_REPLAY = "inspection_replay"
     CUSTOM = "custom"
 
 
@@ -223,36 +221,21 @@ def preset_config_path(profile: RuntimeProfile, *, mode: RunMode | None = None) 
     resolved_mode = mode or run_mode()
     root = app_root(resolved_mode)
     if resolved_mode is RunMode.PACKAGED:
-        mapping = {
-            RuntimeProfile.PRODUCTION: root / "config" / "production.yaml",
-            RuntimeProfile.SIMULATION: root / "config" / "gelinspect.yaml",
-            RuntimeProfile.INSPECTION_REPLAY: root / "config" / "config.inspection.yaml",
-        }
-    else:
-        mapping = {
-            RuntimeProfile.PRODUCTION: root / "packaging" / "config" / "production.yaml",
-            RuntimeProfile.SIMULATION: root / "simulation" / "config.example.yaml",
-            RuntimeProfile.INSPECTION_REPLAY: root / "simulation" / "config.inspection.yaml",
-        }
-    return mapping[profile]
+        return root / "config" / "production.yaml"
+    return root / "packaging" / "config" / "production.yaml"
 
 
 def detect_runtime_profile(
     config_path: Path | None, *, mode: RunMode | None = None
 ) -> RuntimeProfile:
-    """根据配置文件路径识别所属的预设模式；未指定时为 SIMULATION，不匹配时为 CUSTOM。"""
+    """根据配置文件路径识别所属的预设模式；未指定时为 PRODUCTION，不匹配时为 CUSTOM。"""
     if config_path is None:
-        return RuntimeProfile.SIMULATION
+        return RuntimeProfile.PRODUCTION
     resolved_mode = mode or run_mode()
     target = config_path.expanduser().resolve()
-    for profile in (
-        RuntimeProfile.PRODUCTION,
-        RuntimeProfile.SIMULATION,
-        RuntimeProfile.INSPECTION_REPLAY,
-    ):
-        preset = preset_config_path(profile, mode=resolved_mode)
-        if preset is not None and preset.resolve() == target:
-            return profile
+    preset = preset_config_path(RuntimeProfile.PRODUCTION, mode=resolved_mode)
+    if preset is not None and preset.resolve() == target:
+        return RuntimeProfile.PRODUCTION
     return RuntimeProfile.CUSTOM
 
 

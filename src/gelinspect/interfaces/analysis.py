@@ -15,7 +15,7 @@ import numpy as np
 from pydantic import AwareDatetime, Field, model_validator
 
 from gelinspect.domain.enums import GelState, TubeAnalysisStatus
-from gelinspect.domain.judgment import SCORE_FEATURES
+from gelinspect.domain.judgment import ALGO_SCORE_FEATURES, SCORE_FEATURES
 from gelinspect.domain.plate import HOLES_PER_ROW, ROW_COUNT, TUBE_COUNT, tube_to_position
 from gelinspect.interfaces._base import BgrImage, BinaryMask, ContractModel
 
@@ -380,7 +380,8 @@ class TubeAnalysis(ContractModel):
         if self.status in _MESSAGE_REQUIRED and not self.message:
             raise ValueError(f"{self.status.value} 状态必须给出 message")
         if self.score_terms is not None:
-            unknown = sorted(set(self.score_terms) - set(SCORE_FEATURES))
+            allowed_features = set(SCORE_FEATURES) | set(ALGO_SCORE_FEATURES)
+            unknown = sorted(set(self.score_terms) - allowed_features)
             if unknown:
                 raise ValueError(f"score_terms 有未知的特征：{unknown}")
             if self.score is None:

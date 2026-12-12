@@ -23,8 +23,15 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from gelinspect.domain.enums import GelState, TubeAnalysisStatus
+from gelinspect.infrastructure.analysis.gel_inspection.judge_by_features import (
+    FILL_WEIGHT,
+    FLATNESS_WEIGHT,
+    HEIGHT_WEIGHT,
+    SCORE_REVIEW_BUFFER,
+)
 from gelinspect.interfaces.analysis import (
     GelFeatures,
+    ScoreTerm,
     StateThresholds,
     TubeAnalysis,
     TubeMasks,
@@ -309,7 +316,7 @@ def synthesize_fallback_tube_mask(gel_mask: Uint8Array) -> Uint8Array:
 
 
 def extract_thresholds(
-    summary: AlgorithmSummary, *, review_margin: float = 0.01
+    summary: AlgorithmSummary, *, review_margin: float = SCORE_REVIEW_BUFFER
 ) -> StateThresholds | None:
     """从 ``summary.score_threshold`` 提取三态判定阈值。"""
     thr = summary.score_threshold
@@ -375,17 +382,29 @@ def match_instances_to_tubes(
     tube_idx_by_t0_inst = {
         tube.t0.instance: t_idx for t_idx, tube in enumerate(tubes) if tube.t0 is not None
     }
+    unmatched_instances: list[AlgorithmInstance] = []
     for inst in instances:
         if inst.tube_instance is None:
+            unmatched_instances.append(inst)
             continue
         t_idx = tube_idx_by_t0_inst.get(inst.tube_instance)
         if t_idx is not None and t_idx not in used_tubes:
             used_tubes.add(t_idx)
             matched_inst_by_tube[t_idx] = inst
+        else:
+            unmatched_instances.append(inst)
 
-    return {
+    matched: dict[int, tuple[TubeCorrespondenceEntry | None, AlgorithmInstance | None]] = {
         tube.position: (tube, matched_inst_by_tube.get(t_idx)) for t_idx, tube in enumerate(tubes)
     }
+    next_pos = max(matched, default=0) + 1
+    for inst in unmatched_instances:
+        pos = inst.position if inst.position not in matched else next_pos
+        while pos in matched:
+            pos += 1
+        matched[pos] = (None, inst)
+        next_pos = max(next_pos, pos + 1)
+    return matched
 
 
 def _build_extra_features(
@@ -609,6 +628,26 @@ def convert_instance_to_tube_analysis(
         extra=extra,
     )
 
+    score_terms: dict[str, ScoreTerm] | None = None
+    if (
+        score is not None
+        and instance.fill_score is not None
+        and instance.height_score is not None
+        and instance.flatness_score is not None
+    ):
+        fill_norm = min(1.0, max(0.0, float(instance.fill_score)))
+        height_norm = min(1.0, max(0.0, float(instance.height_score)))
+        flat_norm = min(1.0, max(0.0, float(instance.flatness_score)))
+        weighted_sum = (
+            FILL_WEIGHT * fill_norm + HEIGHT_WEIGHT * height_norm + FLATNESS_WEIGHT * flat_norm
+        )
+        if abs(weighted_sum - score) <= 1e-3:
+            score_terms = {
+                "fill_ratio_t0": ScoreTerm(weight=FILL_WEIGHT, normalized=fill_norm),
+                "height_norm_t2": ScoreTerm(weight=HEIGHT_WEIGHT, normalized=height_norm),
+                "curvature_t2": ScoreTerm(weight=FLATNESS_WEIGHT, normalized=flat_norm),
+            }
+
     return TubeAnalysis(
         tube_no=tube_no,
         status=TubeAnalysisStatus.OK,
@@ -618,4 +657,5 @@ def convert_instance_to_tube_analysis(
         features=features,
         masks=masks,
         message=instance.note,
+        score_terms=score_terms,
     )

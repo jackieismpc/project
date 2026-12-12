@@ -256,12 +256,8 @@ def resolve_runtime_paths(
             selected_config: Path | None = config_path
         else:
             raw_profile = selection.get("profile")
-            if isinstance(raw_profile, str) and raw_profile in (
-                RuntimeProfile.PRODUCTION.value,
-                RuntimeProfile.SIMULATION.value,
-                RuntimeProfile.INSPECTION_REPLAY.value,
-            ):
-                preset = preset_config_path(RuntimeProfile(raw_profile))
+            if raw_profile == RuntimeProfile.PRODUCTION.value:
+                preset = preset_config_path(RuntimeProfile.PRODUCTION)
                 selected_config = (
                     preset
                     if preset is not None and preset.is_file()

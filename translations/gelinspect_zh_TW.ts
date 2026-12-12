@@ -4190,14 +4190,6 @@
         <translation>生產模式</translation>
     </message>
     <message>
-        <source>模拟模式</source>
-        <translation>模擬模式</translation>
-    </message>
-    <message>
-        <source>真实数据模拟展示</source>
-        <translation>真實資料模擬展示</translation>
-    </message>
-    <message>
         <source>其他（导入自定义配置）</source>
         <translation>其他（匯入自訂設定）</translation>
     </message>
@@ -5215,6 +5207,22 @@
     <message>
         <source>机器判读 · {algo}</source>
         <translation>機器判讀 · {algo}</translation>
+    </message>
+    <message>
+        <source>阴性 ≤ 0.60 · 阳性 &gt; 0.60 · 复核带 [{low}, {high}]</source>
+        <translation>陰性 ≤ 0.60 · 陽性 &gt; 0.60 · 覆核帶 [{low}, {high}]</translation>
+    </message>
+    <message>
+        <source>初始占比</source>
+        <translation>初始佔比</translation>
+    </message>
+    <message>
+        <source>高度归一化</source>
+        <translation>高度歸一化</translation>
+    </message>
+    <message>
+        <source>下缘曲率</source>
+        <translation>下緣曲率</translation>
     </message>
     <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>

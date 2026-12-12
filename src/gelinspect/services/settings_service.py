@@ -296,12 +296,7 @@ class InstrumentSettingsService:
         self._runtime_selection_path = runtime_selection_file()
 
     def _default_runtime_profile(self) -> RuntimeProfile:
-        backend = self._base.analysis.backend
-        if "yolo_onnx" in backend:
-            return RuntimeProfile.PRODUCTION
-        if "inspection_replay" in backend:
-            return RuntimeProfile.INSPECTION_REPLAY
-        return RuntimeProfile.SIMULATION
+        return RuntimeProfile.PRODUCTION
 
     def runtime_selection(self) -> dict[str, str]:
         """读取已暂存的启动路径；记录异常时回到当前生效配置。

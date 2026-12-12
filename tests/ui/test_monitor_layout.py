@@ -208,7 +208,7 @@ def test_tube_detail_page_shows_t0_t2_captions_for_post_flip_span_mode(
     assert detail._side_title(is_left=False) == "翻转后 t2"
 
 
-def test_tube_detail_page_shows_t_pre_t0_for_gel_inspection_mode(
+def test_tube_detail_page_shows_t_pre_t2_for_gel_inspection_mode(
     qapp: QApplication, fast_window: MainWindow, fast_context: AppContext, tmp_path: Path
 ) -> None:
     from typing import Any
@@ -237,13 +237,13 @@ def test_tube_detail_page_shows_t_pre_t0_for_gel_inspection_mode(
     crop_dir = tmp_path / "tubes" / "tube_01"
     crop_dir.mkdir(parents=True)
     t_pre_path = crop_dir / "t_pre.jpg"
-    t0_path = crop_dir / "t0.jpg"
+    t2_path = crop_dir / "t2.jpg"
     cv2.imwrite(str(t_pre_path), np.full((120, 40, 3), 70, dtype=np.uint8))
-    cv2.imwrite(str(t0_path), np.full((120, 40, 3), 150, dtype=np.uint8))
+    cv2.imwrite(str(t2_path), np.full((120, 40, 3), 150, dtype=np.uint8))
 
     features: dict[str, Any] = {
         "flip_angle_deg": 180.0,
-        "crop_paths": {"t_pre": str(t_pre_path), "t0": str(t0_path)},
+        "crop_paths": {"t_pre": str(t_pre_path), "t2": str(t2_path)},
         "extra": {"frame_pair_mode": "gel_inspection"},
     }
     result = TubeResult(
@@ -268,9 +268,9 @@ def test_tube_detail_page_shows_t_pre_t0_for_gel_inspection_mode(
     assert wait_for(qapp, lambda: detail.images is not None)
     settle(qapp)
     assert "翻转前 t_pre" in detail.before_caption.text()
-    assert "翻转后 t0" in detail.after_caption.text()
-    assert "t_pre" in detail.sequence_caption.text() and "t0" in detail.sequence_caption.text()
+    assert "翻转后 t2" in detail.after_caption.text()
+    assert "t_pre" in detail.sequence_caption.text() and "t2" in detail.sequence_caption.text()
     assert detail._side_title(is_left=True) == "翻转前 t_pre"
-    assert detail._side_title(is_left=False) == "翻转后 t0"
+    assert detail._side_title(is_left=False) == "翻转后 t2"
     assert len(detail.images.sequence_before) == 3  # type: ignore[union-attr]
     assert len(detail.images.sequence_after) == 3  # type: ignore[union-attr]

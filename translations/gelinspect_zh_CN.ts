@@ -4190,14 +4190,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>模拟模式</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>真实数据模拟展示</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>其他（导入自定义配置）</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5212,6 +5204,22 @@
     </message>
     <message>
         <source>机器判读 · {algo}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>阴性 ≤ 0.60 · 阳性 &gt; 0.60 · 复核带 [{low}, {high}]</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>初始占比</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>高度归一化</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>下缘曲率</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

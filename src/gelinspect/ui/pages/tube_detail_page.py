@@ -37,7 +37,6 @@ from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.errors import ServiceError
 from gelinspect.services.media_service import TubeImages
 from gelinspect.services.monitor_service import ExperimentView, TubeRow
-from gelinspect.services.runtime_paths import RunMode, run_mode
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.labels import (
     describe_auth_error,
@@ -735,10 +734,7 @@ class TubeDetailPage(QWidget):
         self._images = images
         self._apply_images_to_views()
         warning = warning_text(images.warnings)
-        if (
-            run_mode() is RunMode.REPOSITORY
-            and _correspondence_status(self._result()) == "count_mismatch"
-        ):
+        if _correspondence_status(self._result()) == "count_mismatch":
             mismatch = self.tr("三帧检测到试管数量不一致，请结合整排图像与录像复核")
             warning = f"{warning}；{mismatch}" if warning else mismatch
         self.image_warning.setText(warning)
@@ -863,13 +859,21 @@ class TubeDetailPage(QWidget):
         self.score_bar.set_thresholds(basis.thresholds)
         self.score_value.setText(number(result.score, 2))
         if basis.thresholds is not None:
-            self.zone_label.setText(
-                self.tr("未凝固 ≤ {low} · 部分凝固 · 完全凝固 ≥ {high}").format(
-                    low=f"{basis.thresholds.not_gelled_max:g}",
-                    high=f"{basis.thresholds.fully_gelled_min:g}",
+            if gel_inspection_mode:
+                self.zone_label.setText(
+                    self.tr("阴性 ≤ 0.60 · 阳性 > 0.60 · 复核带 [{low}, {high}]").format(
+                        low=f"{basis.thresholds.not_gelled_max:g}",
+                        high=f"{basis.thresholds.fully_gelled_min:g}",
+                    )
                 )
-            )
-        self.zone_label.setVisible(basis.thresholds is not None)
+            else:
+                self.zone_label.setText(
+                    self.tr("未凝固 ≤ {low} · 部分凝固 · 完全凝固 ≥ {high}").format(
+                        low=f"{basis.thresholds.not_gelled_max:g}",
+                        high=f"{basis.thresholds.fully_gelled_min:g}",
+                    )
+                )
+        self.zone_label.setVisible(False)
         self._render_judgment(result, basis)
 
     def _feature_names(self) -> dict[str, str]:
@@ -878,6 +882,9 @@ class TubeDetailPage(QWidget):
             "delta_s": self.tr("质心偏移 Δs"),
             "sigma_area": self.tr("面积波动 σ_A"),
             "sigma_axial": self.tr("位置波动 σ_s"),
+            "fill_ratio_t0": self.tr("初始占比"),
+            "height_norm_t2": self.tr("高度归一化"),
+            "curvature_t2": self.tr("下缘曲率"),
         }
 
     def _render_judgment(

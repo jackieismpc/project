@@ -58,13 +58,13 @@ uv run python scripts/build.py
 uv run python scripts/build.py --demo-data-dir /absolute/demo-data
 ```
 
-自定义配置为完整配置，不与默认替代后端隐式合并。发行构建及产物验证须在目标交付平台执行。构建采用Nuitka目录模式：Windows输出EXE目录及ZIP，macOS输出APP及DMG（无hdiutil时为ZIP）；构建报告为`dist/build-report.json`。配置样例在`simulation/config.example.yaml`、`simulation/config.inspection.yaml`（本地`inspection/`真实算法样本回放）、`packaging/config/production.yaml`（海康相机 + `yolo_onnx` 真实推理生产配置）、`packaging/config/manual_test.yaml`（开发/手动翻转联调配置）、`packaging/config/analyzer.yolo_onnx.yaml` 和 `packaging/config/release.yaml`。生产权重文件需手动放置在运行目录的 `ckpt/gel-seg-v1.onnx`（仓库不跟踪 `ckpt/`；Windows GPU 环境如使用 CUDA 需自行安装 `onnxruntime-gpu`）。`--diagnose` 同时输出海康 MVS SDK 跨平台自动发现状态（`hikvision_sdk`）及 ONNX Runtime / 模型状态（`onnxruntime`、`analysis_backend`、`analysis_model`）。目标平台验证和正式签名状态以未完成任务文档为准。
+自定义配置为完整配置，不与默认替代后端隐式合并。发行构建及产物验证须在目标交付平台执行。构建采用Nuitka目录模式：Windows输出EXE目录及ZIP，macOS输出APP及DMG（无hdiutil时为ZIP）；构建报告为`dist/build-report.json`。配置样例在`simulation/config.example.yaml`、`packaging/config/production.yaml`（海康相机 + `yolo_onnx` 真实推理生产配置）、`packaging/config/manual_test.yaml`（开发/手动翻转联调配置）、`packaging/config/analyzer.yolo_onnx.yaml` 和 `packaging/config/release.yaml`。生产权重文件需手动放置在运行目录的 `ckpt/gel-seg-v1.onnx`（仓库不跟踪 `ckpt/`；Windows GPU 环境如使用 CUDA 需自行安装 `onnxruntime-gpu`）。`--diagnose` 同时输出海康 MVS SDK 跨平台自动发现状态（`hikvision_sdk`）及 ONNX Runtime / 模型状态（`onnxruntime`、`analysis_backend`、`analysis_model`）。目标平台验证和正式签名状态以未完成任务文档为准。
 
 默认后端的接入边界、正式算法／设备／试剂接口需求见[待接入文档](docs/internal-integration-checklist.md)，不能用合成测试证明真实检测准确率和整机节拍。
 
 ### 使用海康相机与 YOLOv8-Seg ONNX 算法运行与打包
 
-该模式使用海康威视 MVS 工业相机取流，默认启用 `video.snapshot.trigger_mode: "video_algorithm"`（每排先录完翻转前静止 → 翻转 → 翻转后静止整段 MP4 再进入复位，避免复位动作混入录像；排间支持 `engine.inter_row_buffer_s` 换排缓冲，并在右侧实时视频窗口显示分阶段操作引导与倒计时），由 `YoloOnnxAnalyzer` 调用 vendored `gel_inspection` 执行视频切帧（`t_pre`/`t0`/`t2`）、ONNX 实例分割（默认 `segment.conf: 0.7`）、按编号/孔位映射（`slot_mapping: position | grid | order`）与三特征判读。离线实拍视频切帧核验与 8 孔中心标定可使用 `uv run python scripts/verify_flip_split.py --video <录像路径>`。
+该模式使用海康威视 MVS 工业相机取流，默认启用 `video.snapshot.trigger_mode: "video_algorithm"`（每排先录完翻转前静止 → 翻转 → 翻转后静止整段 MP4 再进入复位，避免复位动作混入录像；排间支持 `engine.inter_row_buffer_s` 换排缓冲，并在右侧实时视频窗口显示分阶段操作引导与倒计时），由 `YoloOnnxAnalyzer` 调用 vendored `gel_inspection` 执行视频切帧（`t_pre`/`t0`/`t2`）、ONNX 实例分割（默认 `segment.conf: 0.65`）、按编号/孔位映射（`slot_mapping: position | grid | order`）与三特征判读。离线实拍视频切帧核验与 8 孔中心标定可使用 `uv run python scripts/verify_flip_split.py --video <录像路径>`。
 
 1. **前置准备（目标机 / 开发机）**：
    - Windows 优先使用项目内 `sdk/Win64_x64/` 的海康 MVS 运行库，准备方法见 [SDK 说明](sdk/README.md)；Windows 构建自动将其带入发布包。macOS 使用本机 `/Library/Frameworks/MvCameraControl.framework`（已适配 LP64 64 位 `MvGvspPixelType` ABI）；
@@ -84,11 +84,11 @@ uv run python scripts/build.py --demo-data-dir /absolute/demo-data
    uv run gelinspect --config packaging/config/manual_test.yaml --data-dir data
    ```
 
-   > 联调提示：`packaging/config/production.yaml` 按真实实验设了 `engine.incubation_minutes: 60` 与 `time_scale: 1`。开发/联调阶段可直接用 `packaging/config/manual_test.yaml`；若已打包为发行包，请勿直接修改安装目录下的配置文件，以免触发完整性校验。单管详情页的“三帧检测到试管数量不一致”调试提示仅在仓库开发模式（`RunMode.REPOSITORY`）下展示，正式发布包（`RunMode.PACKAGED`）中自动隐藏。
+   > 联调提示：`packaging/config/production.yaml` 按真实实验设了 `engine.incubation_minutes: 60` 与 `time_scale: 1`。开发/联调阶段可直接用 `packaging/config/manual_test.yaml`；若已打包为发行包，请勿直接修改安装目录下的配置文件，以免触发完整性校验。单管详情页在检测到 `count_mismatch`（三帧检测到试管数量不一致）时会提示人工结合整排图像与录像复核。
 
 3. **目标机打包与切换生产配置**：
    - 建议**先放置好 `ckpt/gel-seg-v1.onnx`** 再执行构建。要把演示记录内置到 Windows ZIP，使用 `--demo-data-dir` 指向准备好的 `data/` 目录；构建会复制数据库、图片和视频，在 ZIP 生成前完成。数据库媒体路径必须是相对 `data/` 的路径，构建时会校验路径与文件；运行时默认直接使用 `GelInspect/data/`，无需额外运行路径脚本。未指定该选项时仍生成空数据目录；
-   - 发行包默认以仿真配置启动，切换为生产模式可进入 **设置 → 启动配置与数据目录 → 运行模式**，选择 **生产模式**（或选择 **其他（导入自定义配置）** 并导入自定义 YAML），点击顶部 **保存设置** 后重启；也可命令行直接指定：
+   - 切换或确认运行配置可进入 **设置 → 启动配置与数据目录 → 运行模式**，选择 **生产模式**（或选择 **其他（导入自定义配置）** 并导入自定义 YAML），点击顶部 **保存设置** 后重启；也可命令行直接指定：
 
    ```powershell
    & "C:\...\GelInspect.exe" --config "C:\...\config\production.yaml"
@@ -103,24 +103,6 @@ uv run python scripts/build.py --demo-data-dir "C:\Users\a\Downloads\GelInspect\
 ```
 
 构建完成后，`dist/GelInspect/data/` 和生成的 ZIP 都包含该演示数据库及媒体。Windows 发布版默认以程序旁的 `data/` 作为数据目录，解压后直接启动即可；运行中的数据库、日志和新密钥仍保存在该目录。
-
-### 使用 `inspection/` 真实算法样本回放
-
-> 注意：设置页中的 **“视频输入 → 图片模式”**（`images`）仅用指定文件夹的图片替换摄像头视频帧，判读仍运行默认模拟算法 `MockAnalyzer`；若要同时使用 `inspection/` 中的真实算法结果 JSON、掩码和拼接图进行全流程联调，必须通过配置启用成对的 `InspectionVideoSource` 与 `InspectionReplayAnalyzer`。
->
-> 当前开发阶段，`inspection/` 已临时纳入仓库，并在 `scripts/build.py` 编译打包时自动打包进发布包目录，同时生成 `config/config.inspection.yaml` 供直接切换（正式版本发布前将统一清理）。
-
-1. **源码开发运行**：直接指定回放配置启动：
-
-   ```bash
-   uv run gelinspect --config simulation/config.inspection.yaml
-   ```
-
-2. **编译打包后运行（最简便方式）**：
-   - 打开软件 → 进入 **设置 → 启动配置与数据目录 → 运行模式**，选择 **真实数据模拟展示**，点击顶部 **保存设置**；
-   - 关闭并重启软件，即可直接加载随包打包的 `inspection/` 样本进行全流程联调。
-   - 如需切回默认模拟数据：在设置页将 **运行模式** 改回 **模拟模式**，点击 **保存设置** 后重启。
-   - 也支持命令行直接启动：`& "C:\...\GelInspect.exe" --config "C:\...\config\config.inspection.yaml"`；若需在外部使用独立更新的 `inspection/` 目录，可参考 `simulation/config.inspection.yaml` 在外部新建配置文件并将 `analysis.options.inspection_dir` 与 `video.options.inspection_dir` 指向该目录（**不要**直接修改安装目录下的文件，以免触发完整性校验）。
 
 ## 当前操作约定
 

@@ -199,7 +199,7 @@ def check_judgment(
     guide = detail.open_guide()
     settle(qapp)
     assert guide.isVisible()
-    assert [r[1] for r in guide.mapping_rows] == ["阳性", "待复核", "阴性"]
+    assert [r[1] for r in guide.mapping_rows] == ["阳性", "阴性"]
     guide.close()
     settle(qapp)
 
@@ -211,7 +211,7 @@ def test_default_judgment_guide_maps_partially_gelled_to_positive(qapp: QApplica
     from gelinspect.ui.widgets.label import Label
 
     guide = JudgmentGuideDialog(GelStateMapping())
-    assert [r[1] for r in guide.mapping_rows] == ["阳性", "阳性", "阴性"]
+    assert [r[1] for r in guide.mapping_rows] == ["阳性", "阴性"]
     body_text = "\n".join(lbl.text() for lbl in guide.findChildren(Label))
     for keyword in (
         "fill_ratio_t0",

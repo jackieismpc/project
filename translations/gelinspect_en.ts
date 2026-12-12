@@ -4190,14 +4190,6 @@
         <translation>Production</translation>
     </message>
     <message>
-        <source>模拟模式</source>
-        <translation>Simulation</translation>
-    </message>
-    <message>
-        <source>真实数据模拟展示</source>
-        <translation>Real Data Replay Demo</translation>
-    </message>
-    <message>
         <source>其他（导入自定义配置）</source>
         <translation>Other (Import Custom Config)</translation>
     </message>
@@ -5215,6 +5207,22 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>机器判读 · {algo}</source>
         <translation>Machine result · {algo}</translation>
+    </message>
+    <message>
+        <source>阴性 ≤ 0.60 · 阳性 &gt; 0.60 · 复核带 [{low}, {high}]</source>
+        <translation>Negative ≤ 0.60 · Positive &gt; 0.60 · Review Zone [{low}, {high}]</translation>
+    </message>
+    <message>
+        <source>初始占比</source>
+        <translation>Initial Fill Ratio</translation>
+    </message>
+    <message>
+        <source>高度归一化</source>
+        <translation>Normalized Height</translation>
+    </message>
+    <message>
+        <source>下缘曲率</source>
+        <translation>Lower-Edge Curvature</translation>
     </message>
     <message>
         <source>关键帧序列：翻转前 t_pre、翻转后 t0</source>

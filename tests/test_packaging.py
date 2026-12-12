@@ -573,7 +573,7 @@ def test_package_resources_resolve_from_the_package_not_the_working_directory(
     assert runtime_paths.translations_dir().is_dir()
 
 
-def test_build_install_data_bundles_inspection_config_and_samples(tmp_path: Path) -> None:
+def test_build_install_data_bundles_production_without_inspection(tmp_path: Path) -> None:
     from scripts.build import install_data
 
     app_dir = tmp_path / "app"
@@ -582,15 +582,11 @@ def test_build_install_data_bundles_inspection_config_and_samples(tmp_path: Path
     app_dir.mkdir()
     install_data(app_dir, staging)
 
-    inspection_config = app_dir / "config" / "config.inspection.yaml"
-    assert inspection_config.is_file()
-    assert (app_dir / "simulation" / "analyzer.inspection.yaml").is_file()
-    assert (app_dir / "inspection").is_dir()
-    loaded = load_config(inspection_config, base_dir=app_dir)
-    assert loaded.analysis.backend == "simulation.inspection_replay:InspectionReplayAnalyzer"
-    assert loaded.video.source == "simulation.inspection_replay:InspectionVideoSource"
+    assert not (app_dir / "config" / "config.inspection.yaml").exists()
+    assert not (app_dir / "simulation" / "analyzer.inspection.yaml").exists()
+    assert not (app_dir / "inspection").exists()
 
-    # 默认 gelinspect.yaml 保持模拟配置，同时生成可手动切换的 production.yaml
+    # 默认 gelinspect.yaml 保持开发兼容配置，同时生成生产模式 production.yaml
     default_cfg = load_config(app_dir / "config" / "gelinspect.yaml", base_dir=app_dir)
     assert default_cfg.analysis.backend == "simulation.mock_analyzer:MockAnalyzer"
     assert default_cfg.video.snapshot.after_span_s == 2.0

@@ -70,28 +70,36 @@ def test_shows_every_setting_with_the_effective_values(
     assert "默认保留" in page.diagnostics_hint.text()
     assert page.runtime_paths["data_dir"].text().endswith("data")
     assert "analysis_config_path" not in page.runtime_paths
-    assert page.runtime_profile_box.currentData() == "simulation"
+    assert page.runtime_profile_box.currentData() == "production"
+    assert [
+        page.runtime_profile_box.itemData(i) for i in range(page.runtime_profile_box.count())
+    ] == ["production", "custom"]
     assert not page.runtime_custom_row.isVisibleTo(page)
     assert all(page.fields[n].edit.isEnabled() == (n != "copyright_holder") for n in page.fields)
 
 
 def test_runtime_profile_switching_in_settings_page(qapp: QApplication, window: MainWindow) -> None:
     page = open_settings(qapp, window)
+    custom_index = page.runtime_profile_box.findData("custom")
+    assert custom_index >= 0
+    config_file = Path(__file__).parents[2] / "simulation" / "config.example.yaml"
+    page.runtime_profile_box.setCurrentIndex(custom_index)
+    settle(qapp)
+    assert page.runtime_custom_row.isVisibleTo(page)
+    page.runtime_paths["config_path"].setText(str(config_file))
+    settle(qapp)
+    assert page._services.settings.runtime_selection()["profile"] == "production"
+    assert page.save_button.isEnabled()
+    page.save_button.click()
+    assert page._services.settings.runtime_selection()["profile"] == "custom"
+
     prod_index = page.runtime_profile_box.findData("production")
     assert prod_index >= 0
     page.runtime_profile_box.setCurrentIndex(prod_index)
     settle(qapp)
     assert not page.runtime_custom_row.isVisibleTo(page)
-    assert page._services.settings.runtime_selection()["profile"] == "simulation"
-    assert page.save_button.isEnabled()
     page.save_button.click()
     assert page._services.settings.runtime_selection()["profile"] == "production"
-
-    custom_index = page.runtime_profile_box.findData("custom")
-    assert custom_index >= 0
-    page.runtime_profile_box.setCurrentIndex(custom_index)
-    settle(qapp)
-    assert page.runtime_custom_row.isVisibleTo(page)
 
 
 def test_a_stale_runtime_record_does_not_block_saving_the_mode(
@@ -100,6 +108,7 @@ def test_a_stale_runtime_record_does_not_block_saving_the_mode(
     """记录里的数据目录已被删除时，切模式仍要能保存（死路径不能进表单拦住校验）。"""
     from gelinspect.services.runtime_paths import runtime_selection_file
 
+    config_file = Path(__file__).parents[2] / "simulation" / "config.example.yaml"
     record = runtime_selection_file()
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text(
@@ -115,14 +124,15 @@ def test_a_stale_runtime_record_does_not_block_saving_the_mode(
     page = open_settings(qapp, window)
     assert page.runtime_paths["data_dir"].text() == str(page._services.data_dir)
 
-    page.runtime_profile_box.setCurrentIndex(page.runtime_profile_box.findData("simulation"))
+    page.runtime_profile_box.setCurrentIndex(page.runtime_profile_box.findData("custom"))
+    page.runtime_paths["config_path"].setText(str(config_file))
     settle(qapp)
     assert page.save_button.isEnabled()
     page.save_button.click()
     settle(qapp)
 
     persisted = json.loads(record.read_text(encoding="utf-8"))
-    assert persisted["profile"] == "simulation"
+    assert persisted["profile"] == "custom"
     assert persisted["data_dir"] == str(page._services.data_dir)
     assert not page.runtime_error.isVisibleTo(page)
     assert "无法保存" not in page.save_message.text()
@@ -133,15 +143,17 @@ def test_a_rejected_runtime_path_is_shown_next_to_the_card(
     qapp: QApplication, window: MainWindow, tmp_path: Path
 ) -> None:
     """保存被拒时错误要出现在启动配置卡片里，而不是只写页面最底部的标签。"""
+    config_file = Path(__file__).parents[2] / "simulation" / "config.example.yaml"
     page = open_settings(qapp, window)
     page.runtime_paths["data_dir"].setText(str(tmp_path / "missing-folder"))
-    page.runtime_profile_box.setCurrentIndex(page.runtime_profile_box.findData("production"))
+    page.runtime_profile_box.setCurrentIndex(page.runtime_profile_box.findData("custom"))
+    page.runtime_paths["config_path"].setText(str(config_file))
     settle(qapp)
     page.save_button.click()
     settle(qapp)
     assert page.runtime_error.isVisibleTo(page)
     assert "数据目录" in page.runtime_error.text()
-    assert page._services.settings.runtime_selection()["profile"] == "simulation"
+    assert page._services.settings.runtime_selection()["profile"] == "production"
 
 
 def test_diagnostic_log_size_refreshes_periodically(qapp: QApplication, window: MainWindow) -> None:

@@ -121,9 +121,7 @@ class JudgmentGuideDialog(QDialog):
         table.setHorizontalSpacing(24)
         table.setVerticalSpacing(4)
         self.mapping_rows: list[tuple[str, str]] = []
-        for row, state in enumerate(
-            (GelState.FULLY_GELLED, GelState.PARTIALLY_GELLED, GelState.NOT_GELLED)
-        ):
+        for row, state in enumerate((GelState.FULLY_GELLED, GelState.NOT_GELLED)):
             state_text = gel_state_label(state)
             result_text = interpretation_label(mapping.for_state(state))
             self.mapping_rows.append((state_text, result_text))
