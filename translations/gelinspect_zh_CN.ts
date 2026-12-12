@@ -3998,6 +3998,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>当前账号没有修改启动配置的权限。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验正在运行，不能切换启动配置或数据目录。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>启动配置无法保存：{reason}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4147,6 +4155,10 @@
     </message>
     <message>
         <source>外观设置保存失败。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>启动配置已保存（重启后生效）；仪器设置未保存。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

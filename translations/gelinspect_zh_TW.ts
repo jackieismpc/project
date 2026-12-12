@@ -3998,6 +3998,14 @@
         <translation>設定檔 (*.yaml *.yml);;所有檔案 (*)</translation>
     </message>
     <message>
+        <source>当前账号没有修改启动配置的权限。</source>
+        <translation>目前帳號沒有修改啟動設定的權限。</translation>
+    </message>
+    <message>
+        <source>实验正在运行，不能切换启动配置或数据目录。</source>
+        <translation>實驗進行中，無法切換啟動設定或資料目錄。</translation>
+    </message>
+    <message>
         <source>启动配置无法保存：{reason}</source>
         <translation>無法儲存啟動設定：{reason}</translation>
     </message>
@@ -4148,6 +4156,10 @@
     <message>
         <source>外观设置保存失败。</source>
         <translation>外觀設定儲存失敗。</translation>
+    </message>
+    <message>
+        <source>启动配置已保存（重启后生效）；仪器设置未保存。</source>
+        <translation>啟動設定已儲存（重新啟動後生效）；儀器設定未儲存。</translation>
     </message>
     <message>
         <source>设置已保存。</source>

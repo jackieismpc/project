@@ -3998,6 +3998,14 @@
         <translation>Configuration files (*.yaml *.yml);;All files (*)</translation>
     </message>
     <message>
+        <source>当前账号没有修改启动配置的权限。</source>
+        <translation>The current account does not have permission to change startup settings.</translation>
+    </message>
+    <message>
+        <source>实验正在运行，不能切换启动配置或数据目录。</source>
+        <translation>Startup settings or the data directory cannot be changed while an experiment is running.</translation>
+    </message>
+    <message>
         <source>启动配置无法保存：{reason}</source>
         <translation>Could not save startup settings: {reason}</translation>
     </message>
@@ -4148,6 +4156,10 @@
     <message>
         <source>外观设置保存失败。</source>
         <translation>Failed to save appearance settings.</translation>
+    </message>
+    <message>
+        <source>启动配置已保存（重启后生效）；仪器设置未保存。</source>
+        <translation>Startup settings saved (take effect after restart); instrument settings were not saved.</translation>
     </message>
     <message>
         <source>设置已保存。</source>
