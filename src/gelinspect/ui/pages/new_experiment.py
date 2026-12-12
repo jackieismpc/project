@@ -692,7 +692,6 @@ class NewExperimentPage(QWidget):
                     configured.name,
                     configured.experiment_type,
                     configured.items,
-                    configured.needs_confirmation,
                 )
             self._draft.configure(
                 configured,

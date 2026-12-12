@@ -1,8 +1,8 @@
-"""真实算法 JSON 协议解析器与契约适配层。
+"""当前 ``gel_inspection`` 算法 JSON 协议解析器与契约适配层。
 
-支持算法团队产出的 ``result.json``（同时兼容 v2 双帧综合评分与 v1 单帧面积阈值格式），
-并处理以下工程细节：
-1. 服务端绝对/相对路径自动重定位到本地运行目录；
+只接受当前三帧输出：``t_pre`` 可选，``t0`` 与 ``t2`` 必需；旧版单帧结果必须基于原始
+视频重新运行算法生成，不在读取时转换。适配层负责以下工程细节：
+1. 将当前运行输出中的绝对/相对路径定位到本地运行目录；
 2. YOLO 独立检出的 ``tube_inst`` 与 ``gel_inst`` 序号并不一致，通过空间包含率与质心距离
    为每个凝胶实例匹配正确的试管掩码；
 3. 将任意尺寸的画幅与掩码通过一致的仿射变换对齐到 ``RowAnalysisRequest.image_size``，
@@ -44,8 +44,6 @@ class AlgorithmSummary(BaseModel):
     negative: int = 0
     review: int = 0
     score_threshold: float | None = None
-    threshold: float | None = None
-    buffer: float | None = None
 
 
 class AlgorithmInstance(BaseModel):
@@ -95,12 +93,11 @@ class TubeFrameMatch(BaseModel):
 
 
 class TubeCropPaths(BaseModel):
-    """单支试管在各帧下的裁剪图像路径。"""
+    """单支试管在当前 ``t_pre`` / ``t2`` 帧下的裁剪图像路径。"""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="forbid")
 
     t_pre: str | None = None
-    t0: str | None = None
     t2: str | None = None
 
 
@@ -360,10 +357,8 @@ def _load_phase_tube_masks(run_dir: Path, stem: str, phase_tag: str | None) -> l
 def match_instances_to_tubes(
     image_result: AlgorithmImageResult | None,
     sample_corr: SampleTubeCorrespondence | None,
-    *,
-    max_x_dist: float = 120.0,
 ) -> dict[int, tuple[TubeCorrespondenceEntry | None, AlgorithmInstance | None]]:
-    """以 ``sample_corr.tubes`` 为锚点，按横向距离贪心匹配 ``image_result.instances``。
+    """按当前协议的 ``tube_instance`` 精确绑定判读实例与试管对应关系。
 
     当某支试管缺失凝胶实例时，不会导致后续试管的 ``crop_paths`` 发生错位。
     返回以 1-based ``position`` 为键的
@@ -375,53 +370,18 @@ def match_instances_to_tubes(
 
     tubes = sorted(sample_corr.tubes, key=lambda t: t.position)
     used_tubes: set[int] = set()
-    used_insts: set[int] = set()
     matched_inst_by_tube: dict[int, AlgorithmInstance] = {}
 
-    # 第一优先级：若算法实例已明确给出 tube_instance，直接按 t0 试管实例号精确绑定
     tube_idx_by_t0_inst = {
         tube.t0.instance: t_idx for t_idx, tube in enumerate(tubes) if tube.t0 is not None
     }
-    for i_idx, inst in enumerate(instances):
+    for inst in instances:
         if inst.tube_instance is None:
             continue
         t_idx = tube_idx_by_t0_inst.get(inst.tube_instance)
         if t_idx is not None and t_idx not in used_tubes:
             used_tubes.add(t_idx)
-            used_insts.add(i_idx)
             matched_inst_by_tube[t_idx] = inst
-
-    # 第二优先级：对未带 tube_instance 的旧格式实例，按横向距离贪心匹配
-    candidates: list[tuple[float, int, int]] = []
-    for t_idx, tube in enumerate(tubes):
-        if t_idx in used_tubes or tube.t0 is None:
-            continue
-        for i_idx, inst in enumerate(instances):
-            if i_idx in used_insts or inst.x_center is None:
-                continue
-            dist = abs(inst.x_center - tube.t0.x_center)
-            if dist < max_x_dist:
-                candidates.append((dist, t_idx, i_idx))
-    candidates.sort(key=lambda item: item[0])
-
-    for _, t_idx, i_idx in candidates:
-        if t_idx in used_tubes or i_idx in used_insts:
-            continue
-        used_tubes.add(t_idx)
-        used_insts.add(i_idx)
-        matched_inst_by_tube[t_idx] = instances[i_idx]
-
-    # 对缺少 x_center 的遗留实例，按 position 兜底匹配未被占用的锚点
-    for t_idx, tube in enumerate(tubes):
-        if t_idx in matched_inst_by_tube:
-            continue
-        for i_idx, inst in enumerate(instances):
-            if i_idx in used_insts:
-                continue
-            if inst.x_center is None and inst.position == tube.position:
-                used_insts.add(i_idx)
-                matched_inst_by_tube[t_idx] = inst
-                break
 
     return {
         tube.position: (tube, matched_inst_by_tube.get(t_idx)) for t_idx, tube in enumerate(tubes)
@@ -452,7 +412,6 @@ def _build_extra_features(
         "flatness_score": instance.flatness_score,
         "score": instance.score,
         "prediction": instance.prediction,
-        "raw_prediction": instance.prediction,
         "review_required": instance.review_required,
         "note": instance.note,
         "x_center": instance.x_center,
@@ -494,58 +453,40 @@ def convert_instance_to_tube_analysis(
 ) -> TubeAnalysis:
     """将算法实例转换为符合 ``GelInspect`` 契约的 ``TubeAnalysis``。"""
     stem = image_result.stem
-    is_dual_frame = image_result.t0_image_path is not None or (
-        instance.mask_path is not None and "_t0_" in instance.mask_path
-    )
     masks_dir = run_dir / "masks"
 
     gel_before_path: Path | None = None
     if instance.orig_instance is not None:
-        if is_dual_frame:
-            candidate = masks_dir / f"{stem}_t0_gel_inst{instance.orig_instance}.png"
-            gel_before_path = (
-                candidate
-                if candidate.is_file()
-                else resolve_run_asset(run_dir, instance.mask_path, "masks")
-            )
-        else:
-            candidate = masks_dir / f"{stem}_gel_inst{instance.orig_instance}.png"
-            gel_before_path = (
-                candidate
-                if candidate.is_file()
-                else resolve_run_asset(run_dir, instance.mask_path, "masks")
-            )
+        candidate = masks_dir / f"{stem}_t0_gel_inst{instance.orig_instance}.png"
+        gel_before_path = (
+            candidate
+            if candidate.is_file()
+            else resolve_run_asset(run_dir, instance.mask_path, "masks")
+        )
     elif instance.mask_path is not None:
         gel_before_path = resolve_run_asset(run_dir, instance.mask_path, "masks")
     gel_before_raw = read_binary_mask(gel_before_path) if gel_before_path is not None else None
 
     gel_after_raw: Uint8Array | None = None
-    if is_dual_frame:
-        if instance.t2_instance is not None:
-            t2_path = masks_dir / f"{stem}_t2_gel_inst{instance.t2_instance}.png"
-            if t2_path.is_file():
-                gel_after_raw = read_binary_mask(t2_path)
-    else:
-        gel_after_raw = gel_before_raw
+    if instance.t2_instance is not None:
+        t2_path = masks_dir / f"{stem}_t2_gel_inst{instance.t2_instance}.png"
+        if t2_path.is_file():
+            gel_after_raw = read_binary_mask(t2_path)
 
     tubes_before_pool = (
         list(cached_tubes_before)
         if cached_tubes_before is not None
-        else _load_phase_tube_masks(run_dir, stem, "t0" if is_dual_frame else None)
+        else _load_phase_tube_masks(run_dir, stem, "t0")
     )
     tubes_after_pool = (
         list(cached_tubes_after)
         if cached_tubes_after is not None
-        else (_load_phase_tube_masks(run_dir, stem, "t2") if is_dual_frame else tubes_before_pool)
+        else _load_phase_tube_masks(run_dir, stem, "t2")
     )
 
     tube_before_raw: Uint8Array | None = None
     if instance.tube_instance is not None:
-        t0_tube_path = (
-            masks_dir / f"{stem}_t0_tube_inst{instance.tube_instance}.png"
-            if is_dual_frame
-            else masks_dir / f"{stem}_tube_inst{instance.tube_instance}.png"
-        )
+        t0_tube_path = masks_dir / f"{stem}_t0_tube_inst{instance.tube_instance}.png"
         if t0_tube_path.is_file():
             tube_before_raw = read_binary_mask(t0_tube_path)
     if tube_before_raw is None and gel_before_raw is not None:
@@ -603,8 +544,6 @@ def convert_instance_to_tube_analysis(
     )
     if frame_pair_mode is not None:
         extra["frame_pair_mode"] = frame_pair_mode
-    elif is_dual_frame:
-        extra["frame_pair_mode"] = "post_flip_span"
     score = min(1.0, max(0.0, float(instance.score))) if instance.score is not None else None
     pred = instance.prediction
     if pred == "positive":

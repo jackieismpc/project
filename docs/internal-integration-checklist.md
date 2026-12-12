@@ -34,11 +34,11 @@
 
 ## 算法 JSON 协议预适配（`algorithm_json.py`）
 
-针对算法端实际产出的 `result.json`（含 `20261125_094748` 等双帧综合评分格式与早期单帧面积格式），`src/gelinspect/infrastructure/analysis/algorithm_json.py` 已提供通用 Pydantic 解析与契约转换器：
+针对算法端实际产出的 `result.json`（当前三帧格式，`t_pre` 可选、`t0` 与 `t2` 必需），`src/gelinspect/infrastructure/analysis/algorithm_json.py` 已提供 Pydantic 解析与契约转换器：
 
-- `prediction` 映射：`positive` → `OK + FULLY_GELLED`；`negative` → `OK + NOT_GELLED`；`REVIEW`（有融合评分）→ `OK + PARTIALLY_GELLED`（软件默认判为阳性）；`REVIEW` 且无融合评分（如掩码缺失无法算分）→ `LOW_QUALITY + state=None`（待复核）；凝胶缺失（如 `orig_instance is None` 或 `t2_instance is None`）→ `GEL_MISSING + state=None`（严格将缺失侧特征置 `None`，软件侧一律判为待复核）。
+- `prediction` 映射：`positive` → `OK + FULLY_GELLED`；`negative` → `OK + NOT_GELLED`；`review_required` 原样保留供人工复核。凝胶缺失（如 `orig_instance is None` 或 `t2_instance is None`）→ `GEL_MISSING`（缺失侧特征置 `None`），仍按 `prediction` 映射状态。
 - 掩码匹配：算法端 YOLO 独立检出的 `tube_inst` 与 `gel_inst` 序号不一定一致，适配器按空间包含率与 x 质心距离为每个凝胶掩码匹配对应的试管掩码。
-- 扩展特征保留：`fill_ratio_t0`、`height_norm_t2`、`curvature_t2`、`fill_score`、`height_score`、`flatness_score`、`x_center`、`raw_prediction` 等写入 `GelFeatures.extra` 随结果入库和诊断包归档。
+- 扩展特征保留：`fill_ratio_t0`、`height_norm_t2`、`curvature_t2`、`fill_score`、`height_score`、`flatness_score`、`x_center` 等写入 `GelFeatures.extra` 随结果入库和诊断包归档。
 - 本地 `inspection/`（当前临时纳入仓库并随 `scripts/build.py` 一起打包，正式版本发布前统一清理）可通过 `uv run gelinspect --config simulation/config.inspection.yaml` 回放，编译打包后可在设置页选择安装目录下的 `config/config.inspection.yaml` 切换，支持 `best_fit` / `sequential` 排号映射与 `tube_not_found` / `cycle` 缺失策略。
 
 ## 3. 检测方法与验收输入
@@ -214,7 +214,7 @@ class GelAnalyzer(Protocol):
 
 - **Python 3.11**（`requires-python = ">=3.11,<3.13"`），用 `uv` 管理。
 - **不要在运行环境依赖 `ultralytics`。** 它依赖非 headless 的 OpenCV，会与 PySide6 的 Qt 冲突。训练在独立环境中进行，交付时导出 ONNX。
-- **推理走 ONNX：** 运行环境默认依赖 `onnxruntime>=1.20.0`（`[inference]` 保留为兼容别名）。请在 `load` 内部按需导入 `onnxruntime`，这样未加载模型时模块仍可导入。
+- **推理走 ONNX：** 运行环境默认依赖 `onnxruntime>=1.20.0`。请在 `load` 内部按需导入 `onnxruntime`，这样未加载模型时模块仍可导入。
 - **OpenCV 只能用 `opencv-python-headless`**（项目已依赖，`>=4.10,<5`）。不要引入 `opencv-python` 或 `opencv-contrib-python`。
 - 新增其他依赖前请先沟通，并说明许可证。导出权重和新增依赖的许可来源、分发条件需要在正式交付前确认，不将历史文档中的判断作为法律结论。
 - 模型文件和阈值 YAML 归算法侧管理，软件只记录你在 `AnalyzerInfo` 中返回的版本号。

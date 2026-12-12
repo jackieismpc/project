@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11, <3.13"
 resolution-markers = [
     "python_full_version >= '3.12'",
@@ -393,11 +393,6 @@ dependencies = [
     { name = "sqlalchemy" },
 ]
 
-[package.optional-dependencies]
-inference = [
-    { name = "onnxruntime" },
-]
-
 [package.dev-dependencies]
 dev = [
     { name = "mypy" },
@@ -415,7 +410,6 @@ requires-dist = [
     { name = "cryptography" },
     { name = "numpy" },
     { name = "onnxruntime", specifier = ">=1.20.0" },
-    { name = "onnxruntime", marker = "extra == 'inference'", specifier = ">=1.20.0" },
     { name = "opencv-python-headless", specifier = ">=4.10,<5" },
     { name = "openpyxl" },
     { name = "pydantic", specifier = ">=2" },
@@ -425,7 +419,6 @@ requires-dist = [
     { name = "pyyaml" },
     { name = "sqlalchemy", specifier = ">=2.1" },
 ]
-provides-extras = ["inference"]
 
 [package.metadata.requires-dev]
 dev = [

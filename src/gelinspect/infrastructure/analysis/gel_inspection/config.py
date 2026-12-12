@@ -6,11 +6,11 @@ from pathlib import Path
 import yaml
 
 # 代码兜底常量：仅当环境变量和配置文件都没有时才用
-DEFAULT_MODEL_PATH = "export/gel-seg-v1.onnx"
-DEFAULT_OUTPUT_DIR = "runs/inspection"
+DEFAULT_MODEL_PATH = "ckpt/gel-seg-v1.onnx"
+DEFAULT_OUTPUT_DIR = "inspection"
 
 # 配置文件位置：项目根目录下的 config.yaml，可用环境变量覆盖
-CONFIG_FILE = Path(os.environ.get("GEL_CONFIG_FILE", "config.yml"))
+CONFIG_FILE = Path(os.environ.get("GEL_CONFIG_FILE", "config.yaml"))
 
 
 def load_config() -> dict:

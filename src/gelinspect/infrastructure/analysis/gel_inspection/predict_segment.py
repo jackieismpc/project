@@ -306,7 +306,7 @@ def load_onnx_session(
 
 def run_predict(
     model_path, source, mask_dir,
-    conf=0.3, iou_dup_thres=0.7, min_area_ratio=0.001, device=0,
+    conf=0.3, nms_iou=0.7, iou_dup_thres=0.7, min_area_ratio=0.001, device=0,
     session_bundle: OnnxSessionBundle | None = None,
 ):
     """使用 ONNX Runtime 执行实例分割并保存掩码。"""
@@ -334,7 +334,7 @@ def run_predict(
 
         outputs = session.run(output_names[:2], {input_name: tensor})
         proto = outputs[1][0]
-        detections = _decode_detections(outputs[0], proto, names, conf, 0.7)
+        detections = _decode_detections(outputs[0], proto, names, conf, nms_iou)
         if not len(detections):
             continue
 

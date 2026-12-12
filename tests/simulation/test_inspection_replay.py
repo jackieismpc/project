@@ -26,7 +26,7 @@ from simulation.scene import StaticScene
 
 def _create_mini_inspection(root: Path) -> Path:
     run_dir = root / "20261125_094748"
-    (run_dir / "vis").mkdir(parents=True)
+    (run_dir / "frames").mkdir(parents=True)
     (run_dir / "masks").mkdir(parents=True)
     # 故意创建一个空目录（无 result.json），验证自动跳过
     (root / "20261125_094800").mkdir(parents=True)
@@ -36,11 +36,12 @@ def _create_mini_inspection(root: Path) -> Path:
         ("Video_A", 1, (100, 160), (100, 160)),
         ("Video_B", 3, (100, 160), (110, 170)),
     ):
-        left = np.full((max(h0, h2), w0, 3), 40, dtype=np.uint8)
-        divider = np.full((max(h0, h2), 5, 3), 255, dtype=np.uint8)
-        right = np.full((max(h0, h2), w2, 3), 80, dtype=np.uint8)
-        vis = np.hstack([left, divider, right])
-        assert cv2.imwrite(str(run_dir / "vis" / f"{stem}_judge.jpg"), vis)
+        frames_dir = run_dir / "frames" / stem
+        frames_dir.mkdir(parents=True)
+        left = np.full((h0, w0, 3), 40, dtype=np.uint8)
+        right = np.full((h2, w2, 3), 80, dtype=np.uint8)
+        assert cv2.imwrite(str(frames_dir / "t0.jpg"), left)
+        assert cv2.imwrite(str(frames_dir / "t2.jpg"), right)
         for i in range(count):
             x0, x1 = 20 + i * 40, 35 + i * 40
             m0 = np.zeros((h0, w0), dtype=np.uint8)
@@ -68,8 +69,8 @@ def _create_mini_inspection(root: Path) -> Path:
         "images": [
             {
                 "stem": "Video_A",
-                "t0_image_path": "/srv/Video_A/t0.jpg",
-                "image_path": "/srv/Video_A/t2.jpg",
+                "t0_image_path": "frames/Video_A/t0.jpg",
+                "image_path": "frames/Video_A/t2.jpg",
                 "vis_path": "runs/inspection/20261125_094748/vis/Video_A_judge.jpg",
                 "instances": [
                     {
@@ -84,8 +85,8 @@ def _create_mini_inspection(root: Path) -> Path:
             },
             {
                 "stem": "Video_B",
-                "t0_image_path": "/srv/Video_B/t0.jpg",
-                "image_path": "/srv/Video_B/t2.jpg",
+                "t0_image_path": "frames/Video_B/t0.jpg",
+                "image_path": "frames/Video_B/t2.jpg",
                 "vis_path": "runs/inspection/20261125_094748/vis/Video_B_judge.jpg",
                 "instances": [
                     {
@@ -219,18 +220,12 @@ def test_inspection_replay_sparse_holes_match_algorithm_position(tmp_path: Path)
     analyzer.close()
 
 
-def test_prepare_media_prefers_originals_over_judge_split(tmp_path: Path) -> None:
+def test_prepare_media_reads_current_frames(tmp_path: Path) -> None:
     from simulation.inspection_replay import InspectionDataset
 
     root = _create_mini_inspection(tmp_path / "inspection")
-    run_dir = root / "20261125_094748"
-    orig_dir = run_dir / "vis" / "originals" / "Video_A"
-    orig_dir.mkdir(parents=True)
-    assert cv2.imwrite(str(orig_dir / "t0.jpg"), np.full((100, 160, 3), 120, dtype=np.uint8))
-    assert cv2.imwrite(str(orig_dir / "t2.jpg"), np.full((100, 160, 3), 160, dtype=np.uint8))
-
     ds = InspectionDataset(root)
     img_res = ds.select_image(1, 1)
     media = ds.prepare_media(img_res, (100, 160))
-    assert int(media.before_image[50, 80, 0]) == 120
-    assert int(media.after_image[50, 80, 0]) == 160
+    assert int(media.before_image[50, 80, 0]) == 40
+    assert int(media.after_image[50, 80, 0]) == 80

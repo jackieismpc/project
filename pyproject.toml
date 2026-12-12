@@ -20,10 +20,6 @@ dependencies = [
     "onnxruntime>=1.20.0",
 ]
 
-[project.optional-dependencies]
-# 兼容旧安装命令的别名；onnxruntime 已纳入默认依赖。
-inference = ["onnxruntime>=1.20.0"]
-
 [project.scripts]
 gelinspect = "gelinspect.__main__:main"
 

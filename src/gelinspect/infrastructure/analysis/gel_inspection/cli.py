@@ -21,8 +21,9 @@ def main():
     )
     source_group.add_argument("--video", help="单个视频文件路径，切帧后自动执行检定")
     parser.add_argument("--input-dir", default="input", help="每个子目录包含一个实验视频（默认：input）")
-    parser.add_argument("--output", default="runs/inspection")
+    parser.add_argument("--output", default="inspection")
     parser.add_argument("--conf", type=float, default=0.65)
+    parser.add_argument("--nms-iou", type=float, default=0.7)
     parser.add_argument("--device", default="0")
     args = parser.parse_args()
 
@@ -32,6 +33,7 @@ def main():
         model_path=args.model,
         output_dir=args.output,
         conf=args.conf,
+        nms_iou=args.nms_iou,
         device=device,
     )
     if args.source:

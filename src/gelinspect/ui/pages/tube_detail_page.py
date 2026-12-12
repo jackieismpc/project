@@ -273,17 +273,12 @@ def _is_gel_inspection_result(result: TubeResult | None) -> bool:
     return isinstance(extra, dict) and extra.get("frame_pair_mode") == "gel_inspection"
 
 
-def _uses_legacy_t0_crop(result: TubeResult | None) -> bool:
-    crop_paths = _tube_crop_paths(result)
-    return crop_paths is not None and "t0" in crop_paths and "t2" not in crop_paths
-
-
 def _frame_key_of(name: str | None) -> str | None:
-    """从文件名（``t0.jpg``/``t2.jpg``）判断这一侧用的是哪一帧。"""
+    """从文件名（``t_pre.jpg``/``t2.jpg``）判断这一侧用的是哪一帧。"""
     if not name:
         return None
     stem = Path(name).stem.lower()
-    return stem if stem in {"t_pre", "t0", "t2"} else None
+    return stem if stem in {"t_pre", "t2"} else None
 
 
 def _correspondence_status(result: TubeResult | None) -> str | None:
@@ -698,7 +693,7 @@ class TubeDetailPage(QWidget):
         """翻转后这一侧实际用的是哪一帧：优先看真正加载到的图，其次看记录。"""
         images = self._images
         loaded = _frame_key_of(images.after.source_name if images and images.after else None)
-        if loaded in {"t0", "t2"}:
+        if loaded == "t2":
             return loaded
         result = self._result()
         if not _is_gel_inspection_result(result):
@@ -706,7 +701,7 @@ class TubeDetailPage(QWidget):
         crop_paths = _tube_crop_paths(result)
         if crop_paths is None:
             return None
-        return "t0" if _uses_legacy_t0_crop(result) else "t2"
+        return "t2" if "t2" in crop_paths else None
 
     def _side_title(self, *, is_left: bool) -> str:
         result = self._result()
@@ -714,8 +709,6 @@ class TubeDetailPage(QWidget):
             if is_left:
                 return self.tr("翻转前 t_pre")
             key = self._after_frame_key()
-            if key == "t0":
-                return self.tr("翻转后 t0")
             if key == "t2":
                 return self.tr("翻转后 t2")
             return self.tr("翻转后")

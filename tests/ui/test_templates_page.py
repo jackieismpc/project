@@ -129,7 +129,6 @@ def test_builtin_templates_are_read_only_but_can_be_copied(
     assert names(page)[-1] == "干扰试验 副本"
     copy = page.selected()
     assert copy is not None and not copy.builtin and copy.template.tube_count == 28
-    assert not copy.template.needs_confirmation
     assert page.edit_button.isEnabled()  # 副本可以编辑
     assert any("复制模板 干扰试验 为 干扰试验 副本" in d for d in audit(app_context))
     original = app_context.database.templates.get(

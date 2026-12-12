@@ -109,7 +109,7 @@ class SqlMediaRepository(MediaRepository):
             file_id=row.file_id,
             experiment_id=row.experiment_id,
             kind=MediaKind(row.kind),
-            path=self._paths.load(row.path, row.experiment_id),
+            path=self._paths.load(row.path),
             sha256=row.sha256,
             created_at=row.created_at,
             row_index=row.row_index,

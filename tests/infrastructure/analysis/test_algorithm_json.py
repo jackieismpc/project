@@ -7,6 +7,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 from pydantic import ValidationError
 
 from gelinspect.domain.enums import GelState, TubeAnalysisStatus
@@ -175,7 +176,8 @@ def test_convert_v2_dual_frame_and_missing_t2_satisfies_contract(tmp_path: Path)
     assert check_row_result(req, res) == []
 
 
-def test_convert_v1_single_frame_format(tmp_path: Path) -> None:
+def test_legacy_v1_single_frame_mask_naming_is_not_supported(tmp_path: Path) -> None:
+    """旧版单帧掩码命名（``{stem}_gel_inst0``）不再被适配，判为凝胶缺失。"""
     run_dir = tmp_path / "20261105_205026"
     _write_mask(run_dir / "masks" / "test0001_gel_inst0.png", (100, 160), (20, 20, 40, 40))
     _write_mask(run_dir / "masks" / "test0001_tube_inst0.png", (100, 160), (15, 10, 45, 90))
@@ -192,8 +194,6 @@ def test_convert_v1_single_frame_format(tmp_path: Path) -> None:
             )
         ],
     )
-    summary = AlgorithmSummary(total_images=1, total_instances=1, negative=1, threshold=1500)
-    assert extract_thresholds(summary) is None
     out = convert_instance_to_tube_analysis(
         1,
         img_res.instances[0],
@@ -201,9 +201,8 @@ def test_convert_v1_single_frame_format(tmp_path: Path) -> None:
         image_result=img_res,
         target_shape=(100, 160),
     )
-    assert out.status is TubeAnalysisStatus.OK
+    assert out.status is TubeAnalysisStatus.TUBE_NOT_FOUND
     assert out.state is GelState.NOT_GELLED
-    assert out.masks is not None
 
 
 def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
@@ -224,17 +223,17 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
             TubeCorrespondenceEntry(
                 position=1,
                 t0=TubeFrameMatch(instance=0, x_center=100.0, mask_path="t0_0.png"),
-                crop_paths=TubeCropPaths(t_pre="p1.jpg", t0="0_1.jpg"),
+                crop_paths=TubeCropPaths(t_pre="p1.jpg", t2="2_1.jpg"),
             ),
             TubeCorrespondenceEntry(
                 position=2,
                 t0=TubeFrameMatch(instance=1, x_center=200.0, mask_path="t0_1.png"),
-                crop_paths=TubeCropPaths(t_pre="p2.jpg", t0="0_2.jpg"),
+                crop_paths=TubeCropPaths(t_pre="p2.jpg", t2="2_2.jpg"),
             ),
             TubeCorrespondenceEntry(
                 position=3,
                 t0=TubeFrameMatch(instance=2, x_center=300.0, mask_path="t0_2.png"),
-                crop_paths=TubeCropPaths(t_pre="p3.jpg", t0="0_3.jpg"),
+                crop_paths=TubeCropPaths(t_pre="p3.jpg", t2="2_3.jpg"),
             ),
         ],
     )
@@ -245,6 +244,7 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
         instances=[
             AlgorithmInstance(
                 position=1,
+                tube_instance=0,
                 orig_instance=0,
                 prediction="negative",
                 review_required=False,
@@ -254,6 +254,7 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
             ),
             AlgorithmInstance(
                 position=2,
+                tube_instance=2,
                 orig_instance=1,
                 prediction="positive",
                 review_required=False,
@@ -271,17 +272,17 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
     assert run_res.result_json_path == "out/result.json"
     assert len(run_res.tube_correspondence) == 1
 
-    matched = match_instances_to_tubes(img_res, sample_corr, max_x_dist=120.0)
+    matched = match_instances_to_tubes(img_res, sample_corr)
     assert matched[1][0] is not None and matched[1][0].crop_paths is not None
-    assert matched[1][0].crop_paths.t0 == "0_1.jpg"
+    assert matched[1][0].crop_paths.t2 == "2_1.jpg"
     assert matched[1][1] is not None and matched[1][1].orig_instance == 0
 
     assert matched[2][0] is not None and matched[2][0].crop_paths is not None
-    assert matched[2][0].crop_paths.t0 == "0_2.jpg"
+    assert matched[2][0].crop_paths.t2 == "2_2.jpg"
     assert matched[2][1] is None  # 管2缺失凝胶，但不影响管3的 crop_paths
 
     assert matched[3][0] is not None and matched[3][0].crop_paths is not None
-    assert matched[3][0].crop_paths.t0 == "0_3.jpg"
+    assert matched[3][0].crop_paths.t2 == "2_3.jpg"
     assert matched[3][1] is not None and matched[3][1].orig_instance == 1
 
     extra = _build_extra_features(
@@ -296,7 +297,7 @@ def test_match_instances_to_tubes_and_extra_features_preserve_zero() -> None:
     assert extra["stem"] == "row_01"
     assert extra["result_json_path"] == "out/result.json"
     assert extra["correspondence_status"] == "matched"
-    assert "0_1.jpg" in str(extra["crop_paths"])
+    assert "2_1.jpg" in str(extra["crop_paths"])
     assert "t2_instance" not in extra  # None 被安全过滤
 
 
@@ -472,12 +473,11 @@ def test_convert_review_buffer_and_missing_tube_mask_preserve_prediction_and_rev
     assert out_no_tube.message == no_tube_mask.note
 
 
-def test_tube_crop_paths_supports_new_t_pre_t2_and_legacy_t0() -> None:
+def test_tube_crop_paths_supports_only_current_t_pre_t2() -> None:
     from gelinspect.infrastructure.analysis.algorithm_json import TubeCropPaths
 
     new_only_t2 = TubeCropPaths.model_validate({"t_pre": None, "t2": "/tmp/tube_01/t2.jpg"})
     assert new_only_t2.t_pre is None and new_only_t2.t2 == "/tmp/tube_01/t2.jpg"
-    assert new_only_t2.t0 is None
 
     new_both = TubeCropPaths.model_validate(
         {"t_pre": "/tmp/tube_01/t_pre.jpg", "t2": "/tmp/tube_01/t2.jpg"}
@@ -485,11 +485,10 @@ def test_tube_crop_paths_supports_new_t_pre_t2_and_legacy_t0() -> None:
     assert new_both.t_pre == "/tmp/tube_01/t_pre.jpg"
     assert new_both.t2 == "/tmp/tube_01/t2.jpg"
 
-    legacy = TubeCropPaths.model_validate(
-        {"t_pre": "/tmp/tube_01/t_pre.jpg", "t0": "/tmp/tube_01/t0.jpg"}
-    )
-    assert legacy.t_pre == "/tmp/tube_01/t_pre.jpg"
-    assert legacy.t0 == "/tmp/tube_01/t0.jpg"
+    with pytest.raises(ValidationError):
+        TubeCropPaths.model_validate(
+            {"t_pre": "/tmp/tube_01/t_pre.jpg", "t0": "/tmp/tube_01/t0.jpg"}
+        )
 
 
 def test_algorithm_contract_rejects_legacy_review_prediction() -> None:
@@ -618,6 +617,6 @@ def test_match_instances_to_tubes_prefers_explicit_tube_instance() -> None:
             ),
         ],
     )
-    matched = match_instances_to_tubes(img_res, sample_corr, max_x_dist=120.0)
+    matched = match_instances_to_tubes(img_res, sample_corr)
     assert matched[4][1] is not None and matched[4][1].prediction == "negative"
     assert matched[5][1] is not None and matched[5][1].prediction == "negative"

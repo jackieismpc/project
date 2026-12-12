@@ -20,7 +20,7 @@ def test_every_type_has_a_template() -> None:
 
 def test_limit_retest_template_belongs_to_limit_test() -> None:
     assert LIMIT_RETEST_TEMPLATE.experiment_type is ExperimentType.LIMIT
-    assert LIMIT_RETEST_TEMPLATE.tube_count == 10 and not LIMIT_RETEST_TEMPLATE.needs_confirmation
+    assert LIMIT_RETEST_TEMPLATE.tube_count == 10
     roles = [item.role for item in LIMIT_RETEST_TEMPLATE.items]
     assert roles.count(TubeRole.SAMPLE) == 4
     ids = [t.template_id for t in ALL_BUILTIN_TEMPLATES]
@@ -30,7 +30,6 @@ def test_limit_retest_template_belongs_to_limit_test() -> None:
 def test_sensitivity_template_matches_specification() -> None:
     """药典：2λ、λ、λ/2、λ/4 各 4 管，阴性对照 2 管。"""
     template = BUILTIN_TEMPLATES[ExperimentType.SENSITIVITY_CONFIRMATION]
-    assert template.needs_confirmation is False
     assert template.tube_count == 18
     assert [item.tube_no for item in template.items] == list(range(1, 19))
     assert [item.lambda_multiple for item in template.items] == [
@@ -90,7 +89,6 @@ def test_builtin_layouts_follow_the_pharmacopoeia(
     experiment_type: ExperimentType, count: int, roles: dict[TubeRole, int]
 ) -> None:
     template = BUILTIN_TEMPLATES[experiment_type]
-    assert not template.needs_confirmation
     assert template.tube_count == count
     assert [item.tube_no for item in template.items] == list(range(1, count + 1))
     found = [item.role for item in template.items]

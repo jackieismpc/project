@@ -5,7 +5,7 @@ config_version: "yolo-onnx-v1"
 
 # post_flip_span: 实机默认，使用翻转后首帧 (t0=0s) 与末帧 (t2=+2s) 判读（需配合 snapshot.after_span_s: 2.0）
 # gel_inspection: 视频切帧/三帧模式，自动切分翻转前后帧并采用 t0/t2 判读
-# before_after: 兼容离线图片序列或旧回放，使用翻转前末帧与翻转后末帧判读
+# before_after: 离线图片序列模式，使用翻转前末帧与翻转后末帧判读
 frame_pair_mode: "post_flip_span"
 # position: 按算法编号 #1–#8 严格对应孔板每排孔位 1–8（推荐，稀疏勾选孔位也不会错位）
 # grid: 按物理标定坐标（slot_x_centers 或 roi_x_range 8 等分）映射 1–8 孔（适合排架稀疏放管）
@@ -22,15 +22,3 @@ segment:
   iou_dup_thres: 0.7
   min_area_ratio: 0.0005
   device: "auto"        # auto（Linux/CUDA 可用时优先 GPU，否则自动回退 CPU）| cpu
-
-scoring:
-  fill_weight: 0.2
-  height_weight: 0.4
-  flatness_weight: 0.4
-  score_threshold: 0.6
-  score_review_buffer: 0.005
-  fill_full_score_at: 0.1
-  height_full_score_range: [0.45, 0.55]
-  height_zero_score_at: [0.25, 0.75]
-  curvature_zero_score_at: 0.15
-  max_x_dist: 120.0

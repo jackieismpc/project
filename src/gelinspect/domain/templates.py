@@ -1,7 +1,6 @@
 """试验模板和内置起始配置（四类试验，限度试验另有复试配置）。
 
 内置模板的管位布局按中国药典通则 1143 凝胶法的表 1–3 和灵敏度复核的要求排列，每管标明用途。
-``needs_confirmation`` 字段保留给旧数据，内置配置都为 False。
 
 模板存**标示灵敏度 λ 的倍数**（2、1、0.5、0.25，阴性对照 0），创建试验时才按鲎试剂的 λ
 算出外加内毒素并固化到试验记录，见 :func:`spike_from_lambda`。
@@ -123,7 +122,6 @@ class ExperimentTemplate:
         name: 显示名称。
         experiment_type: 试验类型。
         items: 管位项，管号不重复。
-        needs_confirmation: 兼容标记；当前内置起始配置均为 False。
         created_by: 创建者用户名；内置配置或历史未知时为 None。
         created_at: 创建时间（带时区）；内置配置或历史未知时为 None。
     """
@@ -132,7 +130,6 @@ class ExperimentTemplate:
     name: str
     experiment_type: ExperimentType
     items: tuple[TemplateTubeItem, ...]
-    needs_confirmation: bool = False
     created_by: str | None = None
     created_at: datetime | None = None
     reagent_presets: tuple[TemplateReagentPreset, ...] = ()

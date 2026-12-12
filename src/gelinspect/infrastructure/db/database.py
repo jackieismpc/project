@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import sqlite3
 from collections.abc import Iterator
@@ -13,11 +12,10 @@ from typing import Any
 from alembic import command
 from alembic.config import Config
 from alembic.util.exc import CommandError
-from sqlalchemy import Engine, create_engine, event, inspect, text
+from sqlalchemy import Engine, create_engine, event, inspect
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from gelinspect.infrastructure.db.media_paths import MediaPaths
 from gelinspect.infrastructure.db.repositories._common import is_lock_error
 from gelinspect.infrastructure.db.repositories.audit import ChainKeys, SqlAuditRepository
 from gelinspect.infrastructure.db.repositories.consumables import SqlConsumableRepository
@@ -54,59 +52,6 @@ def _configure_connection(dbapi_connection: sqlite3.Connection, _record: Any) ->
 
 
 _log = logging.getLogger(__name__)
-
-
-def _normalize_stored_paths(engine: Engine, data_dir: Path) -> None:
-    """把历史记录里的绝对媒体路径改写为相对数据目录的路径（幂等）。
-
-    旧版本把数据目录内的绝对路径直接写进库，软件或数据目录一搬家这些路径就失效。
-    启动时统一归一化，之后 ``MediaPaths.load`` 只按本机数据目录拼接。
-
-    Args:
-        engine: 已迁移的数据库引擎。
-        data_dir: 数据根目录。
-    """
-    paths = MediaPaths(data_dir)
-    changed = 0
-    with engine.begin() as connection:
-        for file_id, experiment_id, value in connection.execute(
-            text("SELECT file_id, experiment_id, path FROM media_files")
-        ).all():
-            stored = paths.to_relative(str(value), str(experiment_id))
-            if stored != value:
-                connection.execute(
-                    text("UPDATE media_files SET path = :path WHERE file_id = :file_id"),
-                    {"path": stored, "file_id": file_id},
-                )
-                changed += 1
-        for experiment_id, tube_no, features in connection.execute(
-            text("SELECT experiment_id, tube_no, features FROM tube_results")
-        ).all():
-            if not isinstance(features, str) or "images" not in features:
-                continue
-            try:
-                parsed = json.loads(features)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(parsed, dict):
-                continue
-            normalized = paths.normalize_features(parsed, str(experiment_id))
-            serialized = json.dumps(normalized, ensure_ascii=False)
-            if serialized != features:
-                connection.execute(
-                    text(
-                        "UPDATE tube_results SET features = :features "
-                        "WHERE experiment_id = :experiment_id AND tube_no = :tube_no"
-                    ),
-                    {
-                        "features": serialized,
-                        "experiment_id": experiment_id,
-                        "tube_no": tube_no,
-                    },
-                )
-                changed += 1
-    if changed:
-        _log.info("已把 %d 条记录的媒体路径改为相对数据目录", changed)
 
 
 def _migrate(engine: Engine) -> None:
@@ -399,10 +344,5 @@ def open_database(path: str | Path, *, chain_keys: ChainKeys | None = None) -> D
         engine.dispose()
         raise
     database = Database(engine, file.resolve().parent)
-    try:
-        _normalize_stored_paths(engine, file.resolve().parent)
-    except (SQLAlchemyError, sqlite3.Error, OSError):
-        # 归一化失败不阻止启动：最坏情况下沿用旧的绝对路径行为。
-        _log.exception("媒体路径归一化失败，本次启动跳过")
     database.use_chain_keys(chain_keys)
     return database

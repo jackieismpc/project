@@ -90,6 +90,7 @@ class GelInspector:
         model_path: str | None = None,      # 改为可选
         output_dir: str | None = None,      # 改为可选
         conf: float = 0.65,
+        nms_iou: float = 0.7,
         iou_dup_thres: float = 0.7,
         min_area_ratio: float = 0.0005,
         device: int | str = 0,
@@ -113,6 +114,7 @@ class GelInspector:
         self.run_id = run_id or datetime.now().strftime("%Y%m%d_%H%M%S")
         self.output_dir = self.base_dir / self.run_id
         self.conf = conf
+        self.nms_iou = nms_iou
         self.iou_dup_thres = iou_dup_thres
         self.min_area_ratio = min_area_ratio
         self.device = device
@@ -154,6 +156,7 @@ class GelInspector:
             source=frame_paths,
             mask_dir=self.mask_dir,
             conf=self.conf,
+            nms_iou=self.nms_iou,
             iou_dup_thres=self.iou_dup_thres,
             min_area_ratio=self.min_area_ratio,
             device=self.device,
@@ -252,6 +255,7 @@ class GelInspector:
                 model_path=self.model_path,
                 output_dir=str(self.output_dir / "experiments"),
                 conf=self.conf,
+                nms_iou=self.nms_iou,
                 iou_dup_thres=self.iou_dup_thres,
                 min_area_ratio=self.min_area_ratio,
                 device=self.device,

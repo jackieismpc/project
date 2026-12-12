@@ -228,7 +228,6 @@ def build_template_config(
         name=name,
         experiment_type=draft.experiment_type,
         items=tuple(items),
-        needs_confirmation=False,
         created_by=created_by,
         created_at=created_at,
         reagent_presets=tuple(draft.reagent_presets),
@@ -377,7 +376,7 @@ class TemplateService:
     ) -> ExperimentTemplate:
         """复制模板（内置或自定义）为新的自定义模板。
 
-        复制品是用户自己的模板，不再带“布局待确认”标记。
+        复制品是用户自己的模板。
 
         Args:
             session: 调用者的会话，需要 ``template_manage`` 权限。

@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 import cv2
@@ -40,7 +40,6 @@ from gelinspect.services.video.media import (
     RAW_IMAGE_NAME,
     latest_algorithm_images,
     latest_raw_images,
-    latest_tube_crops,
 )
 from gelinspect.services.video.preview import resize_to_long_side
 
@@ -54,20 +53,6 @@ MIN_SIDE_PADDING = 0.06
 Image = NDArray[np.uint8]
 Polygons = tuple[NDArray[np.int32], ...]
 _log = logging.getLogger(__name__)
-
-
-def _relocate(normalized: str, experiment_id: str, root: Path | None) -> Path | None:
-    """旧机器的绝对路径：按 ``images|videos/<试验标识>/...`` 尾段挂到本机数据目录。"""
-    if root is None:
-        return None
-    parts = PurePosixPath(normalized).parts
-    for index in range(len(parts) - 1):
-        if parts[index] in {"images", "videos"} and parts[index + 1] == experiment_id:
-            candidate = root.joinpath(*parts[index:]).resolve()
-            if candidate.is_relative_to(root) and candidate.is_file():
-                return candidate
-            return None
-    return None
 
 
 class ImageWarning(StrEnum):
@@ -472,8 +457,8 @@ class MediaService:
             algo_frames = latest_algorithm_images(files)
             sides: dict[str, Image | None] = {}
             if algo_frames:
-                before_item = algo_frames.get("t_pre") or algo_frames.get("t0")
-                after_item = algo_frames.get("t2") or algo_frames.get("t0")
+                before_item = algo_frames.get("t_pre")
+                after_item = algo_frames.get("t2")
                 for phase, item in (("before", before_item), ("after", after_item)):
                     image = reader.read(item, cv2.IMREAD_COLOR) if item is not None else None
                     sides[phase] = None if image is None else resize_to_long_side(image, long_side)
@@ -514,7 +499,7 @@ class MediaService:
             tube_no: 管号 1–96。
             post_flip_span: 为 True 时表示 ``before`` 槽位掩码对应翻转后首帧 ``t0``，
                 翻转前代表帧与序列改用孔位裁剪且不叠加 ``t0`` 掩码。
-            crop_paths: 可选的算法单管裁剪路径映射（``t_pre``/``t2``，兼容旧版 ``t0``）。
+            crop_paths: 可选的算法单管裁剪路径映射（``t_pre``/``t2``）。
             tube_mask_paths: 可选的算法单管掩码路径映射（``t_pre``/``t0``/``t2``），
                 当 ``count_mismatch`` 导致无单管裁剪图时，用于按真实试管掩码裁剪。
 
@@ -539,7 +524,7 @@ class MediaService:
         raw = latest_raw_images(files)
         reader = _Reader()
 
-        # 优先使用后端算法直接裁剪好的单管图（t_pre / t2，兼容旧版 t0），
+        # 优先使用后端算法直接裁剪好的单管图（t_pre / t2），
         # 前端只读盘展示与复制 3 帧过渡。
         algo_crops = self._load_algorithm_tube_images(
             experiment_id=experiment_id,
@@ -665,52 +650,35 @@ class MediaService:
         reader: _Reader,
     ) -> TubeImages | None:
         by_resolved: dict[Path, MediaFile] = {}
-        by_tail: dict[tuple[str, str], MediaFile] = {}
         for item in files:
             p = Path(item.path)
-            if p.parent.name:
-                by_tail[(p.parent.name.lower(), p.name.lower())] = item
             try:
                 by_resolved[p.resolve()] = item
             except OSError:
                 continue
 
         def _resolve_media(raw_path: str | None) -> tuple[Path, MediaFile | None] | None:
-            """把记录的路径还原成本机文件；绝不按文件名跨目录猜测。"""
+            """把记录的路径还原成本机文件；找不到就返回 None，绝不按文件名猜测。"""
             if not raw_path:
                 return None
-            text = str(raw_path)
-            normalized = text.replace("\\", "/")
-            pure = PurePosixPath(normalized)
-            candidates: list[Path] = []
-            if pure.is_absolute() or PureWindowsPath(text).is_absolute():
-                candidates.append(Path(text))
-                # 换机器后旧绝对路径失效：按 images|videos/<试验>/... 尾段挂到本机数据目录。
-                relocated = _relocate(normalized, experiment_id, self._media_root)
-                if relocated is not None:
-                    candidates.append(relocated)
+            pure = PurePosixPath(str(raw_path).replace("\\", "/"))
+            if pure.is_absolute():
+                candidate = Path(str(raw_path))
+            elif self._media_root is not None:
+                candidate = self._media_root.joinpath(*pure.parts).resolve()
             else:
-                if self._media_root is not None:
-                    candidates.append(self._media_root.joinpath(*pure.parts))
-                candidates.append(Path(text))
-            for candidate in candidates:
-                if not candidate.is_file():
-                    continue
-                try:
-                    media_item = by_resolved.get(candidate.resolve())
-                except OSError:
-                    media_item = None
-                return candidate, media_item
-            # 只做“目录名 + 文件名”同时匹配：单管裁剪图的文件名叫 t_pre/t0/t2，
-            # 与整排关键帧同名，单按文件名兜底会把整排图当成单管显示。
-            tail_hit = by_tail.get((pure.parent.name.lower(), pure.name.lower()))
-            if tail_hit is not None:
-                return Path(tail_hit.path), tail_hit
-            return None
+                candidate = Path(str(raw_path))
+            if not candidate.is_file():
+                return None
+            try:
+                media_item = by_resolved.get(candidate.resolve())
+            except OSError:
+                media_item = None
+            return candidate, media_item
 
         selected: dict[str, tuple[Path, MediaFile | None]] = {}
         if crop_paths:
-            for key in ("t_pre", "t2", "t0"):
+            for key in ("t_pre", "t2"):
                 raw = crop_paths.get(key)
                 if not raw:
                     continue
@@ -720,14 +688,7 @@ class MediaService:
                     continue
                 selected[key] = resolved
 
-        # 翻转后这一帧的记录路径失效时，用按目录校验过的单管裁剪图补上；
-        # 补不到就交给下面的“整排原图 + 掩码”分支，绝不猜同名文件。
-        if selected.get("t2") is None and selected.get("t0") is None:
-            for key, found_item in latest_tube_crops(files, hole_index).items():
-                if key in ("t2", "t0") and key not in selected:
-                    selected[key] = (Path(found_item.path), found_item)
-
-        after_entry = selected.get("t2") or selected.get("t0")
+        after_entry = selected.get("t2")
         if after_entry is not None:
             sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
             sequences: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
@@ -796,8 +757,7 @@ class MediaService:
 
         fallback_sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
         fallback_seq: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
-        after_key = "t2" if algo_frames.get("t2") is not None else "t0"
-        for side_key, frame_key in (("before", "t_pre"), ("after", after_key)):
+        for side_key, frame_key in (("before", "t_pre"), ("after", "t2")):
             frame_item = algo_frames.get(frame_key)
             if frame_item is None:
                 continue

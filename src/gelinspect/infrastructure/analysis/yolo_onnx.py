@@ -39,6 +39,10 @@ from gelinspect.infrastructure.analysis.gel_inspection.image_utils import (
     write_image,
 )
 from gelinspect.infrastructure.analysis.gel_inspection.inspector import GelInspector
+from gelinspect.infrastructure.analysis.gel_inspection.judge_by_features import (
+    SCORE_REVIEW_BUFFER,
+    SCORE_THRESHOLD,
+)
 from gelinspect.infrastructure.analysis.gel_inspection.predict_segment import (
     OnnxSessionBundle,
     load_onnx_session,
@@ -97,7 +101,6 @@ class YoloOnnxConfig(BaseModel):
     slot_x_centers: list[float] | None = None
     max_slot_x_dist: float | None = Field(default=None, gt=0)
     segment: SegmentConfig = SegmentConfig()
-    scoring: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _validate_layout(self) -> YoloOnnxConfig:
@@ -421,7 +424,10 @@ class YoloOnnxAnalyzer:
         self._info = AnalyzerInfo(
             model_version=model_version,
             config_version=config_version,
-            thresholds=StateThresholds(not_gelled_max=0.595, fully_gelled_min=0.605),
+            thresholds=StateThresholds(
+                not_gelled_max=SCORE_THRESHOLD - SCORE_REVIEW_BUFFER,
+                fully_gelled_min=SCORE_THRESHOLD + SCORE_REVIEW_BUFFER,
+            ),
         )
         return self._info
 
@@ -463,6 +469,7 @@ class YoloOnnxAnalyzer:
             model_path=str(self._model_path) if self._model_path is not None else None,
             output_dir=str(base_out),
             conf=cfg.segment.conf,
+            nms_iou=cfg.segment.nms_iou,
             iou_dup_thres=cfg.segment.iou_dup_thres,
             min_area_ratio=cfg.segment.min_area_ratio,
             device=cfg.segment.device,
@@ -543,7 +550,7 @@ class YoloOnnxAnalyzer:
         image_result = run_res.images[0] if run_res.images else None
         sample_corr = run_res.tube_correspondence[0] if run_res.tube_correspondence else None
         target_shape = _infer_target_shape(request, run_dir, image_result)
-        matched_by_pos = match_instances_to_tubes(image_result, sample_corr, max_x_dist=120.0)
+        matched_by_pos = match_instances_to_tubes(image_result, sample_corr)
         slot_map = _assign_to_slots(
             request.tubes, matched_by_pos, image_width=target_shape[1], cfg=cfg
         )
@@ -551,9 +558,7 @@ class YoloOnnxAnalyzer:
         result_json_str = run_res.result_json_path if persist_paths else None
         corr_status = sample_corr.status if sample_corr is not None else None
         effective_pair_mode: str | None = (
-            "gel_inspection"
-            if request.video_path is not None or cfg.frame_pair_mode == "gel_inspection"
-            else None
+            "gel_inspection" if request.video_path is not None else cfg.frame_pair_mode
         )
         tubes_out: list[TubeAnalysis] = []
         for slot in request.tubes:

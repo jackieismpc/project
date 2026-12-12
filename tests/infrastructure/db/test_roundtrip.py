@@ -135,7 +135,6 @@ def test_experiment_template_snapshot_roundtrip(database: Database) -> None:
         template_id="draft.snapshot",
         name="本次配置",
         experiment_type=ExperimentType.LIMIT,
-        needs_confirmation=True,
         created_by="alice",
         created_at=T0,
         items=(

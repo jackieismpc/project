@@ -233,13 +233,13 @@ def test_tube_images_reads_algorithm_crops_and_copies_3_frame_sequence(
     h.finished()
     media = MediaService(_Auth(), h.database)  # type: ignore[arg-type]
 
-    tube_dir = tmp_path / "algo_out" / "vis" / "originals" / "row_01_act1" / "tubes" / "tube_02"
+    tube_dir = tmp_path / "algo_out" / "vis" / "tubes" / "row_01_act1" / "tube_02"
     tube_dir.mkdir(parents=True)
     t_pre_path = tube_dir / "t_pre.jpg"
-    t0_path = tube_dir / "t0.jpg"
+    t2_path = tube_dir / "t2.jpg"
     cv2.imwrite(str(t_pre_path), np.full((120, 40, 3), 80, dtype=np.uint8))
-    cv2.imwrite(str(t0_path), np.full((120, 40, 3), 160, dtype=np.uint8))
-    for path in (t_pre_path, t0_path):
+    cv2.imwrite(str(t2_path), np.full((120, 40, 3), 160, dtype=np.uint8))
+    for path in (t_pre_path, t2_path):
         h.database.media.add(
             MediaFile(
                 file_id=path.stem,
@@ -257,12 +257,12 @@ def test_tube_images_reads_algorithm_crops_and_copies_3_frame_sequence(
         SESSION,  # type: ignore[arg-type]
         EXP_ID,
         2,
-        crop_paths={"t_pre": str(t_pre_path), "t0": str(t0_path)},
+        crop_paths={"t_pre": str(t_pre_path), "t2": str(t2_path)},
     )
     assert imgs.warnings == ()
     assert imgs.before is not None and imgs.after is not None
     assert imgs.before.source_name == "t_pre.jpg"
-    assert imgs.after.source_name == "t0.jpg"
+    assert imgs.after.source_name == "t2.jpg"
     assert len(imgs.sequence_before) == 3 and len(imgs.sequence_after) == 3
     assert np.array_equal(imgs.sequence_before[0], imgs.sequence_before[1])
     assert np.array_equal(imgs.sequence_before[1], imgs.sequence_before[2])
@@ -270,12 +270,12 @@ def test_tube_images_reads_algorithm_crops_and_copies_3_frame_sequence(
     assert np.array_equal(imgs.sequence_after[1], imgs.sequence_after[2])
 
     # 篡改裁剪图文件应触发 HASH_MISMATCH
-    cv2.imwrite(str(t0_path), np.full((120, 40, 3), 240, dtype=np.uint8))
+    cv2.imwrite(str(t2_path), np.full((120, 40, 3), 240, dtype=np.uint8))
     tampered = media.tube_images(
         SESSION,  # type: ignore[arg-type]
         EXP_ID,
         2,
-        crop_paths={"t_pre": str(t_pre_path), "t0": str(t0_path)},
+        crop_paths={"t_pre": str(t_pre_path), "t2": str(t2_path)},
     )
     assert ImageWarning.HASH_MISMATCH in tampered.warnings
 
@@ -294,27 +294,27 @@ def test_tube_images_count_mismatch_falls_back_to_tube_mask_not_black_column(
     h = harness(tubes_of_rows(1))
     h.database.experiments.save(ready_experiment(h.tubes, EXP_ID))
     media = MediaService(_Auth(), h.database)  # type: ignore[arg-type]
-    originals = tmp_path / "algo_out" / "vis" / "originals" / "row_01_act1"
+    frames = tmp_path / "algo_out" / "frames" / "row_01_act1"
     masks_dir = tmp_path / "algo_out" / "masks"
-    originals.mkdir(parents=True)
+    frames.mkdir(parents=True)
     masks_dir.mkdir(parents=True)
 
     # 整幅图两侧是纯黑暗箱（第 1 列 [0..50] 全黑），1 号试管位于中间 x=[160..200]
     full_pre = np.zeros((200, 400, 3), dtype=np.uint8)
     full_pre[30:170, 160:200] = 180
-    full_t0 = np.zeros((200, 400, 3), dtype=np.uint8)
-    full_t0[30:170, 160:200] = 210
-    t_pre_path = originals / "t_pre.jpg"
-    t0_path = originals / "t0.jpg"
+    full_t2 = np.zeros((200, 400, 3), dtype=np.uint8)
+    full_t2[30:170, 160:200] = 210
+    t_pre_path = frames / "t_pre.jpg"
+    t2_path = frames / "t2.jpg"
     cv2.imwrite(str(t_pre_path), full_pre)
-    cv2.imwrite(str(t0_path), full_t0)
+    cv2.imwrite(str(t2_path), full_t2)
 
     t0_mask = np.zeros((200, 400), dtype=np.uint8)
     t0_mask[30:170, 160:200] = 255
     t0_mask_path = masks_dir / "row_01_act1_t0_tube_inst0.png"
     cv2.imwrite(str(t0_mask_path), t0_mask)
 
-    for idx, path in enumerate((t_pre_path, t0_path, t0_mask_path)):
+    for idx, path in enumerate((t_pre_path, t2_path, t0_mask_path)):
         h.database.media.add(
             MediaFile(
                 file_id=f"m-{idx}",

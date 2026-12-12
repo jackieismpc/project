@@ -86,7 +86,7 @@ def test_builtin_templates_are_read_only_but_can_be_copied(stack: Stack) -> None
 def test_copy_of_a_builtin_layout_keeps_roles_and_values(stack: Stack) -> None:
     source = BUILTIN_TEMPLATES[ExperimentType.INTERFERENCE]
     copy = stack.templates.copy_template(stack.login("admin"), source.template_id)
-    assert not copy.needs_confirmation and copy.tube_count == 28
+    assert copy.tube_count == 28
     assert [i.role for i in copy.items] == [i.role for i in source.items]
     assert [i.lambda_multiple for i in copy.items] == [i.lambda_multiple for i in source.items]
 

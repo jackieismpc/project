@@ -79,7 +79,6 @@ def _to_template(row: TemplateRow, items: list[TemplateItemRow]) -> ExperimentTe
             )
             for item in sorted(items, key=lambda item: item.tube_no)
         ),
-        needs_confirmation=row.needs_confirmation,
         created_by=row.created_by,
         created_at=row.created_at,
         reagent_presets=deserialize_reagent_presets(
@@ -115,7 +114,6 @@ class SqlTemplateRepository(TemplateRepository):
                 session.add(row)
             row.name = template.name
             row.experiment_type = template.experiment_type.value
-            row.needs_confirmation = template.needs_confirmation
             row.created_by = template.created_by
             row.created_at = template.created_at
             row.builtin = builtin

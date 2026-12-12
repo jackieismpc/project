@@ -90,7 +90,6 @@ def _template_payload(template: ExperimentTemplate | None) -> dict[str, Any] | N
         "template_id": template.template_id,
         "name": template.name,
         "experiment_type": template.experiment_type.value,
-        "needs_confirmation": template.needs_confirmation,
         "created_by": template.created_by,
         "created_at": template.created_at.isoformat() if template.created_at else None,
         "items": [
@@ -119,7 +118,6 @@ def _template_from_payload(raw: dict[str, Any] | None) -> ExperimentTemplate | N
         template_id=str(raw["template_id"]),
         name=str(raw["name"]),
         experiment_type=ExperimentType(raw["experiment_type"]),
-        needs_confirmation=bool(raw.get("needs_confirmation", False)),
         created_by=raw.get("created_by"),
         created_at=(datetime.fromisoformat(raw["created_at"]) if raw.get("created_at") else None),
         items=tuple(
@@ -147,7 +145,7 @@ def _result_row(
     features = (
         dict(result.features)
         if paths is None
-        else paths.normalize_features(result.features, experiment_id)
+        else paths.normalize_features(result.features)
     )
     return TubeResultRow(
         experiment_id=experiment_id,

@@ -54,23 +54,23 @@ class _VideoAlgorithmAnalyzer:
 
         out_dir = request.output_dir
         stem = f"{request.video_path.stem}_act1"
-        originals_dir = out_dir / "vis" / "originals" / stem
-        originals_dir.mkdir(parents=True, exist_ok=True)
+        frames_dir = out_dir / "frames" / stem
+        frames_dir.mkdir(parents=True, exist_ok=True)
         for frame_name in ("t_pre", "t0", "t2"):
             cv2.imwrite(
-                str(originals_dir / f"{frame_name}.jpg"),
+                str(frames_dir / f"{frame_name}.jpg"),
                 np.full((60, 120, 3), 100, dtype=np.uint8),
             )
         mask = np.zeros((60, 120), dtype=np.uint8)
         mask[10:50, 10:30] = 255
         tubes: list[TubeAnalysis] = []
         for idx, slot in enumerate(request.tubes, start=1):
-            tube_dir = originals_dir / "tubes" / f"tube_{idx:02d}"
+            tube_dir = out_dir / "vis" / "tubes" / stem / f"tube_{idx:02d}"
             tube_dir.mkdir(parents=True, exist_ok=True)
             t_pre_crop = tube_dir / "t_pre.jpg"
-            t0_crop = tube_dir / "t0.jpg"
+            t2_crop = tube_dir / "t2.jpg"
             cv2.imwrite(str(t_pre_crop), np.full((60, 24, 3), 90, dtype=np.uint8))
-            cv2.imwrite(str(t0_crop), np.full((60, 24, 3), 150, dtype=np.uint8))
+            cv2.imwrite(str(t2_crop), np.full((60, 24, 3), 150, dtype=np.uint8))
             tubes.append(
                 TubeAnalysis(
                     tube_no=slot.tube_no,
@@ -90,7 +90,7 @@ class _VideoAlgorithmAnalyzer:
                             "height_score": 1.0,
                             "flatness_score": 0.8667,
                             "crop_paths": json.dumps(
-                                {"t_pre": str(t_pre_crop), "t0": str(t0_crop)},
+                                {"t_pre": str(t_pre_crop), "t2": str(t2_crop)},
                                 ensure_ascii=False,
                             ),
                             "correspondence_status": "matched",
@@ -256,7 +256,7 @@ def test_inter_row_buffer_emits_capture_stages_between_rows(tmp_path: Path) -> N
         # 验证单管页能正确解析 JSON 字符串形式的 crop_paths 并识别为 gel_inspection 结果
         res1 = stored.results[1]
         parsed_crops = _tube_crop_paths(res1)
-        assert parsed_crops is not None and "t_pre" in parsed_crops and "t0" in parsed_crops
+        assert parsed_crops is not None and "t_pre" in parsed_crops and "t2" in parsed_crops
         assert _is_gel_inspection_result(res1) is True
     finally:
         h.close()

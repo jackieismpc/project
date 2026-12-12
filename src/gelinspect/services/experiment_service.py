@@ -370,7 +370,6 @@ class ExperimentService:
             name=template.name,
             experiment_type=template.experiment_type,
             items=tuple(snapshot_items),
-            needs_confirmation=template.needs_confirmation,
             created_by=template.created_by,
             created_at=template.created_at,
             reagent_presets=snapshot_presets,
@@ -388,7 +387,7 @@ class ExperimentService:
             reagents=tuple(batches),
             mvd=mvd,
             endotoxin_limit=endotoxin_limit,
-            layout_confirmed=not template.needs_confirmation,
+            layout_confirmed=True,
             template_snapshot=snapshot,
         )
         experiment.apply(ExperimentEvent.SUBMIT_FOR_REAGENT_CHECK)
