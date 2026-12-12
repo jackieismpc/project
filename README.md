@@ -55,7 +55,8 @@ uv run python scripts/provision_developer.py --data-dir "$gelinspectInstallDir\d
 uv run gelinspect --config /absolute/config.yaml
 uv run gelinspect --data-dir /absolute/data
 uv run python scripts/build.py
-uv run python scripts/build.py --demo-data-dir /absolute/demo-data
+uv run python scripts/build.py --demo-data-dir demo-data
+uv run python scripts/build_demo_data.py
 ```
 
 自定义配置为完整配置，不与默认替代后端隐式合并。发行构建及产物验证须在目标交付平台执行。构建采用Nuitka目录模式：Windows输出EXE目录及ZIP，macOS输出APP及DMG（无hdiutil时为ZIP）；构建报告为`dist/build-report.json`。配置样例在`simulation/config.example.yaml`、`packaging/config/production.yaml`（海康相机 + `yolo_onnx` 真实推理生产配置）、`packaging/config/manual_test.yaml`（开发/手动翻转联调配置）、`packaging/config/analyzer.yolo_onnx.yaml` 和 `packaging/config/release.yaml`。生产权重文件需手动放置在运行目录的 `ckpt/gel-seg-v1.onnx`（仓库不跟踪 `ckpt/`；Windows GPU 环境如使用 CUDA 需自行安装 `onnxruntime-gpu`）。`--diagnose` 同时输出海康 MVS SDK 跨平台自动发现状态（`hikvision_sdk`）及 ONNX Runtime / 模型状态（`onnxruntime`、`analysis_backend`、`analysis_model`）。目标平台验证和正式签名状态以未完成任务文档为准。
@@ -96,13 +97,16 @@ uv run python scripts/build.py --demo-data-dir /absolute/demo-data
 
 ### 将可移植演示数据内置到 Windows 发布包
 
-准备好的演示数据目录包含 `gelinspect.db`、`images/` 和 `videos/`。如需从源数据库筛选实验，可用 `scripts/export_demo_data.py` 导出；生成的数据包内部路径都是相对路径，不需要 BAT 或 Python 重定位脚本。数据库的媒体路径示例：`videos/EXP-20261201-100012/row_01.mp4`。使用下面的命令构建：
+演示数据就在仓库的 `demo-data/`（`gelinspect.db`、`images/`、`videos/`，媒体路径全部相对数据目录）。内容是用真实引擎从既有录像重建出来的两条灵敏度复核记录：`scripts/build_demo_data.py` 把录像当成相机回放（`scripts/demo_replay.py`），走真实向导之外的服务层入口创建试验、由引擎自己抓帧与判读，再把结果导出成相对路径的演示包。因此数据结构、媒体命名和判读口径始终跟当前代码一致，不需要手工改库：
 
 ```powershell
-uv run python scripts/build.py --demo-data-dir "C:\Users\a\Downloads\GelInspect\data"
+uv run python scripts/build_demo_data.py --sources dist/GelInspect/data   # 从既有录像再生成一遍
+uv run python scripts/build.py --demo-data-dir demo-data
 ```
 
-构建完成后，`dist/GelInspect/data/` 和生成的 ZIP 都包含该演示数据库及媒体。Windows 发布版默认以程序旁的 `data/` 作为数据目录，解压后直接启动即可；运行中的数据库、日志和新密钥仍保存在该目录。
+每次重建都会生成新的实验标识与当前时间，`demo-data/` 被整体替换。`--sources` 可指向任意数据目录（取其 `videos/<实验>/row_*.mp4`）或只含录像的目录，因此用 `--sources demo-data` 也能再重建一次。数据库里只保留演示记录所需的表（审计事件、报告、结论由 `scripts/export_demo_data.py` 清掉），媒体路径必须是相对 `data/` 的路径，构建时会逐个校验文件是否存在。
+
+构建完成后，`dist/GelInspect/data/` 和生成的 ZIP 都包含该演示数据库及媒体。Windows 发布版默认以程序旁的 `data/` 作为数据目录，解压后直接启动即可；运行中的数据库、日志和新密钥仍保存在该目录。**编译前必须先把上一版 `dist/GelInspect/data/` 里的运行数据移走或删掉**，`scripts/build.py` 发现旧发布目录里已有数据会主动中止构建。
 
 ## 当前操作约定
 
