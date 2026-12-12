@@ -1,8 +1,9 @@
-"""构建当前平台的发布包（Nuitka standalone 目录模式，不是 onefile）。
+r"""构建当前平台的发布包（Nuitka standalone 目录模式，不是 onefile）。
 
 用法::
 
     uv run python scripts/build.py  # 单一发布包（含模拟/生产配置、模型与采样数据）
+    uv run python scripts/build.py --demo-data-dir "C:\Users\a\Downloads\GelInspect\data"
 
 产物放在 ``dist/``（已被 git 忽略），中间文件在 ``build/``：
 
@@ -26,14 +27,16 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from importlib import metadata
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
@@ -365,7 +368,10 @@ def ensure_no_runtime_data(bundle: Path) -> None:
             f"构建已停止：发布目录包含数据目录符号链接 {data_dir}；请先备份并移出数据后重试。"
         )
     try:
-        has_data = data_dir.is_dir() and next(data_dir.iterdir(), None) is not None
+        entries = tuple(data_dir.iterdir()) if data_dir.is_dir() else ()
+        has_data = any(
+            item.name != ".keep" or not item.is_file() or item.is_symlink() for item in entries
+        )
     except OSError as error:
         raise SystemExit(f"构建已停止：无法检查旧发布目录的数据 {data_dir}：{error}") from error
     if has_data:
@@ -388,8 +394,95 @@ def copy_tree(source: Path, target: Path, patterns: Iterable[str]) -> None:
             shutil.copy2(path, destination)
 
 
-def install_data(app_dir: Path, staging: Path) -> None:
-    """复制 Nuitka 不会自动带上的数据：迁移脚本、翻译、配置、模拟算法配置、许可声明。"""
+def _relative_demo_path(value: str, data_dir: Path) -> Path:
+    """验证演示数据库媒体路径是数据目录内的相对路径。"""
+    if PureWindowsPath(value).is_absolute() or Path(value).is_absolute():
+        raise SystemExit(f"演示数据库中必须使用相对媒体路径：{value}")
+    path = (data_dir / value.replace("\\", "/")).resolve()
+    try:
+        path.relative_to(data_dir.resolve())
+    except ValueError as error:
+        raise SystemExit(f"演示媒体路径超出 data 目录：{value}") from error
+    if not path.is_file():
+        raise SystemExit(f"演示数据库引用的媒体文件不存在：{value}")
+    return path
+
+
+def install_demo_data(source: Path, target: Path) -> None:
+    """把精选演示数据库与媒体复制到发布包的 data/，并清掉本机审计和日志。"""
+    source = source.expanduser().resolve()
+    database = source / "gelinspect.db"
+    if not database.is_file():
+        raise SystemExit(f"演示数据目录中缺少 gelinspect.db：{source}")
+
+    try:
+        with sqlite3.connect(database, timeout=15) as check:
+            integrity = check.execute("PRAGMA integrity_check").fetchone()
+            if integrity is None or integrity[0] != "ok":
+                raise SystemExit(f"演示数据库完整性检查失败：{integrity}")
+            experiment_ids = [
+                str(row[0]) for row in check.execute("SELECT experiment_id FROM experiments")
+            ]
+            media_paths = [str(row[0]) for row in check.execute("SELECT path FROM media_files")]
+            for value in media_paths:
+                _relative_demo_path(value, source)
+            feature_rows = check.execute("SELECT features FROM tube_results").fetchall()
+            for (raw,) in feature_rows:
+                serialized = str(raw)
+                if "__GELINSPECT_DATA_DIR__" in serialized or re.search(
+                    r"(?i)(?:[a-z]:[\\/]|\\\\)", serialized
+                ):
+                    raise SystemExit("演示数据库特征中仍有绝对路径或未替换的路径占位符")
+    except sqlite3.Error as error:
+        raise SystemExit(f"无法读取演示数据库：{error}") from error
+
+    target.mkdir(parents=True, exist_ok=True)
+    # sqlite backup API captures a consistent snapshot even if the source DB uses WAL.
+    source_db = sqlite3.connect(database, timeout=15)
+    target_db = sqlite3.connect(target / "gelinspect.db")
+    try:
+        source_db.backup(target_db)
+    finally:
+        target_db.close()
+        source_db.close()
+    for subdir in ("images", "videos"):
+        for experiment_id in experiment_ids:
+            source_media = source / subdir / experiment_id
+            if source_media.is_dir():
+                shutil.copytree(
+                    source_media,
+                    target / subdir / experiment_id,
+                    dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(".DS_Store", "__pycache__"),
+                )
+
+    with sqlite3.connect(target / "gelinspect.db") as bundled_db:
+        bundled_db.execute("PRAGMA foreign_keys = OFF")
+        for table in (
+            "audit_events",
+            "audit_chain_head",
+            "audit_chain_segments",
+            "device_log",
+            "temperature_log",
+            "media_purge_records",
+            "reports",
+            "experiment_conclusions",
+        ):
+            bundled_db.execute(f'DELETE FROM "{table}"')
+        bundled_db.execute(
+            "INSERT INTO audit_chain_head (id, last_seq, last_hash) VALUES (1, 0, ?)",
+            ("0" * 64,),
+        )
+        bundled_db.commit()
+        bundled_db.execute("VACUUM")
+
+    # Validate the copied paths too; do not create a package that needs relocation.
+    for value in media_paths:
+        _relative_demo_path(value, target)
+
+
+def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None) -> None:
+    """复制发布资源，并可把可移植演示数据库与媒体放进默认 data/ 目录。"""
     # Alembic 运行时按文件加载 env.py 和 versions/*.py，只编译进主程序不够。
     copy_tree(
         MIGRATIONS,
@@ -400,11 +493,14 @@ def install_data(app_dir: Path, staging: Path) -> None:
     install_camera_sdk(app_dir)
     config_dir = app_dir / "config"
     config_dir.mkdir(exist_ok=True)
-    # Keep an empty runtime data directory in the portable ZIP. ZIP tools omit
-    # empty folders, and customer data must not be copied from the build machine.
+    # Windows portable builds use app_dir/data as their default runtime data directory.
     data_dir = app_dir / RUNTIME_DATA_DIRECTORY
     data_dir.mkdir(exist_ok=True)
-    (data_dir / ".keep").touch()
+    if demo_data_dir is None:
+        (data_dir / ".keep").touch()
+    else:
+        (data_dir / ".keep").unlink(missing_ok=True)
+        install_demo_data(demo_data_dir, data_dir)
     config = {key: value for key, value in DEFAULT_CONFIG.items() if key != "data_dir"}
     if sys.platform == "win32":
         # Resolve the default from the executable bundle location at runtime so
@@ -586,10 +682,11 @@ def build(args: argparse.Namespace) -> dict[str, object]:
         BUILD_INFO.unlink(missing_ok=True)
     app_dir, app_bundle = locate_dist(work / "nuitka")
     nuitka_files = regular_files(app_dir)
-    install_data(app_dir, staging)
+    install_data(app_dir, staging, demo_data_dir=args.demo_data_dir)
     components = write_notices(app_dir / "licenses")
     check_backend_included(app_dir, report)
-    ensure_no_runtime_data(app_dir)
+    if args.demo_data_dir is None:
+        ensure_no_runtime_data(app_dir)
 
     # 产物改名并移到 dist/
     if bundle.exists():
@@ -651,7 +748,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         "也可用环境变量 GELINSPECT_MANIFEST_KEY）",
     )
     parser.add_argument("--no-archive", action="store_true", help="只生成目录或 .app，不打包")
+    parser.add_argument(
+        "--demo-data-dir",
+        type=Path,
+        help="将指定的可移植演示 data/（数据库和相对路径媒体）内置到 Windows 发布包",
+    )
     args = parser.parse_args(argv)
+    if args.demo_data_dir is not None and sys.platform != "win32":
+        parser.error("--demo-data-dir 目前只用于 Windows 发布包；macOS 默认数据目录位于用户目录")
     build(args)
     return 0
 

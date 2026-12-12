@@ -1,4 +1,4 @@
-"""导出演示包后应能在新机器启用审计链。"""
+"""导出相对路径演示包后应能在新机器启用审计链。"""
 
 import runpy
 import sqlite3
@@ -25,7 +25,8 @@ def test_export_can_activate_fresh_audit_chain(tmp_path: Path) -> None:
     target = tmp_path / "target"
     with zipfile.ZipFile(archive) as bundle:
         bundle.extractall(target)
-    assert (target / "relocate_paths.py").is_file()
+    assert (target / "README.txt").is_file()
+    assert not (target / "relocate_paths.py").exists()
     with sqlite3.connect(target / "gelinspect.db") as conn:
         assert conn.execute("SELECT count(*) FROM audit_events").fetchone() == (0,)
     db = open_database(target / "gelinspect.db")

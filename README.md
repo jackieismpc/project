@@ -55,6 +55,7 @@ uv run python scripts/provision_developer.py --data-dir "$gelinspectInstallDir\d
 uv run gelinspect --config /absolute/config.yaml
 uv run gelinspect --data-dir /absolute/data
 uv run python scripts/build.py
+uv run python scripts/build.py --demo-data-dir /absolute/demo-data
 ```
 
 自定义配置为完整配置，不与默认替代后端隐式合并。发行构建及产物验证须在目标交付平台执行。构建采用Nuitka目录模式：Windows输出EXE目录及ZIP，macOS输出APP及DMG（无hdiutil时为ZIP）；构建报告为`dist/build-report.json`。配置样例在`simulation/config.example.yaml`、`simulation/config.inspection.yaml`（本地`inspection/`真实算法样本回放）、`packaging/config/production.yaml`（海康相机 + `yolo_onnx` 真实推理生产配置）、`packaging/config/manual_test.yaml`（开发/手动翻转联调配置）、`packaging/config/analyzer.yolo_onnx.yaml` 和 `packaging/config/release.yaml`。生产权重文件需手动放置在运行目录的 `ckpt/gel-seg-v1.onnx`（仓库不跟踪 `ckpt/`；Windows GPU 环境如使用 CUDA 需自行安装 `onnxruntime-gpu`）。`--diagnose` 同时输出海康 MVS SDK 跨平台自动发现状态（`hikvision_sdk`）及 ONNX Runtime / 模型状态（`onnxruntime`、`analysis_backend`、`analysis_model`）。目标平台验证和正式签名状态以未完成任务文档为准。
@@ -86,32 +87,22 @@ uv run python scripts/build.py
    > 联调提示：`packaging/config/production.yaml` 按真实实验设了 `engine.incubation_minutes: 60` 与 `time_scale: 1`。开发/联调阶段可直接用 `packaging/config/manual_test.yaml`；若已打包为发行包，请勿直接修改安装目录下的配置文件，以免触发完整性校验。单管详情页的“三帧检测到试管数量不一致”调试提示仅在仓库开发模式（`RunMode.REPOSITORY`）下展示，正式发布包（`RunMode.PACKAGED`）中自动隐藏。
 
 3. **目标机打包与切换生产配置**：
-   - 建议**先放置好 `ckpt/gel-seg-v1.onnx`** 再执行 `uv run python scripts/build.py`，构建脚本会自动把 `ckpt/*.onnx` 打入发行包并纳入完整性清单；
+   - 建议**先放置好 `ckpt/gel-seg-v1.onnx`** 再执行构建。要把演示记录内置到 Windows ZIP，使用 `--demo-data-dir` 指向准备好的 `data/` 目录；构建会复制数据库、图片和视频，在 ZIP 生成前完成。数据库媒体路径必须是相对 `data/` 的路径，构建时会校验路径与文件；运行时默认直接使用 `GelInspect/data/`，无需额外运行路径脚本。未指定该选项时仍生成空数据目录；
    - 发行包默认以仿真配置启动，切换为生产模式可进入 **设置 → 启动配置与数据目录 → 运行模式**，选择 **生产模式**（或选择 **其他（导入自定义配置）** 并导入自定义 YAML），点击顶部 **保存设置** 后重启；也可命令行直接指定：
 
    ```powershell
    & "C:\...\GelInspect.exe" --config "C:\...\config\production.yaml"
    ```
 
-### 导出本地真实实验记录到 Windows / 其他机器展示
+### 将可移植演示数据内置到 Windows 发布包
 
-如需将本机（如 macOS 开发机）采集的指定真实实验记录迁移到已打包的 Windows 机器回放展示，可使用导出脚本打包成自包含 ZIP（自动裁剪掉其他实验记录、重置跨平台审计链，并附带基于相对路径的 `relocate_paths.py` / `relocate_paths.bat`）：
-
-```bash
-# 1. 在源机器导出指定实验记录为演示包（输出至 output/，不纳入 Git）
-uv run python scripts/export_demo_data.py \
-  --data-dir data \
-  --output output/demo-records.zip \
-  EXP-20261201-154702 EXP-20261201-100012
-```
-
-2. 将生成的 ZIP 拷贝到 Windows 目标机并解压至任意目录（如 `D:\GelInspect\demo_data`）；
-3. 在解压目录内双击运行 **`relocate_paths.bat`**（或在终端执行 `python relocate_paths.py`），脚本会自动按自身所在目录重写数据库中的图片/录像路径并校验全部文件存在（支持后续移动目录后重复执行）；
-4. 启动程序时通过 `--data-dir` 指向该目录，或在“设置 → 启动配置与数据目录”中选择该目录并重启：
+准备好的演示数据目录包含 `gelinspect.db`、`images/` 和 `videos/`。如需从源数据库筛选实验，可用 `scripts/export_demo_data.py` 导出；生成的数据包内部路径都是相对路径，不需要 BAT 或 Python 重定位脚本。数据库的媒体路径示例：`videos/EXP-20261201-100012/row_01.mp4`。使用下面的命令构建：
 
 ```powershell
-& "C:\...\GelInspect.exe" --data-dir "D:\GelInspect\demo_data"
+uv run python scripts/build.py --demo-data-dir "C:\Users\a\Downloads\GelInspect\data"
 ```
+
+构建完成后，`dist/GelInspect/data/` 和生成的 ZIP 都包含该演示数据库及媒体。Windows 发布版默认以程序旁的 `data/` 作为数据目录，解压后直接启动即可；运行中的数据库、日志和新密钥仍保存在该目录。
 
 ### 使用 `inspection/` 真实算法样本回放
 
