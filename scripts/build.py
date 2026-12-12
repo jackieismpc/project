@@ -332,8 +332,13 @@ def nuitka_command(work: Path, jobs: int, report: Path) -> list[str]:
     nofollow = list(NOFOLLOW)
     command.append("--include-package=simulation")
     command.append("--nofollow-import-to=" + ",".join(nofollow))
-    if shutil.which("ccache") is None:
+    if (
+        sys.platform == "darwin"
+        and platform.machine().lower() in {"arm64", "aarch64"}
+        and shutil.which("ccache") is None
+    ):
         # Nuitka 自动下载的 macOS ccache 是 x86_64 版，在 Apple 芯片上会让 xcrun 失败。
+        # 其他平台保留 Nuitka 对 ccache/clcache 的自动选择，复用未变化模块的 C 编译结果。
         command.append("--disable-ccache")
     command.append(str(PACKAGING / "launcher.py"))
     return command
