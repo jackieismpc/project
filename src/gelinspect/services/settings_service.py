@@ -304,7 +304,12 @@ class InstrumentSettingsService:
         return RuntimeProfile.SIMULATION
 
     def runtime_selection(self) -> dict[str, str]:
-        """读取已暂存的启动路径；记录异常时回到当前生效配置。"""
+        """读取已暂存的启动路径；记录异常时回到当前生效配置。
+
+        与启动解析（``startup.resolve_runtime_paths``）使用同一口径：换机器、清理临时目录后
+        记录里的路径可能已经不存在，此时回落当前生效值。否则设置页会把死路径填进表单，用户
+        只切换运行模式也会被路径校验拦住，表现为“设置无法保存”。
+        """
         try:
             raw = json.loads(self._runtime_selection_path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
@@ -313,14 +318,25 @@ class InstrumentSettingsService:
             data_str = str(raw.get("data_dir", ""))
             raw_profile = raw.get("profile")
             if isinstance(raw_profile, str) and raw_profile in {p.value for p in RuntimeProfile}:
-                profile_str = raw_profile
+                profile = RuntimeProfile(raw_profile)
             else:
-                inferred = detect_runtime_profile(Path(config_str) if config_str.strip() else None)
-                profile_str = inferred.value
+                profile = detect_runtime_profile(Path(config_str) if config_str.strip() else None)
+            config = Path(config_str) if config_str.strip() else None
+            if profile is RuntimeProfile.CUSTOM:
+                if config is None or not config.is_file():
+                    profile = self._default_runtime_profile()
+                    config = preset_config_path(profile)
+            else:
+                config = preset_config_path(profile)
+            if config is not None and not config.is_file():
+                config = None
+            data = Path(data_str) if data_str.strip() else None
+            if data is None or not data.is_dir():
+                data = self._effective.data_dir
             return {
-                "profile": profile_str,
-                "config_path": config_str,
-                "data_dir": data_str,
+                "profile": profile.value,
+                "config_path": "" if config is None else str(config),
+                "data_dir": str(data),
             }
         except (OSError, ValueError, TypeError):
             profile = self._default_runtime_profile()

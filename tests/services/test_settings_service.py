@@ -548,6 +548,39 @@ def test_runtime_path_selection_rejects_bad_paths_and_running_experiment(
     assert caught.value.code is ServiceErrorCode.SETTINGS_BUSY
 
 
+def test_runtime_selection_ignores_paths_that_no_longer_exist(
+    context: AppContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """记录里的路径被删掉后，读取口径要和启动解析一致：回落当前生效值。"""
+    from gelinspect.services.runtime_paths import RuntimeProfile, preset_config_path
+
+    selection = tmp_path / "runtime-selection.json"
+    monkeypatch.setattr(context.settings, "_runtime_selection_path", selection)
+    selection.write_text(
+        json.dumps(
+            {
+                "profile": "custom",
+                "config_path": str(tmp_path / "gone.yaml"),
+                "data_dir": str(tmp_path / "gone-data"),
+            }
+        ),
+        encoding="utf-8",
+    )
+    effective = context.settings.runtime_selection()
+    assert effective["profile"] == "simulation"  # 自定义配置没了，回落默认预设
+    assert Path(effective["config_path"]) == preset_config_path(RuntimeProfile.SIMULATION)
+    assert effective["data_dir"] == str(context.config.data_dir)
+    assert not context.settings.runtime_selection_is_saved(effective)
+
+    # 只切换运行模式时不再被这条死记录拦住。
+    context.settings.save_runtime_selection(
+        admin(context), profile="simulation", config_path="", data_dir=effective["data_dir"]
+    )
+    persisted = json.loads(selection.read_text(encoding="utf-8"))
+    assert persisted["data_dir"] == str(context.config.data_dir)
+    assert context.settings.runtime_selection_is_saved(effective)
+
+
 def test_camera_exposure_settings_validate_save_audit_and_preview(
     context: AppContext,
 ) -> None:

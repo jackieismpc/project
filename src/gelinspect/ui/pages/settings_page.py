@@ -180,7 +180,7 @@ class SettingsPage(QWidget):
         self._diagnostic_token: int | None = None
         self.fields: dict[str, _Field] = {name: _Field(name) for name in _TEXT_FIELDS}
 
-        column, _scroll = build_page_column(self)
+        column, self._scroll = build_page_column(self)
         top = QHBoxLayout()
         top.setSpacing(12)
         self.title = Label("", "h1")
@@ -382,6 +382,10 @@ class SettingsPage(QWidget):
         self.runtime_hint = Label("", "meta")
         self.runtime_hint.setWordWrap(True)
         self.runtime_card.body.addWidget(self.runtime_hint)
+        self.runtime_error = Label("", "danger")
+        self.runtime_error.setWordWrap(True)
+        self.runtime_error.setVisible(False)
+        self.runtime_card.body.addWidget(self.runtime_error)
         self.runtime_card.body.addStretch(1)
         grid.addWidget(self.runtime_card, 1, 1)
 
@@ -678,6 +682,14 @@ class SettingsPage(QWidget):
                 self.appearance_message.setText("")
                 saved_any = True
 
+            # 启动配置与仪器设置互不依赖：先存运行模式，避免某个输入框不合法时把模式改动
+            # 一起丢掉（用户改的是模式，却什么都保存不了）。
+            if self._editable and self._current_runtime() != self._saved_runtime:
+                if not self.save_runtime_selection():
+                    return False
+                saved_any = True
+                runtime_saved = True
+
             if self._editable and self._saved_draft is not None:
                 self._clear_errors()
                 entered = self.draft()
@@ -686,6 +698,11 @@ class SettingsPage(QWidget):
                         result = self._services.settings.save(session, entered)
                     except SettingsError as error:
                         self._show_problems(list(error.problems))
+                        if runtime_saved:
+                            # 模式已经落盘，别让“没有保存”的提示误导用户重试。
+                            self.save_message.setText(
+                                self.tr("启动配置已保存（重启后生效）；仪器设置未保存。")
+                            )
                         return False
                     except (AuthError, ServiceError, StorageBusyError) as error:
                         self._fail(error)
@@ -698,12 +715,6 @@ class SettingsPage(QWidget):
                     if idle_changed:
                         self.idleLockChanged.emit(float(result.settings.idle_lock_minutes))
                     saved_any = True
-
-                if self._current_runtime() != self._saved_runtime:
-                    if not self.save_runtime_selection():
-                        return False
-                    saved_any = True
-                    runtime_saved = True
         finally:
             self._apply_enabled()
             self._update_dirty_buttons()
@@ -914,6 +925,18 @@ class SettingsPage(QWidget):
             self.tr("有 {count} 项设置不合法，没有保存。").format(count=len(problems))
         )
 
+    def _runtime_error(self, text: str) -> None:
+        """启动配置保存失败：在卡片内就地提示、滚到可见位置并弹提示。
+
+        这段内容原来只写进页面最底部的 ``save_message``，在 800 高的窗口里落在滚动区外，
+        用户点了保存看不到任何反应。
+        """
+        self.runtime_error.setText(text)
+        self.runtime_error.setVisible(True)
+        self.save_message.setText(text)
+        self._scroll.ensureWidgetVisible(self.runtime_card)
+        Toast.show_message(self.window(), text, ToastKind.WARNING)
+
     def _clear_errors(self, names: set[str] | None = None) -> None:
         for name, field in self.fields.items():
             if names is None or name in names:
@@ -922,6 +945,8 @@ class SettingsPage(QWidget):
             self.path_error.setVisible(False)
         if names is None or bool(names & {"camera_exposure_auto", "camera_exposure_us"}):
             self.exposure_error.setVisible(False)
+        if names is None:
+            self.runtime_error.setVisible(False)
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """离开设置页时停止后台容量统计刷新。"""
@@ -967,7 +992,13 @@ class SettingsPage(QWidget):
     def save_runtime_selection(self) -> bool:
         """校验并暂存启动路径（重启后生效）。"""
         session = self._session
-        if self._loading_settings or session is None or not self._editable or self._locked:
+        if self._loading_settings or session is None:
+            return False
+        if not self._editable:
+            self._runtime_error(self.tr("当前账号没有修改启动配置的权限。"))
+            return False
+        if self._locked:
+            self._runtime_error(self.tr("实验正在运行，不能切换启动配置或数据目录。"))
             return False
         profile = str(self.runtime_profile_box.currentData() or "simulation")
         config_path = self.runtime_paths["config_path"].text() if profile == "custom" else ""
@@ -990,14 +1021,17 @@ class SettingsPage(QWidget):
             )
         except (AuthError, ServiceError, StorageBusyError) as error:
             detail = str(error) if isinstance(error, ServiceError) else self._error_text(error)
-            self.save_message.setText(self.tr("启动配置无法保存：{reason}").format(reason=detail))
+            self._runtime_error(self.tr("启动配置无法保存：{reason}").format(reason=detail))
             return False
         saved = self._services.settings.runtime_selection()
         self._loading_settings = True
         try:
+            # 表单回填成真正落盘的规范化路径，避免界面残留输入原文而与记录不一致。
             self.runtime_paths["config_path"].setText(saved.get("config_path", ""))
+            self.runtime_paths["data_dir"].setText(saved.get("data_dir", ""))
         finally:
             self._loading_settings = False
+        self.runtime_error.setVisible(False)
         self._saved_runtime = self._current_runtime()
         return True
 

@@ -94,6 +94,56 @@ def test_runtime_profile_switching_in_settings_page(qapp: QApplication, window: 
     assert page.runtime_custom_row.isVisibleTo(page)
 
 
+def test_a_stale_runtime_record_does_not_block_saving_the_mode(
+    qapp: QApplication, window: MainWindow, tmp_path: Path
+) -> None:
+    """记录里的数据目录已被删除时，切模式仍要能保存（死路径不能进表单拦住校验）。"""
+    from gelinspect.services.runtime_paths import runtime_selection_file
+
+    record = runtime_selection_file()
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(
+        json.dumps(
+            {
+                "profile": "production",
+                "config_path": "",
+                "data_dir": str(tmp_path / "deleted-data"),
+            }
+        ),
+        encoding="utf-8",
+    )
+    page = open_settings(qapp, window)
+    assert page.runtime_paths["data_dir"].text() == str(page._services.data_dir)
+
+    page.runtime_profile_box.setCurrentIndex(page.runtime_profile_box.findData("simulation"))
+    settle(qapp)
+    assert page.save_button.isEnabled()
+    page.save_button.click()
+    settle(qapp)
+
+    persisted = json.loads(record.read_text(encoding="utf-8"))
+    assert persisted["profile"] == "simulation"
+    assert persisted["data_dir"] == str(page._services.data_dir)
+    assert not page.runtime_error.isVisibleTo(page)
+    assert "无法保存" not in page.save_message.text()
+    assert not page.is_dirty()
+
+
+def test_a_rejected_runtime_path_is_shown_next_to_the_card(
+    qapp: QApplication, window: MainWindow, tmp_path: Path
+) -> None:
+    """保存被拒时错误要出现在启动配置卡片里，而不是只写页面最底部的标签。"""
+    page = open_settings(qapp, window)
+    page.runtime_paths["data_dir"].setText(str(tmp_path / "missing-folder"))
+    page.runtime_profile_box.setCurrentIndex(page.runtime_profile_box.findData("production"))
+    settle(qapp)
+    page.save_button.click()
+    settle(qapp)
+    assert page.runtime_error.isVisibleTo(page)
+    assert "数据目录" in page.runtime_error.text()
+    assert page._services.settings.runtime_selection()["profile"] == "simulation"
+
+
 def test_diagnostic_log_size_refreshes_periodically(qapp: QApplication, window: MainWindow) -> None:
     page = open_settings(qapp, window)
     assert wait_for(qapp, lambda: page._capacity_token is None)
