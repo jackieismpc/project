@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Protocol
 
 import cv2
@@ -56,6 +56,20 @@ Polygons = tuple[NDArray[np.int32], ...]
 _log = logging.getLogger(__name__)
 
 
+def _relocate(normalized: str, experiment_id: str, root: Path | None) -> Path | None:
+    """旧机器的绝对路径：按 ``images|videos/<试验标识>/...`` 尾段挂到本机数据目录。"""
+    if root is None:
+        return None
+    parts = PurePosixPath(normalized).parts
+    for index in range(len(parts) - 1):
+        if parts[index] in {"images", "videos"} and parts[index + 1] == experiment_id:
+            candidate = root.joinpath(*parts[index:]).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file():
+                return candidate
+            return None
+    return None
+
+
 class ImageWarning(StrEnum):
     """读图时发现的问题，界面据此提示，不能悄悄忽略。"""
 
@@ -65,6 +79,8 @@ class ImageWarning(StrEnum):
     """入库的文件不存在或无法解码。"""
     NO_MASKS = "no_masks"
     """这支试管没有存档的掩码（算法失败，或旧数据），裁剪按孔位切分。"""
+    CROP_UNRESOLVED = "crop_unresolved"
+    """记录的单管裁剪路径在本机找不到，已改用整排原图按掩码或孔位裁剪。"""
 
 
 class MediaStorage(Protocol):
@@ -262,6 +278,7 @@ class MediaService:
         auth: AuthService,
         storage: MediaStorage,
         *,
+        media_root: Path | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         """创建服务。
@@ -269,10 +286,12 @@ class MediaService:
         Args:
             auth: 认证服务，用于校验权限。
             storage: 存储。
+            media_root: 数据根目录，用于把特征里记录的相对路径还原成本机路径。
             clock: 可注入时钟，用于记录媒体访问审计时间。
         """
         self._auth = auth
         self._storage = storage
+        self._media_root = media_root.resolve() if media_root is not None else None
         self._clock = clock or (lambda: datetime.now(UTC))
 
     # ------------------------------------------------------------------ 录像
@@ -646,11 +665,9 @@ class MediaService:
         reader: _Reader,
     ) -> TubeImages | None:
         by_resolved: dict[Path, MediaFile] = {}
-        by_name: dict[str, MediaFile] = {}
         by_tail: dict[tuple[str, str], MediaFile] = {}
         for item in files:
             p = Path(item.path)
-            by_name[p.name] = item
             if p.parent.name:
                 by_tail[(p.parent.name.lower(), p.name.lower())] = item
             try:
@@ -659,40 +676,61 @@ class MediaService:
                 continue
 
         def _resolve_media(raw_path: str | None) -> tuple[Path, MediaFile | None] | None:
+            """把记录的路径还原成本机文件；绝不按文件名跨目录猜测。"""
             if not raw_path:
                 return None
-            path = Path(raw_path)
-            if path.is_file():
+            text = str(raw_path)
+            normalized = text.replace("\\", "/")
+            pure = PurePosixPath(normalized)
+            candidates: list[Path] = []
+            if pure.is_absolute() or PureWindowsPath(text).is_absolute():
+                candidates.append(Path(text))
+                # 换机器后旧绝对路径失效：按 images|videos/<试验>/... 尾段挂到本机数据目录。
+                relocated = _relocate(normalized, experiment_id, self._media_root)
+                if relocated is not None:
+                    candidates.append(relocated)
+            else:
+                if self._media_root is not None:
+                    candidates.append(self._media_root.joinpath(*pure.parts))
+                candidates.append(Path(text))
+            for candidate in candidates:
+                if not candidate.is_file():
+                    continue
                 try:
-                    media_item = by_resolved.get(path.resolve())
+                    media_item = by_resolved.get(candidate.resolve())
                 except OSError:
                     media_item = None
-                return path, media_item
-            tail_hit = by_tail.get((path.parent.name.lower(), path.name.lower()))
+                return candidate, media_item
+            # 只做“目录名 + 文件名”同时匹配：单管裁剪图的文件名叫 t_pre/t0/t2，
+            # 与整排关键帧同名，单按文件名兜底会把整排图当成单管显示。
+            tail_hit = by_tail.get((pure.parent.name.lower(), pure.name.lower()))
             if tail_hit is not None:
                 return Path(tail_hit.path), tail_hit
-            name_hit = by_name.get(path.name)
-            if name_hit is not None:
-                return Path(name_hit.path), name_hit
             return None
 
         selected: dict[str, tuple[Path, MediaFile | None]] = {}
         if crop_paths:
             for key in ("t_pre", "t2", "t0"):
-                resolved = _resolve_media(crop_paths.get(key))
-                if resolved is not None:
-                    selected[key] = resolved
+                raw = crop_paths.get(key)
+                if not raw:
+                    continue
+                resolved = _resolve_media(raw)
+                if resolved is None:
+                    reader.warn(ImageWarning.CROP_UNRESOLVED)
+                    continue
+                selected[key] = resolved
 
-        if not selected:
-            found_crops = latest_tube_crops(files, hole_index)
-            for key, found_item in found_crops.items():
-                if key in ("t_pre", "t2", "t0"):
+        # 翻转后这一帧的记录路径失效时，用按目录校验过的单管裁剪图补上；
+        # 补不到就交给下面的“整排原图 + 掩码”分支，绝不猜同名文件。
+        if selected.get("t2") is None and selected.get("t0") is None:
+            for key, found_item in latest_tube_crops(files, hole_index).items():
+                if key in ("t2", "t0") and key not in selected:
                     selected[key] = (Path(found_item.path), found_item)
 
-        if selected:
+        after_entry = selected.get("t2") or selected.get("t0")
+        if after_entry is not None:
             sides: dict[str, TubeSideImage | None] = {"before": None, "after": None}
             sequences: dict[str, tuple[Image, ...]] = {"before": (), "after": ()}
-            after_entry = selected.get("t2") or selected.get("t0")
             side_entries = (("before", selected.get("t_pre")), ("after", after_entry))
             for side_key, entry in side_entries:
                 if entry is None:

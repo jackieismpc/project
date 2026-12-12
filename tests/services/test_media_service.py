@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
 from gelinspect.domain.state_machine import ExperimentState as S
+from gelinspect.interfaces.storage import MediaFile, MediaKind
 from gelinspect.services.auth import AuthService, PermissionDeniedError
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.media_service import ImageWarning, MediaService
 from gelinspect.services.replay import ReplayError, VideoClip
+from gelinspect.services.video.paths import sha256_file
 from tests.services.conftest import Stack
 from tests.services.engine_helpers import EXP_ID, Harness, make_harness, tubes_of_rows
+
+NOW = datetime(2026, 3, 1, 8, 0, 0, tzinfo=UTC)
 
 HarnessFactory = Callable[..., Harness]
 
@@ -390,3 +396,110 @@ def test_tube_images_prefers_t2_crop_and_handles_missing_t_pre(
     )
     assert only_t2.before is None
     assert only_t2.after is not None and only_t2.after.source_name == "t2.jpg"
+
+
+def _write_png(path: Path, shape: tuple[int, int, int], value: int) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(path), np.full(shape, value, dtype=np.uint8))
+    return path
+
+
+def test_missing_t2_crop_never_shows_the_whole_row_frame(tmp_path: Path) -> None:
+    """记录里的 t2 裁剪图找不到时，不能按同名文件兜底到整排关键帧。"""
+    data = tmp_path / "data"
+    row_dir = data / "images" / EXP_ID / "row_01"
+    row_frame = _write_png(row_dir / "frames" / "row_01_act1" / "t2.jpg", (300, 900, 3), 140)
+    full_t_pre = _write_png(row_dir / "frames" / "row_01_act1" / "t_pre.jpg", (300, 900, 3), 90)
+    crop_dir = row_dir / "vis" / "tubes" / "row_01_act1" / "tube_03"
+    t_pre_crop = _write_png(crop_dir / "t_pre.jpg", (300, 46, 3), 90)
+
+    media = MediaService(_Auth(), _StorageWith(data, [t_pre_crop, full_t_pre, row_frame]))  # type: ignore[arg-type]
+    images = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        3,
+        crop_paths={
+            "t_pre": str(t_pre_crop),
+            "t2": str(crop_dir / "t2.jpg"),  # 文件不存在，也没有登记
+        },
+    )
+
+    assert ImageWarning.CROP_UNRESOLVED in images.warnings
+    assert images.after is not None
+    assert images.after.image.shape[1] < row_frame_width(row_frame) // 3  # 单管，不是整排
+
+
+def row_frame_width(path: Path) -> int:
+    image = cv2.imread(str(path))
+    assert image is not None
+    return int(image.shape[1])
+
+
+class _StorageWith:
+    """只提供媒体记录与审计的最小存储。"""
+
+    def __init__(self, root: Path, files: list[Path]) -> None:
+        self.root = root
+        rows = [
+            MediaFile(
+                file_id=f"f{i}",
+                experiment_id=EXP_ID,
+                kind=MediaKind.IMAGE,
+                path=str(path),
+                sha256=sha256_file(path),
+                created_at=NOW,
+                row_index=1,
+                size_bytes=path.stat().st_size,
+            )
+            for i, path in enumerate(files)
+        ]
+        self.media = _MediaRepo(rows)
+        self.audit = _Audit()
+
+
+class _MediaRepo:
+    def __init__(self, rows: list[MediaFile]) -> None:
+        self._rows = rows
+
+    def list_for_experiment(
+        self, experiment_id: str, *, kind: MediaKind | None = None, row_index: int | None = None
+    ) -> list[MediaFile]:
+        return [
+            row
+            for row in self._rows
+            if row.experiment_id == experiment_id
+            and (kind is None or row.kind is kind)
+            and (row_index is None or row.row_index == row_index)
+        ]
+
+
+class _Audit:
+    def append(self, event: object) -> None:
+        pass
+
+
+def test_relative_crop_path_resolves_against_the_data_root(tmp_path: Path) -> None:
+    """Windows 便携版存的是相对路径，必须按数据根目录解析，而不是进程当前目录。"""
+    data = tmp_path / "data"
+    crop_dir = data / "images" / EXP_ID / "row_01" / "vis" / "tubes" / "row_01_act1" / "tube_03"
+    t_pre_crop = _write_png(crop_dir / "t_pre.jpg", (300, 46, 3), 90)
+    t2_crop = _write_png(crop_dir / "t2.jpg", (300, 46, 3), 190)
+
+    media = MediaService(
+        _Auth(),  # type: ignore[arg-type]
+        _StorageWith(data, [t_pre_crop, t2_crop]),  # type: ignore[arg-type]
+        media_root=data,
+    )
+    images = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        3,
+        crop_paths={
+            "t_pre": f"images/{EXP_ID}/row_01/vis/tubes/row_01_act1/tube_03/t_pre.jpg",
+            "t2": f"images/{EXP_ID}/row_01/vis/tubes/row_01_act1/tube_03/t2.jpg",
+        },
+    )
+
+    assert ImageWarning.CROP_UNRESOLVED not in images.warnings
+    assert images.before is not None and images.before.source_name == "t_pre.jpg"
+    assert images.after is not None and images.after.source_name == "t2.jpg"

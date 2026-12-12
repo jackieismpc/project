@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Any, cast
 
 from sqlalchemy import (
@@ -44,6 +45,7 @@ from gelinspect.domain.enums import (
 )
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.domain.templates import ExperimentTemplate, TemplateTubeItem
+from gelinspect.infrastructure.db.media_paths import MediaPaths
 from gelinspect.infrastructure.db.models import (
     ExperimentConclusionRow,
     ExperimentRow,
@@ -138,8 +140,15 @@ def _template_from_payload(raw: dict[str, Any] | None) -> ExperimentTemplate | N
     )
 
 
-def _result_row(experiment_id: str, result: TubeResult) -> TubeResultRow:
-    """领域单管结果转 ORM 行。"""
+def _result_row(
+    experiment_id: str, result: TubeResult, paths: MediaPaths | None = None
+) -> TubeResultRow:
+    """领域单管结果转 ORM 行；特征里的媒体路径按数据目录存成相对路径。"""
+    features = (
+        dict(result.features)
+        if paths is None
+        else paths.normalize_features(result.features, experiment_id)
+    )
     return TubeResultRow(
         experiment_id=experiment_id,
         tube_no=result.tube_no,
@@ -149,7 +158,7 @@ def _result_row(experiment_id: str, result: TubeResult) -> TubeResultRow:
         review_status=result.review_status.value,
         score=result.score,
         confidence=result.confidence,
-        features=dict(result.features),
+        features=features,
         model_version=result.model_version,
         config_version=result.config_version,
         elapsed_ms=result.elapsed_ms,
@@ -273,7 +282,12 @@ def _to_conclusion(
     )
 
 
-def _upsert_results(session: Session, experiment_id: str, results: Sequence[TubeResult]) -> None:
+def _upsert_results(
+    session: Session,
+    experiment_id: str,
+    results: Sequence[TubeResult],
+    paths: MediaPaths | None = None,
+) -> None:
     """覆盖写入一批单管结果。"""
     tube_nos = [result.tube_no for result in results]
     if not tube_nos:
@@ -283,7 +297,7 @@ def _upsert_results(session: Session, experiment_id: str, results: Sequence[Tube
             TubeResultRow.experiment_id == experiment_id, TubeResultRow.tube_no.in_(tube_nos)
         )
     )
-    session.add_all(_result_row(experiment_id, result) for result in results)
+    session.add_all(_result_row(experiment_id, result, paths) for result in results)
 
 
 def _filters(query: ExperimentQuery) -> list[ColumnElement[bool]]:
@@ -320,13 +334,15 @@ def _filters(query: ExperimentQuery) -> list[ColumnElement[bool]]:
 class SqlExperimentRepository(ExperimentRepository):
     """基于 SQLAlchemy 的试验仓储。"""
 
-    def __init__(self, sessions: SessionProvider) -> None:
+    def __init__(self, sessions: SessionProvider, data_dir: Path | None = None) -> None:
         """记录会话提供者。
 
         Args:
             sessions: 返回事务会话上下文的可调用对象。
+            data_dir: 单管特征里媒体路径的基准目录。
         """
         self._sessions = sessions
+        self._paths = MediaPaths(data_dir)
 
     def save(self, experiment: Experiment) -> None:
         """新增或整体覆盖试验（含管位安排、试剂批次和单管结果）。
@@ -387,7 +403,7 @@ class SqlExperimentRepository(ExperimentRepository):
                 for position, b in enumerate(experiment.reagents)
             )
             session.add_all(
-                _result_row(experiment.experiment_id, result)
+                _result_row(experiment.experiment_id, result, self._paths)
                 for result in experiment.results.values()
             )
 
@@ -404,7 +420,7 @@ class SqlExperimentRepository(ExperimentRepository):
         with translate_lock_errors(), self._sessions() as session:
             if session.get(ExperimentRow, experiment_id) is None:
                 raise NotFoundError(f"试验不存在：{experiment_id}")
-            _upsert_results(session, experiment_id, results)
+            _upsert_results(session, experiment_id, results, self._paths)
 
     def record_completion(
         self,

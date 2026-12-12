@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent
@@ -275,6 +276,14 @@ def _is_gel_inspection_result(result: TubeResult | None) -> bool:
 def _uses_legacy_t0_crop(result: TubeResult | None) -> bool:
     crop_paths = _tube_crop_paths(result)
     return crop_paths is not None and "t0" in crop_paths and "t2" not in crop_paths
+
+
+def _frame_key_of(name: str | None) -> str | None:
+    """从文件名（``t0.jpg``/``t2.jpg``）判断这一侧用的是哪一帧。"""
+    if not name:
+        return None
+    stem = Path(name).stem.lower()
+    return stem if stem in {"t_pre", "t0", "t2"} else None
 
 
 def _correspondence_status(result: TubeResult | None) -> str | None:
@@ -685,12 +694,31 @@ class TubeDetailPage(QWidget):
         post_flip = _is_post_flip_span(self._result())
         return post_flip and (self._images is None or self._images.after_initial is not None)
 
+    def _after_frame_key(self) -> str | None:
+        """翻转后这一侧实际用的是哪一帧：优先看真正加载到的图，其次看记录。"""
+        images = self._images
+        loaded = _frame_key_of(images.after.source_name if images and images.after else None)
+        if loaded in {"t0", "t2"}:
+            return loaded
+        result = self._result()
+        if not _is_gel_inspection_result(result):
+            return None
+        crop_paths = _tube_crop_paths(result)
+        if crop_paths is None:
+            return None
+        return "t0" if _uses_legacy_t0_crop(result) else "t2"
+
     def _side_title(self, *, is_left: bool) -> str:
         result = self._result()
         if _is_gel_inspection_result(result):
             if is_left:
                 return self.tr("翻转前 t_pre")
-            return self.tr("翻转后 t0") if _uses_legacy_t0_crop(result) else self.tr("翻转后 t2")
+            key = self._after_frame_key()
+            if key == "t0":
+                return self.tr("翻转后 t0")
+            if key == "t2":
+                return self.tr("翻转后 t2")
+            return self.tr("翻转后")
         if self._using_t0_pair():
             return self.tr("翻转后 t0") if is_left else self.tr("翻转后 t2")
         return self.tr("翻转前") if is_left else self.tr("翻转后")
@@ -961,12 +989,17 @@ class TubeDetailPage(QWidget):
         if gel_inspection_mode:
             angle_suffix = f" · {angle:.1f}°" if isinstance(angle, float) else ""
             before = self.tr("翻转前 t_pre") + " · 0.0°"
-            if _uses_legacy_t0_crop(result):
+            after_key = self._after_frame_key()
+            if after_key == "t0":
                 after = self.tr("翻转后 t0") + angle_suffix
                 self.sequence_caption.setText(self.tr("关键帧序列：翻转前 t_pre、翻转后 t0"))
-            else:
+            elif after_key == "t2":
                 after = self.tr("翻转后 t2") + angle_suffix
                 self.sequence_caption.setText(self.tr("关键帧序列：翻转前 t_pre、翻转后 t2"))
+            else:
+                # 记录里没有可用的单管裁剪图：不声称 t2，避免标题与实际图像不符。
+                after = self.tr("翻转后") + angle_suffix
+                self.sequence_caption.setText(self.tr("3帧序列：翻转前3帧、翻转后3帧"))
         elif using_t0:
             angle_suffix = f" · {angle:.1f}°" if isinstance(angle, float) else ""
             before = self.tr("翻转后 t0") + angle_suffix

@@ -1715,6 +1715,10 @@
         <source>没有存档的掩码，按孔位切分显示</source>
         <translation>沒有存檔的遮罩，按孔位切分顯示</translation>
     </message>
+    <message>
+        <source>单管裁剪图找不到，已改用整排原图重新裁剪</source>
+        <translation>單管裁剪圖找不到，已改用整排原圖重新裁剪</translation>
+    </message>
 </context>
 <context>
     <name>MiniPlate</name>

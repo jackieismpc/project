@@ -46,6 +46,12 @@ def warning_text(warnings: tuple[ImageWarning, ...]) -> str:
             texts.append(
                 QCoreApplication.translate("MediaWarning", "没有存档的掩码，按孔位切分显示")
             )
+        elif warning is ImageWarning.CROP_UNRESOLVED:
+            texts.append(
+                QCoreApplication.translate(
+                    "MediaWarning", "单管裁剪图找不到，已改用整排原图重新裁剪"
+                )
+            )
     return "；".join(texts)
 
 

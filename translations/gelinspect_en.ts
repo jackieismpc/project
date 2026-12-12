@@ -1715,6 +1715,10 @@
         <source>没有存档的掩码，按孔位切分显示</source>
         <translation>No archived masks; cropped by well position</translation>
     </message>
+    <message>
+        <source>单管裁剪图找不到，已改用整排原图重新裁剪</source>
+        <translation>Single-tube crop not found; recropped from the full row image</translation>
+    </message>
 </context>
 <context>
     <name>MiniPlate</name>

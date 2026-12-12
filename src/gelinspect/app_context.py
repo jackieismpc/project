@@ -531,7 +531,7 @@ def _assemble_app_context(
         clock=clock,
     )
     monitor = MonitorService(auth, database, engine, pipeline)
-    media = MediaService(auth, database)
+    media = MediaService(auth, database, media_root=settings.data_dir)
     reports = settings.reports
     keystore = LocalKeyStore(
         settings.keys_dir,
