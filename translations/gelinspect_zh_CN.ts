@@ -5171,10 +5171,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>{human}（人工）</source>
         <translation type="unfinished"></translation>
     </message>

@@ -5173,10 +5173,6 @@
         <translation>翻轉後 t2</translation>
     </message>
     <message>
-        <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
-        <translation>三幀偵測到試管數量不一致，請結合整排影像與錄影覆核</translation>
-    </message>
-    <message>
         <source>{human}（人工）</source>
         <translation>{human}（人工）</translation>
     </message>

@@ -5173,10 +5173,6 @@ Correct the configuration file and restart the application.</translation>
         <translation>Post-flip t2</translation>
     </message>
     <message>
-        <source>三帧检测到试管数量不一致，请结合整排图像与录像复核</source>
-        <translation>Detected tube count differs across frames; review the full-row image and video.</translation>
-    </message>
-    <message>
         <source>{human}（人工）</source>
         <translation>{human} (Manual)</translation>
     </message>

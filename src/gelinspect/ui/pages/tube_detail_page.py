@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -51,7 +52,6 @@ from gelinspect.ui.pages.monitor_format import (
     interpretation_state,
     number,
 )
-from gelinspect.ui.pages.monitor_images import warning_text
 from gelinspect.ui.theme.tokens import current_tokens
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
@@ -62,6 +62,8 @@ from gelinspect.ui.widgets.marks import WellState, paint_well
 from gelinspect.ui.widgets.toast import Toast, ToastKind
 from gelinspect.ui.widgets.tube_image_view import TubeImageView
 from gelinspect.ui.widgets.video_view import VideoView
+
+_log = logging.getLogger(__name__)
 
 _FEATURE_KEYS = ("delta_area_pct", "delta_s", "sigma_area", "sigma_axial")
 
@@ -417,10 +419,6 @@ class TubeDetailPage(QWidget):
             cell.addWidget(caption, 0, Qt.AlignmentFlag.AlignHCenter)
             pair.addLayout(cell, 1)
         card.body.addLayout(pair)
-        self.image_warning = Label("", "danger")
-        self.image_warning.setWordWrap(True)
-        self.image_warning.setVisible(False)
-        card.body.addWidget(self.image_warning)
         self.sequence_box = QWidget()
         sequence_layout = QVBoxLayout(self.sequence_box)
         sequence_layout.setContentsMargins(0, 0, 0, 0)
@@ -733,12 +731,7 @@ class TubeDetailPage(QWidget):
             return
         self._images = images
         self._apply_images_to_views()
-        warning = warning_text(images.warnings)
-        if _correspondence_status(self._result()) == "count_mismatch":
-            mismatch = self.tr("三帧检测到试管数量不一致，请结合整排图像与录像复核")
-            warning = f"{warning}；{mismatch}" if warning else mismatch
-        self.image_warning.setText(warning)
-        self.image_warning.setVisible(bool(warning))
+        self._log_image_warnings(images)
         for views, frames in (
             (self.sequence_views[:3], images.sequence_before),
             (self.sequence_views[3:], images.sequence_after),
@@ -747,6 +740,21 @@ class TubeDetailPage(QWidget):
                 frame_view.set_image(bgr_to_qimage(frames[index]) if index < len(frames) else None)
                 frame_view.set_text(self.tr("没有这一帧"))
         self._render_captions()
+
+    def _log_image_warnings(self, images: TubeImages) -> None:
+        """读图告警与实例匹配异常只写日志，不在界面上显示。"""
+        problems = [warning.name.lower() for warning in images.warnings]
+        if _correspondence_status(self._result()) == "count_mismatch":
+            problems.append("count_mismatch")
+        if not problems:
+            return
+        _log.info(
+            "单管图像提示：试验 %s 第 %s 管（%s）：%s",
+            getattr(self._view, "experiment_id", None),
+            self._tube_no,
+            row_label(tube_to_position(self._tube_no).row_index),
+            "、".join(problems),
+        )
 
     def _on_images_failed(self, error: Exception) -> None:
         text = (

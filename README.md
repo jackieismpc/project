@@ -85,7 +85,7 @@ uv run python scripts/build_demo_data.py
    uv run gelinspect --config packaging/config/manual_test.yaml --data-dir data
    ```
 
-   > 联调提示：`packaging/config/production.yaml` 按真实实验设了 `engine.incubation_minutes: 60` 与 `time_scale: 1`。开发/联调阶段可直接用 `packaging/config/manual_test.yaml`；若已打包为发行包，请勿直接修改安装目录下的配置文件，以免触发完整性校验。单管详情页在检测到 `count_mismatch`（三帧检测到试管数量不一致）时会提示人工结合整排图像与录像复核。
+   > 联调提示：`packaging/config/production.yaml` 按真实实验设了 `engine.incubation_minutes: 60` 与 `time_scale: 1`。开发/联调阶段可直接用 `packaging/config/manual_test.yaml`；若已打包为发行包，请勿直接修改安装目录下的配置文件，以免触发完整性校验。单管详情页不显示读图告警与 `count_mismatch` 等诊断提示，这些细节只写入运行日志（日志位置见“数据与维护”）。
 
 3. **目标机打包与切换生产配置**：
    - 建议**先放置好 `ckpt/gel-seg-v1.onnx`** 再执行构建。要把演示记录内置到 Windows ZIP，使用 `--demo-data-dir` 指向准备好的 `data/` 目录；构建会复制数据库、图片和视频，在 ZIP 生成前完成。数据库媒体路径必须是相对 `data/` 的路径，构建时会校验路径与文件；运行时默认直接使用 `GelInspect/data/`，无需额外运行路径脚本。未指定该选项时仍生成空数据目录；

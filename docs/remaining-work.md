@@ -138,7 +138,7 @@ Windows安装追加要求已在代码落实：安装向导始终允许自选位�
 ## 视频算法实机联调加固、macOS 海康 ABI 修复与排间引导（2026-12-01）
 
 - **海康 MVS SDK macOS LP64 结构体对齐修复**：修复 `hikvision_sdk.py` 中 `MV_FRAME_OUT_INFO_EX`、`MV_CC_PIXEL_CONVERT_PARAM_EX`、`MV_CC_PIXEL_CONVERT_PARAM` 的 `enum MvGvspPixelType` 在 macOS/Linux 64 位下为 8 字节（`c_int64`）导致的 `0x80000500` 像素转换失败，已在 Mac 真机 `MV-CB013-A0UM-S` 验证取流；补充 `0x80000203` 相机占用友好提示。
-- **算法接口对齐与单管裁剪兜底修复**：严格对齐 `yolov8seg_tubegel/gel_inspection/README.md` 输出结构（`crop_paths` 仅输出 `t_pre`/`t0`、兼容相对路径解析）；修复前端 `_tube_crop_paths` 解析 JSON 字符串及 `tube_mask_paths` 透传，在 `count_mismatch` 缺少 `crop_paths` 时优先按真实试管掩码外接框裁剪（避免 8 等分切到暗箱黑边并误报 `NO_MASKS`）；默认分割置信度 `segment.conf` 调整为 `0.7`；`count_mismatch` 红色提示仅在仓库开发模式（`RunMode.REPOSITORY`）显示，正式发布包（`RunMode.PACKAGED`）自动隐藏。
+- **算法接口对齐与单管裁剪兜底修复**：严格对齐 `yolov8seg_tubegel/gel_inspection/README.md` 输出结构（`crop_paths` 仅输出 `t_pre`/`t0`、兼容相对路径解析）；修复前端 `_tube_crop_paths` 解析 JSON 字符串及 `tube_mask_paths` 透传，在 `count_mismatch` 缺少 `crop_paths` 时优先按真实试管掩码外接框裁剪（避免 8 等分切到暗箱黑边并误报 `NO_MASKS`）；默认分割置信度 `segment.conf` 调整为 `0.7`；单管详情页不再显示 `count_mismatch`、读图告警等红色提示，界面只呈现图像与判读，细节改由运行日志记录。
 - **录像停录时机修复与排间缓冲引导**：`video_algorithm` 模式下改为先结束并封存本排 MP4 再执行复位，防止复位动作混入录像导致 `t_pre`/`t0` 颠倒；新增 `EngineConfig.inter_row_buffer_s` 与 `CaptureStageChanged` 事件，在监控页右侧实时视频窗展示翻转前静止 → 请翻转 → 翻转后静止 → 复位 → 换排缓冲倒计时提示；新增开发手动翻转联调配置 `packaging/config/manual_test.yaml`。
 
 ## ONNX Runtime YOLOv8-seg 算法后端接入、`post_flip_span` 抓拍与生产配置（2026-11-26）
