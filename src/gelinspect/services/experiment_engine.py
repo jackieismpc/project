@@ -224,7 +224,21 @@ class ExperimentEngine:
                 )
             if not experiment.assignments:
                 raise EngineStateError(f"试验 {experiment_id} 没有安排任何试管")
-            self._run = EngineRun(experiment, user, self._deps)
+            run_config = self._config.model_copy(
+                update={
+                    "incubation_minutes": (
+                        experiment.incubation_minutes
+                        if experiment.incubation_minutes is not None
+                        else self._config.incubation_minutes
+                    ),
+                    "temperature_target_c": (
+                        experiment.temperature_target_c
+                        if experiment.temperature_target_c is not None
+                        else self._config.temperature_target_c
+                    ),
+                }
+            )
+            self._run = EngineRun(experiment, user, replace(self._deps, config=run_config))
             self._run.start()
 
     def stop(self, user: User, reason: str = "") -> bool:

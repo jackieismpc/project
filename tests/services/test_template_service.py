@@ -422,3 +422,24 @@ def test_full_template_persistence_includes_reagents_limits_and_sample_batch(
     assert copied.mvd == 80.0 and copied.endotoxin_limit == 0.5
     assert copied.items[0].sample_batch_no == "LOT-999"
     assert copied.reagent_presets == presets
+
+
+def test_template_persists_custom_incubation_and_target_temperature(stack: Stack) -> None:
+    admin = stack.login("admin")
+    created = stack.templates.create_template(
+        admin,
+        TemplateDraft(
+            name="温时参数模板",
+            experiment_type=ExperimentType.GENERAL,
+            items=(TemplateItemInput(sample_name="样品1", role=TubeRole.SAMPLE),),
+            incubation_minutes=45.0,
+            temperature_target_c=36.5,
+        ),
+    )
+    loaded = stack.templates.get_template(admin, created.template_id).template
+    assert loaded.incubation_minutes == 45.0
+    assert loaded.temperature_target_c == 36.5
+
+    copied = stack.templates.copy_template(admin, created.template_id, "温时参数副本")
+    assert copied.incubation_minutes == 45.0
+    assert copied.temperature_target_c == 36.5

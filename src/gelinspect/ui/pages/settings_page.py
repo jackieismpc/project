@@ -93,12 +93,10 @@ def _diagnostic_capacity(log_dir: Path, data_dir: Path) -> tuple[int, int]:
 
 _TEXT_FIELDS = (
     "instrument_no",
-    "incubation_minutes",
-    "temperature_target_c",
-    "temperature_tolerance_c",
-    "temperature_hold_s",
     "retention_days",
     "idle_lock_minutes",
+    "max_login_attempts",
+    "password_expiry_days",
     "copyright_holder",
 )
 
@@ -241,7 +239,7 @@ class SettingsPage(QWidget):
         grid.setColumnStretch(1, 1)
 
         self.instrument_card = Card(" ")
-        for name in ("instrument_no", "copyright_holder", "retention_days", "idle_lock_minutes"):
+        for name in ("instrument_no", "copyright_holder", "retention_days"):
             self.instrument_card.body.addWidget(self.fields[name])
         self.encrypt_box = QCheckBox()
         self.encrypt_box.setMinimumHeight(44)
@@ -252,20 +250,11 @@ class SettingsPage(QWidget):
         self.instrument_card.body.addStretch(1)
         grid.addWidget(self.instrument_card, 0, 0)
 
-        self.run_card = Card(" ")
-        for name in ("incubation_minutes",):
-            self.run_card.body.addWidget(self.fields[name])
-        self.run_card.body.addStretch(1)
-        grid.addWidget(self.run_card, 1, 0)
-
-        self.temperature_card = Card(" ")
-        for name in ("temperature_target_c", "temperature_tolerance_c"):
-            self.temperature_card.body.addWidget(self.fields[name])
-        self.range_label = Label("", "body", mono=True)
-        self.temperature_card.body.addWidget(self.range_label)
-        self.temperature_card.body.addWidget(self.fields["temperature_hold_s"])
-        self.temperature_card.body.addStretch(1)
-        grid.addWidget(self.temperature_card, 2, 0)
+        self.security_card = Card(" ")
+        for name in ("idle_lock_minutes", "max_login_attempts", "password_expiry_days"):
+            self.security_card.body.addWidget(self.fields[name])
+        self.security_card.body.addStretch(1)
+        grid.addWidget(self.security_card, 1, 0)
 
         self.video_card = Card(" ")
         self.type_label = Label("", "lab")
@@ -435,8 +424,6 @@ class SettingsPage(QWidget):
         self.exposure_us_edit.textChanged.connect(self._on_dirty_changed)
         self.browse_button.clicked.connect(self.browse)
         self.preview_button.clicked.connect(self.preview)
-        for name in ("temperature_target_c", "temperature_tolerance_c"):
-            self.fields[name].edit.textChanged.connect(self._update_range)
         self.retranslate()
 
     # ------------------------------------------------------------------ 数据
@@ -736,12 +723,13 @@ class SettingsPage(QWidget):
             草稿。
         """
         text = {name: field.edit.text() for name, field in self.fields.items()}
+        saved = self._saved_draft
         return SettingsDraft(
             instrument_no=text["instrument_no"],
-            incubation_minutes=text["incubation_minutes"],
-            temperature_target_c=text["temperature_target_c"],
-            temperature_tolerance_c=text["temperature_tolerance_c"],
-            temperature_hold_s=text["temperature_hold_s"],
+            incubation_minutes=saved.incubation_minutes if saved is not None else "60",
+            temperature_target_c=saved.temperature_target_c if saved is not None else "37",
+            temperature_tolerance_c=saved.temperature_tolerance_c if saved is not None else "1",
+            temperature_hold_s=saved.temperature_hold_s if saved is not None else "60",
             video_input=self.video_input(),
             video_path=self.path_edit.text(),
             retention_days=text["retention_days"],
@@ -750,6 +738,8 @@ class SettingsPage(QWidget):
             camera_exposure_auto=str(self.exposure_mode_box.currentData() or ""),
             camera_exposure_us=self.exposure_us_edit.text(),
             idle_lock_minutes=text["idle_lock_minutes"],
+            max_login_attempts=text["max_login_attempts"],
+            password_expiry_days=text["password_expiry_days"],
         )
 
     def video_input(self) -> VideoInput:
@@ -788,7 +778,6 @@ class SettingsPage(QWidget):
         self.exposure_mode_box.blockSignals(False)
         self.exposure_us_edit.setText(draft.camera_exposure_us)
         self._on_type_changed()
-        self._update_range()
 
     def _fill_runtime_selection(self) -> None:
         selection = self._services.settings.runtime_selection()
@@ -867,19 +856,6 @@ class SettingsPage(QWidget):
             )
         else:
             self.banner.clear()
-
-    def _update_range(self) -> None:
-        try:
-            target = float(self.fields["temperature_target_c"].edit.text())
-            tolerance = float(self.fields["temperature_tolerance_c"].edit.text())
-        except ValueError:
-            self.range_label.setText("")
-            return
-        self.range_label.setText(
-            self.tr("有效温度范围 {low:g} – {high:g} ℃").format(
-                low=target - tolerance, high=target + tolerance
-            )
-        )
 
     def _on_type_changed(self) -> None:
         kind = self.video_input()
@@ -1262,9 +1238,14 @@ class SettingsPage(QWidget):
             self._refresh_signature_status(self._session)
         self.readonly_badge.set_text(self.tr("只读"))
         self.instrument_card.set_title(self.tr("仪器与数据"))
+        self.security_card.set_title(self.tr("软件安全策略"))
         self.fields["idle_lock_minutes"].set_hint(self.tr("填 0 关闭自动锁屏，默认 15 分钟。"))
-        self.run_card.set_title(self.tr("孵育"))
-        self.temperature_card.set_title(self.tr("温度"))
+        self.fields["max_login_attempts"].set_hint(
+            self.tr("连续输错密码达到此次数后暂时锁定账号，默认 5 次。")
+        )
+        self.fields["password_expiry_days"].set_hint(
+            self.tr("填 0 表示永不过期；密码过期后下次登录须先修改密码。")
+        )
         self.video_card.set_title(self.tr("视频输入"))
         self.runtime_card.set_title(self.tr("启动配置与数据目录"))
         self.runtime_profile_label.setText(self.tr("运行模式"))
@@ -1370,7 +1351,6 @@ class SettingsPage(QWidget):
             self.exposure_mode_box.setItemText(index, text)
         self.exposure_us_edit.setPlaceholderText(self.tr("默认"))
         self._on_type_changed()
-        self._update_range()
         if self._view is not None:
             self._apply_enabled()
 

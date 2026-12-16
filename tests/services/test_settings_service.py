@@ -377,7 +377,8 @@ def test_a_new_experiment_really_uses_the_newly_chosen_video_source(
 
     experimenter = context.auth.login("experimenter", PASSWORDS["experimenter"])
     experiment_id = context.experiments.create_experiment(
-        experimenter, request_for_tubes(list(range(1, 19)))
+        experimenter,
+        replace(request_for_tubes(list(range(1, 19))), incubation_minutes=0.1),
     )
     context.experiments.start_experiment(experimenter, experiment_id)
 

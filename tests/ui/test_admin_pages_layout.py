@@ -106,9 +106,9 @@ def test_users_and_settings_pages_fit_in_every_state(
     assert overflow_report(window) == [], "设置（可编辑，预览当前视频源）"
     # 非法值：每项都出现错误提示
     for name in (
-        "incubation_minutes",
-        "temperature_target_c",
-        "temperature_hold_s",
+        "idle_lock_minutes",
+        "max_login_attempts",
+        "password_expiry_days",
         "retention_days",
     ):
         settings.fields[name].edit.setText("abc")
@@ -123,5 +123,5 @@ def test_users_and_settings_pages_fit_in_every_state(
     analyst_settings = window.page("settings")
     assert isinstance(analyst_settings, SettingsPage)
     assert analyst_settings.palette_box.isEnabled()
-    assert analyst_settings.fields["incubation_minutes"].edit.isEnabled()
+    assert analyst_settings.fields["idle_lock_minutes"].edit.isEnabled()
     assert overflow_report(window) == []

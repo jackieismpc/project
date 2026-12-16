@@ -98,6 +98,8 @@ class NewExperimentRequest:
     reagent_inputs: Mapping[ReagentKind, ReagentInput] = field(default_factory=dict)
     mvd: float | None = None
     endotoxin_limit: float | None = None
+    incubation_minutes: float | None = None
+    temperature_target_c: float | None = None
     template_snapshot: ExperimentTemplate | None = None
     source_template_id: str | None = None
 
@@ -137,8 +139,10 @@ class ExperimentDraft:
         self._labeled_sensitivity: float | None = None
         self.mvd_text = ""
         self.limit_text = ""
+        self.incubation_text = "60"
+        self.temperature_text = "37"
 
-    # ------------------------------------------------------------------ MVD 与限值
+    # ------------------------------------------------------------------ MVD、限值与温时参数
 
     @property
     def mvd(self) -> float | None:
@@ -150,17 +154,34 @@ class ExperimentDraft:
         """录入的内毒素限值；留空或不合法时为 None。"""
         return parse_limit(self.limit_text)
 
+    @property
+    def incubation_minutes(self) -> float | None:
+        """录入的孵育时间（分钟，0.1–1440）；不合法时为 None。"""
+        value = parse_limit(self.incubation_text)
+        return value if value is not None and 0.1 <= value <= 1440.0 else None
+
+    @property
+    def temperature_target_c(self) -> float | None:
+        """录入的目标温度（℃，20–45）；不合法时为 None。"""
+        value = parse_limit(self.temperature_text)
+        return value if value is not None and 20.0 <= value <= 45.0 else None
+
     def limit_problems(self) -> list[str]:
-        """已录入但不合法（不是大于 0 的数）的项。
+        """已录入但不合法的项。
 
         Returns:
-            ``mvd`` 和 ``endotoxin_limit`` 中有问题的字段名。
+            ``mvd``、``endotoxin_limit``、``incubation_minutes`` 和
+            ``temperature_target_c`` 中有问题的字段名。
         """
         problems: list[str] = []
         if self.mvd_text.strip() and self.mvd is None:
             problems.append("mvd")
         if self.limit_text.strip() and self.endotoxin_limit is None:
             problems.append("endotoxin_limit")
+        if self.incubation_minutes is None:
+            problems.append("incubation_minutes")
+        if self.temperature_target_c is None:
+            problems.append("temperature_target_c")
         return problems
 
     # ------------------------------------------------------------------ 模板
@@ -201,6 +222,8 @@ class ExperimentDraft:
         self.limit_text = (
             "" if template.endotoxin_limit is None else f"{template.endotoxin_limit:g}"
         )
+        self.incubation_text = f"{template.incubation_minutes:g}"
+        self.temperature_text = f"{template.temperature_target_c:g}"
         ordered_items = sorted(template.items, key=lambda i: i.tube_no)
         for row, item in zip(self._rows, ordered_items, strict=True):
             row.tube_no = item.tube_no
@@ -571,6 +594,16 @@ class ExperimentDraft:
                 reagent_presets=self._template.reagent_presets,
                 mvd=self.mvd,
                 endotoxin_limit=self.endotoxin_limit,
+                incubation_minutes=(
+                    self.incubation_minutes
+                    if self.incubation_minutes is not None
+                    else self._template.incubation_minutes
+                ),
+                temperature_target_c=(
+                    self.temperature_target_c
+                    if self.temperature_target_c is not None
+                    else self._template.temperature_target_c
+                ),
             )
         return NewExperimentRequest(
             template_id=template_id,
@@ -579,6 +612,16 @@ class ExperimentDraft:
             reagent_inputs=dict(self._reagent_inputs),
             mvd=self.mvd,
             endotoxin_limit=self.endotoxin_limit,
+            incubation_minutes=(
+                self.incubation_minutes
+                if self.incubation_minutes is not None
+                else self._template.incubation_minutes
+            ),
+            temperature_target_c=(
+                self.temperature_target_c
+                if self.temperature_target_c is not None
+                else self._template.temperature_target_c
+            ),
             template_snapshot=template,
             source_template_id=self._source_template_id,
         )

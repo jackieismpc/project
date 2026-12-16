@@ -60,6 +60,7 @@ class UserRow(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    password_changed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     signature_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
     signature_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     signature_updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
@@ -85,6 +86,12 @@ class TemplateRow(Base):
     )
     mvd: Mapped[float | None] = mapped_column(Float, nullable=True)
     endotoxin_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    incubation_minutes: Mapped[float] = mapped_column(
+        Float, nullable=False, default=60.0, server_default=sql_text("60.0")
+    )
+    temperature_target_c: Mapped[float] = mapped_column(
+        Float, nullable=False, default=37.0, server_default=sql_text("37.0")
+    )
 
 
 class TemplateItemRow(Base):
@@ -127,6 +134,8 @@ class ExperimentRow(Base):
     measured_sensitivity: Mapped[float | None] = mapped_column(Float, nullable=True)
     mvd: Mapped[float | None] = mapped_column(Float, nullable=True)
     endotoxin_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    incubation_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    temperature_target_c: Mapped[float | None] = mapped_column(Float, nullable=True)
     signed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     signed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)

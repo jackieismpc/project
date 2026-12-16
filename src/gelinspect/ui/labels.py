@@ -561,6 +561,8 @@ SETTING_LABELS: dict[str, str] = {
     "camera_exposure_auto": str(QT_TRANSLATE_NOOP("Settings", "曝光模式")),
     "camera_exposure_us": str(QT_TRANSLATE_NOOP("Settings", "曝光时间（µs）")),
     "idle_lock_minutes": str(QT_TRANSLATE_NOOP("Settings", "自动锁屏时间（分钟）")),
+    "max_login_attempts": str(QT_TRANSLATE_NOOP("Settings", "密码错误最大尝试次数")),
+    "password_expiry_days": str(QT_TRANSLATE_NOOP("Settings", "密码有效期（天）")),
 }
 """设置项的显示名（带单位），设置页的标签和校验提示共用。"""
 

@@ -206,6 +206,8 @@ _FIELD_LABELS: dict[str, str] = {
     "camera_exposure_auto": "曝光模式",
     "camera_exposure_us": "曝光时间（µs）",
     "idle_lock_minutes": "自动锁屏时间（分钟）",
+    "max_login_attempts": "密码错误最大尝试次数",
+    "password_expiry_days": "密码有效期（天）",
 }
 _INPUT_LABELS = {
     VideoInput.CONFIG: "沿用配置文件",
@@ -231,6 +233,8 @@ def _show(name: str, value: object) -> str:
         return "不自动删除"
     if name == "idle_lock_minutes" and value == 0:
         return "不自动锁屏"
+    if name == "password_expiry_days" and value == 0:
+        return "永不过期"
     if name == "video_path" and value == "":
         return "（无）"
     if isinstance(value, bool):
@@ -624,6 +628,10 @@ class InstrumentSettingsService:
         """运行时生效，再写文件；失败就撤销已做的部分。"""
         try:
             self._apply(new_config)
+            self._auth.update_policy(
+                max_attempts=new_config.security.max_login_attempts,
+                password_expiry_days=new_config.security.password_expiry_days,
+            )
         except (ConfigError, EngineBusyError, PipelineStateError) as error:
             code = (
                 ServiceErrorCode.SETTINGS_BUSY
@@ -652,6 +660,10 @@ class InstrumentSettingsService:
     def _apply_quietly(self, config: AppConfig) -> None:
         try:
             self._apply(config)
+            self._auth.update_policy(
+                max_attempts=config.security.max_login_attempts,
+                password_expiry_days=config.security.password_expiry_days,
+            )
         except (ConfigError, EngineBusyError, PipelineStateError):
             _log.exception("撤销运行时设置失败")
 

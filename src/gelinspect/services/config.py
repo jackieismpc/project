@@ -182,7 +182,8 @@ class SecuritySection(_Section):
     """
 
     idle_lock_minutes: float = Field(default=15.0, ge=0)
-    max_login_attempts: int = Field(default=5, ge=1)
+    max_login_attempts: int = Field(default=5, ge=1, le=20)
+    password_expiry_days: int = Field(default=0, ge=0, le=3650)
     lockout_minutes: float = Field(default=5.0, gt=0)
     key_protection: Literal["auto", "os", "file"] = "auto"
     integrity_check: bool = True
@@ -274,7 +275,7 @@ class ReportSection(_Section):
     )
     certificate_organization: str = Field(default="GelInspect", min_length=1, max_length=64)
     certificate_valid_days: int = Field(default=3650, ge=30, le=36500)
-    key_algorithm: Literal["ecdsa", "rsa"] = "ecdsa"
+    key_algorithm: Literal["ecdsa", "rsa"] = "rsa"
     include_images: bool = False
 
 

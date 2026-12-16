@@ -107,6 +107,8 @@ def _template_payload(template: ExperimentTemplate | None) -> dict[str, Any] | N
         "reagent_presets": serialize_reagent_presets(template.reagent_presets),
         "mvd": template.mvd,
         "endotoxin_limit": template.endotoxin_limit,
+        "incubation_minutes": template.incubation_minutes,
+        "temperature_target_c": template.temperature_target_c,
     }
 
 
@@ -135,6 +137,8 @@ def _template_from_payload(raw: dict[str, Any] | None) -> ExperimentTemplate | N
         reagent_presets=deserialize_reagent_presets(raw.get("reagent_presets")),
         mvd=raw.get("mvd"),
         endotoxin_limit=raw.get("endotoxin_limit"),
+        incubation_minutes=float(raw.get("incubation_minutes", 60.0)),
+        temperature_target_c=float(raw.get("temperature_target_c", 37.0)),
     )
 
 
@@ -364,6 +368,8 @@ class SqlExperimentRepository(ExperimentRepository):
             row.measured_sensitivity = experiment.measured_sensitivity
             row.mvd = experiment.mvd
             row.endotoxin_limit = experiment.endotoxin_limit
+            row.incubation_minutes = experiment.incubation_minutes
+            row.temperature_target_c = experiment.temperature_target_c
             row.signed_by = experiment.signed_by
             row.signed_at = experiment.signed_at
             row.completed_at = experiment.completed_at
@@ -581,6 +587,8 @@ class SqlExperimentRepository(ExperimentRepository):
                 measured_sensitivity=row.measured_sensitivity,
                 mvd=row.mvd,
                 endotoxin_limit=row.endotoxin_limit,
+                incubation_minutes=row.incubation_minutes,
+                temperature_target_c=row.temperature_target_c,
                 signed_by=row.signed_by,
                 signed_at=row.signed_at,
                 layout_confirmed=row.layout_confirmed,

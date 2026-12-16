@@ -311,7 +311,18 @@ class NewExperimentPage(QWidget):
         self.limit_label = Label("", "lab")
         self.limit_edit = QLineEdit()
         self.limit_edit.setMinimumHeight(44)
-        for label, edit in ((self.mvd_label, self.mvd_edit), (self.limit_label, self.limit_edit)):
+        self.incubation_label = Label("", "lab")
+        self.incubation_edit = QLineEdit()
+        self.incubation_edit.setMinimumHeight(44)
+        self.temperature_label = Label("", "lab")
+        self.temperature_edit = QLineEdit()
+        self.temperature_edit.setMinimumHeight(44)
+        for label, edit in (
+            (self.incubation_label, self.incubation_edit),
+            (self.temperature_label, self.temperature_edit),
+            (self.mvd_label, self.mvd_edit),
+            (self.limit_label, self.limit_edit),
+        ):
             box = QVBoxLayout()
             box.setSpacing(4)
             box.addWidget(label)
@@ -327,6 +338,8 @@ class NewExperimentPage(QWidget):
         self.sample_card.body.addWidget(self.limit_problem)
         self.mvd_edit.textChanged.connect(self._on_limits_edited)
         self.limit_edit.textChanged.connect(self._on_limits_edited)
+        self.incubation_edit.textChanged.connect(self._on_limits_edited)
+        self.temperature_edit.textChanged.connect(self._on_limits_edited)
         work.addWidget(self.sample_card, 1)
 
         self.plate_card = Card(" ")
@@ -466,6 +479,8 @@ class NewExperimentPage(QWidget):
         self.summary_lab.setText(self.tr("模板"))
         self.change_template.setText(self.tr("返回模板管理"))
         self.sample_card.set_title(self.tr("样品"))
+        self.incubation_label.setText(self.tr("孵育时间（分钟）"))
+        self.temperature_label.setText(self.tr("目标温度（℃）"))
         self.mvd_label.setText(self.tr("MVD（可选）"))
         self.limit_label.setText(self.tr("内毒素限值 EU/mL（可选）"))
         self.mvd_edit.setPlaceholderText(self.tr("留空则报告里不填"))
@@ -747,6 +762,16 @@ class NewExperimentPage(QWidget):
             reagent_presets=self._current_reagent_presets(),
             mvd=self._draft.mvd,
             endotoxin_limit=self._draft.endotoxin_limit,
+            incubation_minutes=(
+                self._draft.incubation_minutes
+                if self._draft.incubation_minutes is not None
+                else template.incubation_minutes
+            ),
+            temperature_target_c=(
+                self._draft.temperature_target_c
+                if self._draft.temperature_target_c is not None
+                else template.temperature_target_c
+            ),
         )
 
     def _save_as_template(self) -> None:
@@ -764,6 +789,8 @@ class NewExperimentPage(QWidget):
             reagent_presets=original.reagent_presets,
             mvd=original.mvd,
             endotoxin_limit=original.endotoxin_limit,
+            incubation_minutes=original.incubation_minutes,
+            temperature_target_c=original.temperature_target_c,
         )
         dialog = TemplateEditorDialog(
             lambda draft: self._services.templates.create_template(self._session, draft),
@@ -873,6 +900,16 @@ class NewExperimentPage(QWidget):
             reagent_presets=self._current_reagent_presets(),
             mvd=self._draft.mvd,
             endotoxin_limit=self._draft.endotoxin_limit,
+            incubation_minutes=(
+                self._draft.incubation_minutes
+                if self._draft.incubation_minutes is not None
+                else template.incubation_minutes
+            ),
+            temperature_target_c=(
+                self._draft.temperature_target_c
+                if self._draft.temperature_target_c is not None
+                else template.temperature_target_c
+            ),
         )
 
     def _template_config_changed(self) -> bool:
@@ -899,6 +936,8 @@ class NewExperimentPage(QWidget):
             self._current_reagent_presets() != source.reagent_presets
             or self._draft.mvd != source.mvd
             or self._draft.endotoxin_limit != source.endotoxin_limit
+            or self._draft.incubation_minutes != source.incubation_minutes
+            or self._draft.temperature_target_c != source.temperature_target_c
         ):
             return True
         return source.experiment_type is not template.experiment_type or any(
@@ -1273,6 +1312,8 @@ class NewExperimentPage(QWidget):
             for edit, text in (
                 (self.mvd_edit, self._draft.mvd_text),
                 (self.limit_edit, self._draft.limit_text),
+                (self.incubation_edit, self._draft.incubation_text),
+                (self.temperature_edit, self._draft.temperature_text),
             ):
                 if edit.text() != text:
                     edit.setText(text)
@@ -1288,6 +1329,8 @@ class NewExperimentPage(QWidget):
             return
         self._draft.mvd_text = self.mvd_edit.text()
         self._draft.limit_text = self.limit_edit.text()
+        self._draft.incubation_text = self.incubation_edit.text()
+        self._draft.temperature_text = self.temperature_edit.text()
         self._render()
 
     @Slot(int, int)
@@ -1633,7 +1676,12 @@ class NewExperimentPage(QWidget):
         self.match_label.set_role(role)
         empty = sorted(row.sequence_no for row in draft.rows if not row.name.strip())
         bad_limits = draft.limit_problems()
-        names = {"mvd": self.tr("MVD"), "endotoxin_limit": self.tr("内毒素限值")}
+        names = {
+            "mvd": self.tr("MVD"),
+            "endotoxin_limit": self.tr("内毒素限值"),
+            "incubation_minutes": self.tr("孵育时间（0.1–1440 分钟）"),
+            "temperature_target_c": self.tr("目标温度（20–45 ℃）"),
+        }
         self.limit_problem.setText(
             self.tr("“{names}”必须是大于 0 的数字，或者留空").format(
                 names=self.tr("、").join(names[f] for f in bad_limits)
@@ -1701,7 +1749,22 @@ class NewExperimentPage(QWidget):
             (
                 self.tr("孵育时长"),
                 self.tr("{minutes:g} 分钟").format(
-                    minutes=self._services.engine.config.incubation_minutes
+                    minutes=(
+                        draft.incubation_minutes
+                        if draft.incubation_minutes is not None
+                        else template.incubation_minutes
+                    )
+                ),
+                False,
+            ),
+            (
+                self.tr("目标温度"),
+                self.tr("{temp:g} ℃").format(
+                    temp=(
+                        draft.temperature_target_c
+                        if draft.temperature_target_c is not None
+                        else template.temperature_target_c
+                    )
                 ),
                 False,
             ),

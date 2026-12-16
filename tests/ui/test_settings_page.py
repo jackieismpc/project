@@ -57,12 +57,17 @@ def test_shows_every_setting_with_the_effective_values(
     assert page.editable and not page.locked
     assert not hasattr(page, "hint")
     text = {name: field.edit.text() for name, field in page.fields.items()}
-    assert text["instrument_no"] == "GI-001" and text["incubation_minutes"] == "60"
+    assert text["instrument_no"] == "GI-001"
+    assert "incubation_minutes" not in text and "temperature_target_c" not in text
+    assert "temperature_tolerance_c" not in text and "temperature_hold_s" not in text
     assert "frames_per_side" not in text and "settle_s" not in text
-    assert text["temperature_target_c"] == "37" and text["temperature_tolerance_c"] == "1"
-    assert text["temperature_hold_s"] == "60" and text["retention_days"] == ""  # 默认不自动删除
+    assert text["retention_days"] == ""  # 默认不自动删除
+    assert text["idle_lock_minutes"] == "15"
+    assert text["max_login_attempts"] == "5"
+    assert text["password_expiry_days"] == "0"
     assert text["copyright_holder"] == "厦门鲎试剂生物科技股份有限公司"
-    assert page.range_label.text() == "有效温度范围 36 – 38 ℃"
+    assert not hasattr(page, "run_card") and not hasattr(page, "temperature_card")
+    assert page.security_card.isVisibleTo(page)
     assert "全部保留" in page.fields["retention_days"].hint.text()
     assert not hasattr(page, "backend_card")
     assert page.runtime_card.isVisibleTo(page)
@@ -323,25 +328,25 @@ def test_invalid_values_get_a_clear_message_per_field_and_nothing_is_saved(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
     page = open_settings(qapp, window)
-    set_text(page, "incubation_minutes", "abc")
-    set_text(page, "temperature_target_c", "99")
+    set_text(page, "max_login_attempts", "abc")
+    set_text(page, "password_expiry_days", "9999")
     set_text(page, "retention_days", "1.5")
     set_text(page, "instrument_no", "  ")
     page.save_button.click()
     errors = {n: f.error.text() for n, f in page.fields.items() if f.error.isVisibleTo(page)}
     assert errors == {
-        "incubation_minutes": "孵育时间（分钟）必须是数字，范围 0.1–1440",
-        "temperature_target_c": "目标温度（℃）应在 20–45 之间",
+        "max_login_attempts": "密码错误最大尝试次数必须是数字，范围 1–20",
+        "password_expiry_days": "密码有效期（天）应在 0–3650 之间",
         "retention_days": "数据保留天数必须是整数，范围 0–36500",
         "instrument_no": "仪器编号不能为空",
     }
     assert "没有保存" in page.save_message.text()
     assert not settings_file(app_context.config.data_dir).exists()
-    assert app_context.engine.config.incubation_minutes == 60
+    assert app_context.auth.policy.max_attempts == 5
     # 改正后点击保存成功，错误提示消失
     fixes = {
-        "incubation_minutes": "30",
-        "temperature_target_c": "36.5",
+        "max_login_attempts": "3",
+        "password_expiry_days": "90",
         "retention_days": "",
         "instrument_no": "GI-002",
     }
@@ -350,6 +355,8 @@ def test_invalid_values_get_a_clear_message_per_field_and_nothing_is_saved(
     page.save_button.click()
     assert not any(f.error.isVisibleTo(page) for f in page.fields.values())
     assert app_context.experiments.instrument_no == "GI-002"
+    assert app_context.auth.policy.max_attempts == 3
+    assert app_context.auth.policy.password_expiry_days == 90
 
 
 def test_discard_changes_restores_saved_values_and_leaving_dirty_page_asks(
@@ -400,8 +407,8 @@ def test_save_persists_audits_and_applies_to_the_runtime(
     assert wait_for(qapp, lambda: not page.previewing)
     changes = {
         "instrument_no": "GI-042",
-        "incubation_minutes": "45",
-        "temperature_hold_s": "120",
+        "max_login_attempts": "4",
+        "password_expiry_days": "60",
         "retention_days": "90",
         "copyright_holder": "厦门某某生物科技股份有限公司",
     }
@@ -409,7 +416,8 @@ def test_save_persists_audits_and_applies_to_the_runtime(
         set_text(page, name, value)
     page.save_button.click()
     assert "设置已保存" in page.save_message.text()
-    assert app_context.engine.config.incubation_minutes == 45
+    assert app_context.auth.policy.max_attempts == 4
+    assert app_context.auth.policy.password_expiry_days == 60
     assert app_context.experiments.instrument_no == "GI-042"
     assert app_context.reports.copyright_holder == "厦门某某生物科技股份有限公司"
     saved = json.loads(settings_file(app_context.config.data_dir).read_text(encoding="utf-8"))
@@ -421,7 +429,7 @@ def test_save_persists_audits_and_applies_to_the_runtime(
     )
     details = [r.event.detail for r in events.items]
     assert any("仪器编号 GI-001 → GI-042" in detail for detail in details)
-    assert any("孵育时间（分钟） 60 → 45" in detail for detail in details)
+    assert any("密码错误最大尝试次数 5 → 4" in detail for detail in details)
     # 切页再回来，显示的是已保存的值。
     window.navigate("dashboard")
     window.navigate("settings")
@@ -455,21 +463,10 @@ def test_while_an_experiment_runs_only_the_non_impacting_fields_can_be_edited(
     page.refresh()
     assert page.locked and page.banner.isVisibleTo(page)
     assert "EXP-RUN-1" in page.banner.title.text()
-    impacting = {
-        "incubation_minutes",
-        "temperature_target_c",
-        "temperature_tolerance_c",
-        "temperature_hold_s",
-    }
     for name, field in page.fields.items():
-        assert field.edit.isEnabled() is (name not in impacting and name != "copyright_holder"), (
-            name
-        )
+        assert field.edit.isEnabled() is (name != "copyright_holder"), name
     assert not page.type_box.isEnabled() and not page.path_edit.isEnabled()
     set_text(page, "retention_days", "30")
-    page.save_button.click()
-    assert "正在运行" in page.save_message.text()
-    set_text(page, "incubation_minutes", "10")  # 绕过置灰也会被服务层拒绝
     page.save_button.click()
     assert "正在运行" in page.save_message.text()
     page.reset_button.click()

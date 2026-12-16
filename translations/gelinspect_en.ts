@@ -2490,6 +2490,14 @@
             <translation>New Experiment</translation>
         </message>
         <message>
+            <source>孵育时间（分钟）</source>
+            <translation>Incubation Time (min)</translation>
+        </message>
+        <message>
+            <source>目标温度（℃）</source>
+            <translation>Target Temperature (°C)</translation>
+        </message>
+        <message>
             <source>录入后写入实验记录并显示在报告里；实验签署后不能再修改。</source>
             <translation>Saved with the experiment record and shown in the report; it cannot be changed after signing.</translation>
         </message>
@@ -2556,6 +2564,22 @@
         <message>
             <source>请选择有效模板后再保存。</source>
             <translation>Choose a valid template before saving.</translation>
+        </message>
+        <message>
+            <source>孵育时间（0.1–1440 分钟）</source>
+            <translation>Incubation time (0.1–1440 min)</translation>
+        </message>
+        <message>
+            <source>目标温度（20–45 ℃）</source>
+            <translation>Target temperature (20–45 °C)</translation>
+        </message>
+        <message>
+            <source>目标温度</source>
+            <translation>Target Temperature</translation>
+        </message>
+        <message>
+            <source>{temp:g} ℃</source>
+            <translation>{temp:g} °C</translation>
         </message>
         <message>
             <source>请先选择模板。</source>
@@ -4199,6 +4223,14 @@
             <source>自动锁屏时间（分钟）</source>
             <translation>Auto-lock timeout (min)</translation>
         </message>
+        <message>
+            <source>密码错误最大尝试次数</source>
+            <translation>Max Failed Login Attempts</translation>
+        </message>
+        <message>
+            <source>密码有效期（天）</source>
+            <translation>Password Expiry (days)</translation>
+        </message>
     </context>
     <context>
         <name>SettingsPage</name>
@@ -4209,10 +4241,6 @@
         <message>
             <source>孵育、读数、温度和视频输入暂时不能修改；仪器编号、数据保留天数和版权方名称仍可修改。</source>
             <translation>Incubation, readout, temperature and video input cannot be changed for now; the instrument No., data retention and copyright holder can still be changed.</translation>
-        </message>
-        <message>
-            <source>有效温度范围 {low:g} – {high:g} ℃</source>
-            <translation>Valid temperature range {low:g} – {high:g} °C</translation>
         </message>
         <message>
             <source>视频文件的完整路径</source>
@@ -4347,12 +4375,12 @@
             <translation>Manage Signature…</translation>
         </message>
         <message>
-            <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
-            <translation>Enter 0 to disable auto-lock (default 15 min).</translation>
+            <source>软件安全策略</source>
+            <translation>Software Security Policy</translation>
         </message>
         <message>
-            <source>孵育</source>
-            <translation>Incubation</translation>
+            <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
+            <translation>Enter 0 to disable auto-lock (default 15 min).</translation>
         </message>
         <message>
             <source>点击“保存设置”后校验并保存；重启后生效。</source>
@@ -4421,10 +4449,6 @@
         <message>
             <source>设置已保存</source>
             <translation>Settings saved</translation>
-        </message>
-        <message>
-            <source>温度</source>
-            <translation>Temperature</translation>
         </message>
         <message>
             <source>视频输入</source>
@@ -4565,6 +4589,14 @@
         <message>
             <source>较大</source>
             <translation>Larger</translation>
+        </message>
+        <message>
+            <source>连续输错密码达到此次数后暂时锁定账号，默认 5 次。</source>
+            <translation>Temporarily locks the account after this many consecutive failed attempts (default: 5).</translation>
+        </message>
+        <message>
+            <source>填 0 表示永不过期；密码过期后下次登录须先修改密码。</source>
+            <translation>Enter 0 for no expiry; expired passwords require a password change at next sign-in.</translation>
         </message>
         <message>
             <source>启动配置与数据目录</source>
@@ -4965,6 +4997,14 @@ Correct the configuration file and restart the application.</translation>
             <translation>{count} tubes</translation>
         </message>
         <message>
+            <source>孵育时间必须是数字（0.1–1440 分钟）</source>
+            <translation>Incubation time must be a number (0.1–1440 min)</translation>
+        </message>
+        <message>
+            <source>目标温度必须是数字（20–45 ℃）</source>
+            <translation>Target temperature must be a number (20–45 °C)</translation>
+        </message>
+        <message>
             <source>编辑本次试管配置</source>
             <translation>Edit this run's tube configuration</translation>
         </message>
@@ -4983,6 +5023,14 @@ Correct the configuration file and restart the application.</translation>
         <message>
             <source>实验类型</source>
             <translation>Experiment type</translation>
+        </message>
+        <message>
+            <source>孵育时间（分钟）</source>
+            <translation>Incubation Time (min)</translation>
+        </message>
+        <message>
+            <source>目标温度（℃）</source>
+            <translation>Target Temperature (°C)</translation>
         </message>
         <message>
             <source>添加试管</source>

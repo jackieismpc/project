@@ -135,12 +135,14 @@ class ExperimentTemplate:
     reagent_presets: tuple[TemplateReagentPreset, ...] = ()
     mvd: float | None = None
     endotoxin_limit: float | None = None
+    incubation_minutes: float = 60.0
+    temperature_target_c: float = 37.0
 
     def __post_init__(self) -> None:
-        """校验模板至少有一个管位且管号不重复。
+        """校验模板至少有一个管位、管号不重复，以及孵育时间与目标温度在合法范围内。
 
         Raises:
-            ValueError: 模板为空或管号重复。
+            ValueError: 模板为空、管号重复或参数超出合法范围。
         """
         tube_nos = [item.tube_no for item in self.items]
         if not tube_nos:
@@ -151,6 +153,10 @@ class ExperimentTemplate:
             self.created_at.tzinfo is None or self.created_at.utcoffset() is None
         ):
             raise ValueError("模板创建时间必须带时区")
+        if not (0.1 <= self.incubation_minutes <= 1440.0):
+            raise ValueError(f"孵育时间超出范围（0.1–1440 分钟）：{self.incubation_minutes}")
+        if not (20.0 <= self.temperature_target_c <= 45.0):
+            raise ValueError(f"目标温度超出范围（20–45 ℃）：{self.temperature_target_c}")
 
     @property
     def tube_count(self) -> int:

@@ -109,11 +109,13 @@ class UserCredentials:
         user: 用户。
         password_hash: argon2 密码哈希。
         must_change_password: 首次登录是否必须修改密码。
+        password_changed_at: 最近一次修改密码的时间（UTC）；历史记录为空时回退至创建时间。
     """
 
     user: User
     password_hash: str
     must_change_password: bool
+    password_changed_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

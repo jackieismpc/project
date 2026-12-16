@@ -84,6 +84,8 @@ class InstrumentSettings:
     camera_exposure_auto: str = ""
     camera_exposure_us: float | None = None
     idle_lock_minutes: int = 15
+    max_login_attempts: int = 5
+    password_expiry_days: int = 0
 
     @property
     def temperature_range_c(self) -> tuple[float, float]:
@@ -119,10 +121,14 @@ NUMBER_LIMITS: dict[str, tuple[float, float]] = {
     "retention_days": (0, 36500),
     "camera_exposure_us": (10.0, 1_000_000.0),
     "idle_lock_minutes": (0, 1440),
+    "max_login_attempts": (1, 20),
+    "password_expiry_days": (0, 3650),
 }
 """数值项的允许范围（含两端）。"""
 
-_INTEGER_FIELDS = frozenset({"retention_days", "idle_lock_minutes"})
+_INTEGER_FIELDS = frozenset(
+    {"retention_days", "idle_lock_minutes", "max_login_attempts", "password_expiry_days"}
+)
 
 
 class SettingsProblemCode(StrEnum):
@@ -194,6 +200,8 @@ class SettingsDraft:
     camera_exposure_auto: str = ""
     camera_exposure_us: str = ""
     idle_lock_minutes: str = "15"
+    max_login_attempts: str = "5"
+    password_expiry_days: str = "0"
 
     @classmethod
     def from_settings(cls, settings: InstrumentSettings) -> SettingsDraft:
@@ -221,6 +229,8 @@ class SettingsDraft:
                 "" if settings.camera_exposure_us is None else f"{settings.camera_exposure_us:g}"
             ),
             idle_lock_minutes=str(settings.idle_lock_minutes),
+            max_login_attempts=str(settings.max_login_attempts),
+            password_expiry_days=str(settings.password_expiry_days),
         )
 
 
@@ -380,6 +390,8 @@ def parse_draft(
             camera_exposure_auto=exposure_mode,
             camera_exposure_us=exposure_us,
             idle_lock_minutes=int(numbers["idle_lock_minutes"] or 0),
+            max_login_attempts=int(numbers["max_login_attempts"] or 5),
+            password_expiry_days=int(numbers["password_expiry_days"] or 0),
         ),
         [],
     )
@@ -413,6 +425,8 @@ def settings_of(config: AppConfig) -> InstrumentSettings:
         camera_exposure_auto=video.exposure_auto or "",
         camera_exposure_us=video.exposure_us,
         idle_lock_minutes=int(round(config.security.idle_lock_minutes)),
+        max_login_attempts=config.security.max_login_attempts,
+        password_expiry_days=config.security.password_expiry_days,
     )
 
 
@@ -462,7 +476,11 @@ def apply_settings(base: AppConfig, settings: InstrumentSettings) -> AppConfig:
             ),
             "exports": base.exports.model_copy(update={"encrypt": settings.encrypt_exports}),
             "security": base.security.model_copy(
-                update={"idle_lock_minutes": float(settings.idle_lock_minutes)}
+                update={
+                    "idle_lock_minutes": float(settings.idle_lock_minutes),
+                    "max_login_attempts": settings.max_login_attempts,
+                    "password_expiry_days": settings.password_expiry_days,
+                }
             ),
         }
     )
@@ -489,6 +507,8 @@ class _Overrides(BaseModel):
     camera_exposure_auto: ExposureAutoMode | Literal[""]
     camera_exposure_us: float | None = Field(ge=10.0, le=1_000_000.0)
     idle_lock_minutes: int = Field(ge=0, le=1440)
+    max_login_attempts: int = Field(ge=1, le=20)
+    password_expiry_days: int = Field(ge=0, le=3650)
 
 
 def settings_file(data_dir: Path) -> Path:
@@ -558,6 +578,8 @@ _FILLERS: dict[str, Any] = {
     "camera_exposure_auto": "",
     "camera_exposure_us": None,
     "idle_lock_minutes": 15,
+    "max_login_attempts": 5,
+    "password_expiry_days": 0,
 }
 """校验用的占位值：让只写了部分项的文件也能过模型的必填检查，占位值不会被返回。"""
 

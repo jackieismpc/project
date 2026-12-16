@@ -46,7 +46,7 @@ def test_first_use_generates_a_self_signed_certificate_from_configuration(tmp_pa
         certificate.subject.get_attributes_for_oid(NameOID.ORGANIZATION_NAME)[0].value == "某某公司"
     )
     assert identity.subject == "我方签名证书 (某某公司)"
-    assert isinstance(identity.private_key, ec.EllipticCurvePrivateKey)
+    assert isinstance(identity.private_key, rsa.RSAPrivateKey)
     span = certificate.not_valid_after_utc - certificate.not_valid_before_utc
     assert timedelta(days=3649) < span < timedelta(days=3651)
     usage = certificate.extensions.get_extension_for_class(x509.KeyUsage).value
@@ -165,7 +165,7 @@ def test_certificate_validity_is_issued_from_the_real_clock_and_configurable(
 def test_report_configuration_defaults_and_validation() -> None:
     section = ReportSection()
     assert section.copyright_holder == "厦门鲎试剂生物科技股份有限公司"
-    assert section.key_algorithm == "ecdsa" and section.include_images is False
+    assert section.key_algorithm == "rsa" and section.include_images is False
     config = parse_config(DEFAULT_CONFIG, base_dir=ROOT)
     assert config.keys_dir == config.data_dir / "keys"
     assert config.reports_dir == config.data_dir / "reports"
@@ -231,3 +231,37 @@ print("OK", pages, QGuiApplication.instance() is not None)
     )
     assert done.returncode == 0, done.stderr[-2000:]
     assert "OK 1 True" in done.stdout
+
+
+def test_legacy_ecdsa_key_is_auto_upgraded_to_rsa_and_signs_single_revision_pkcs7(
+    tmp_path: Path,
+) -> None:
+    import io
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    from gelinspect.services.reporting.pdf_signing import sign_pdf_bytes
+    from gelinspect.services.reporting.verify import verify_pdf_bytes
+
+    keys_dir = tmp_path / "keys"
+    ecdsa_identity = make_store(keys_dir, algorithm="ecdsa").load_or_create()
+    assert isinstance(ecdsa_identity.private_key, ec.EllipticCurvePrivateKey)
+
+    rsa_store = make_store(keys_dir, algorithm="rsa")
+    rsa_identity = rsa_store.load_or_create()
+    assert isinstance(rsa_identity.private_key, rsa.RSAPrivateKey)
+    assert rsa_identity.fingerprint != ecdsa_identity.fingerprint
+
+    from gelinspect.services.reporting.renderer import ReportRenderer
+    from gelinspect.services.reporting.texts import ReportLanguage, ReportTexts
+    from tests.services.reporting.test_rendering import big_experiment, document_of
+
+    pdf, _pages = ReportRenderer(zone=UTC).render_pdf(
+        document_of(big_experiment(4)), ReportTexts(ReportLanguage.ZH_CN)
+    )
+    signed = sign_pdf_bytes(pdf, rsa_identity, signer_name="Alex Chen", reason="test")
+    assert signed.count(b"\nxref\n") == 1
+    reader = PdfFileReader(io.BytesIO(signed))
+    sig = reader.embedded_regular_signatures[0]
+    assert str(sig.sig_object.get("/SubFilter")) == "/adbe.pkcs7.detached"
+    assert verify_pdf_bytes(signed, rsa_identity.certificate).ok

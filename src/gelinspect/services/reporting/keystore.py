@@ -159,7 +159,7 @@ class LocalKeyStore:
         common_name: str,
         organization: str,
         valid_days: int = 3650,
-        algorithm: Literal["ecdsa", "rsa"] = "ecdsa",
+        algorithm: Literal["ecdsa", "rsa"] = "rsa",
         protector: KeyProtector | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -230,6 +230,14 @@ class LocalKeyStore:
             if not has_key:
                 return self._generate()
             key = self._read_key()
+            if (self._algorithm == "rsa" and not isinstance(key, rsa.RSAPrivateKey)) or (
+                self._algorithm == "ecdsa" and not isinstance(key, ec.EllipticCurvePrivateKey)
+            ):
+                _log.warning(
+                    "检测到本地签名密钥算法与当前配置 %s 不一致，自动重建签名证书与私钥",
+                    self._algorithm,
+                )
+                return self._generate()
             if not has_cert:
                 _log.warning("缺少证书文件，用现有私钥重新签发")
                 certificate = self._issue(key)

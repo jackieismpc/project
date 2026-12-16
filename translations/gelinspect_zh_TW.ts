@@ -2490,6 +2490,14 @@
             <translation>新增實驗</translation>
         </message>
         <message>
+            <source>孵育时间（分钟）</source>
+            <translation>孵育時間（分鐘）</translation>
+        </message>
+        <message>
+            <source>目标温度（℃）</source>
+            <translation>目標溫度（℃）</translation>
+        </message>
+        <message>
             <source>录入后写入实验记录并显示在报告里；实验签署后不能再修改。</source>
             <translation>輸入後寫入實驗紀錄並顯示在報告裡；實驗章署後不能再修改。</translation>
         </message>
@@ -2556,6 +2564,22 @@
         <message>
             <source>请选择有效模板后再保存。</source>
             <translation>請先選擇有效範本再儲存。</translation>
+        </message>
+        <message>
+            <source>孵育时间（0.1–1440 分钟）</source>
+            <translation>孵育時間（0.1–1440 分鐘）</translation>
+        </message>
+        <message>
+            <source>目标温度（20–45 ℃）</source>
+            <translation>目標溫度（20–45 ℃）</translation>
+        </message>
+        <message>
+            <source>目标温度</source>
+            <translation>目標溫度</translation>
+        </message>
+        <message>
+            <source>{temp:g} ℃</source>
+            <translation>{temp:g} ℃</translation>
         </message>
         <message>
             <source>请先选择模板。</source>
@@ -4199,6 +4223,14 @@
             <source>自动锁屏时间（分钟）</source>
             <translation>自動鎖屏時間（分鐘）</translation>
         </message>
+        <message>
+            <source>密码错误最大尝试次数</source>
+            <translation>密碼錯誤最大嘗試次數</translation>
+        </message>
+        <message>
+            <source>密码有效期（天）</source>
+            <translation>密碼有效期（天）</translation>
+        </message>
     </context>
     <context>
         <name>SettingsPage</name>
@@ -4209,10 +4241,6 @@
         <message>
             <source>孵育、读数、温度和视频输入暂时不能修改；仪器编号、数据保留天数和版权方名称仍可修改。</source>
             <translation>孵育、讀數、溫度和影片輸入暫時不能修改；儀器編號、資料保留天數和版權方名稱仍可修改。</translation>
-        </message>
-        <message>
-            <source>有效温度范围 {low:g} – {high:g} ℃</source>
-            <translation>有效溫度範圍 {low:g} – {high:g} ℃</translation>
         </message>
         <message>
             <source>视频文件的完整路径</source>
@@ -4347,12 +4375,12 @@
             <translation>管理電子簽章…</translation>
         </message>
         <message>
-            <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
-            <translation>填 0 關閉自動鎖屏，預設 15 分鐘。</translation>
+            <source>软件安全策略</source>
+            <translation>軟體安全策略</translation>
         </message>
         <message>
-            <source>孵育</source>
-            <translation>孵育</translation>
+            <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
+            <translation>填 0 關閉自動鎖屏，預設 15 分鐘。</translation>
         </message>
         <message>
             <source>点击“保存设置”后校验并保存；重启后生效。</source>
@@ -4421,10 +4449,6 @@
         <message>
             <source>设置已保存</source>
             <translation>設定已儲存</translation>
-        </message>
-        <message>
-            <source>温度</source>
-            <translation>溫度</translation>
         </message>
         <message>
             <source>视频输入</source>
@@ -4565,6 +4589,14 @@
         <message>
             <source>较大</source>
             <translation>較大</translation>
+        </message>
+        <message>
+            <source>连续输错密码达到此次数后暂时锁定账号，默认 5 次。</source>
+            <translation>連續輸錯密碼達到此次數後暫時鎖定帳號，預設 5 次。</translation>
+        </message>
+        <message>
+            <source>填 0 表示永不过期；密码过期后下次登录须先修改密码。</source>
+            <translation>填 0 表示永不過期；密碼過期後下次登入須先變更密碼。</translation>
         </message>
         <message>
             <source>启动配置与数据目录</source>
@@ -4965,6 +4997,14 @@
             <translation>共 {count} 支試管</translation>
         </message>
         <message>
+            <source>孵育时间必须是数字（0.1–1440 分钟）</source>
+            <translation>孵育時間必須是數字（0.1–1440 分鐘）</translation>
+        </message>
+        <message>
+            <source>目标温度必须是数字（20–45 ℃）</source>
+            <translation>目標溫度必須是數字（20–45 ℃）</translation>
+        </message>
+        <message>
             <source>编辑本次试管配置</source>
             <translation>編輯本次試管配置</translation>
         </message>
@@ -4983,6 +5023,14 @@
         <message>
             <source>实验类型</source>
             <translation>實驗類型</translation>
+        </message>
+        <message>
+            <source>孵育时间（分钟）</source>
+            <translation>孵育時間（分鐘）</translation>
+        </message>
+        <message>
+            <source>目标温度（℃）</source>
+            <translation>目標溫度（℃）</translation>
         </message>
         <message>
             <source>添加试管</source>

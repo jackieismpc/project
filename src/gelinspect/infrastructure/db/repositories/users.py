@@ -62,6 +62,7 @@ class SqlUserRepository(UserRepository):
             DuplicateError: 用户标识或登录名已存在。
             StorageBusyError: 等写锁超时，什么都没有写入。
         """
+        now = datetime.now(UTC)
         try:
             with translate_lock_errors(), self._sessions() as session:
                 session.add(
@@ -75,7 +76,8 @@ class SqlUserRepository(UserRepository):
                         permission_groups=sorted(g.value for g in user.permission_groups),
                         password_hash=password_hash,
                         must_change_password=must_change_password,
-                        created_at=datetime.now(UTC),
+                        created_at=now,
+                        password_changed_at=now,
                     )
                 )
         except IntegrityError as error:
@@ -133,6 +135,7 @@ class SqlUserRepository(UserRepository):
                 user=_to_user(row),
                 password_hash=row.password_hash,
                 must_change_password=row.must_change_password,
+                password_changed_at=row.password_changed_at or row.created_at,
             )
 
     def list_all(self) -> list[User]:
@@ -192,6 +195,7 @@ class SqlUserRepository(UserRepository):
                     password_hash=password_hash,
                     auth_version=UserRow.auth_version + 1,
                     must_change_password=must_change_password,
+                    password_changed_at=datetime.now(UTC),
                 ).returning(UserRow.user_id)
             )
             if result.scalar_one_or_none() is None:

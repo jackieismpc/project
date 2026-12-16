@@ -2490,6 +2490,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>孵育时间（分钟）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>目标温度（℃）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>录入后写入实验记录并显示在报告里；实验签署后不能再修改。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2556,6 +2564,22 @@
     <message>
         <source>请选择有效模板后再保存。</source>
         <translation>请选择有效模板后再保存。</translation>
+    </message>
+    <message>
+        <source>孵育时间（0.1–1440 分钟）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>目标温度（20–45 ℃）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>目标温度</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{temp:g} ℃</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>请先选择模板。</source>
@@ -4199,6 +4223,14 @@
         <source>自动锁屏时间（分钟）</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>密码错误最大尝试次数</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>密码有效期（天）</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -4208,10 +4240,6 @@
     </message>
     <message>
         <source>孵育、读数、温度和视频输入暂时不能修改；仪器编号、数据保留天数和版权方名称仍可修改。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>有效温度范围 {low:g} – {high:g} ℃</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4347,12 +4375,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
+        <source>软件安全策略</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>孵育</source>
-        <translation>孵育</translation>
+        <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>点击“保存设置”后校验并保存；重启后生效。</source>
@@ -4420,10 +4448,6 @@
     </message>
     <message>
         <source>设置已保存</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>温度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4564,6 +4588,14 @@
     </message>
     <message>
         <source>较大</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>连续输错密码达到此次数后暂时锁定账号，默认 5 次。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>填 0 表示永不过期；密码过期后下次登录须先修改密码。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4963,6 +4995,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>孵育时间必须是数字（0.1–1440 分钟）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>目标温度必须是数字（20–45 ℃）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>编辑本次试管配置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4980,6 +5020,14 @@
     </message>
     <message>
         <source>实验类型</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>孵育时间（分钟）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>目标温度（℃）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

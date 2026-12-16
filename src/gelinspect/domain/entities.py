@@ -391,6 +391,8 @@ class Experiment:
     measured_sensitivity: float | None = None
     mvd: float | None = None
     endotoxin_limit: float | None = None
+    incubation_minutes: float | None = None
+    temperature_target_c: float | None = None
     signed_by: str | None = None
     signed_at: datetime | None = None
     layout_confirmed: bool = False

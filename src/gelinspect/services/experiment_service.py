@@ -365,6 +365,16 @@ class ExperimentService:
             )
             for kind, scan in scans.items()
         )
+        incubation_minutes = (
+            request.incubation_minutes
+            if request.incubation_minutes is not None
+            else template.incubation_minutes
+        )
+        temperature_target_c = (
+            request.temperature_target_c
+            if request.temperature_target_c is not None
+            else template.temperature_target_c
+        )
         snapshot = ExperimentTemplate(
             template_id=template.template_id,
             name=template.name,
@@ -375,6 +385,8 @@ class ExperimentService:
             reagent_presets=snapshot_presets,
             mvd=mvd,
             endotoxin_limit=endotoxin_limit,
+            incubation_minutes=incubation_minutes,
+            temperature_target_c=temperature_target_c,
         )
         experiment = Experiment(
             experiment_id=experiment_id,
@@ -387,6 +399,8 @@ class ExperimentService:
             reagents=tuple(batches),
             mvd=mvd,
             endotoxin_limit=endotoxin_limit,
+            incubation_minutes=incubation_minutes,
+            temperature_target_c=temperature_target_c,
             layout_confirmed=True,
             template_snapshot=snapshot,
         )

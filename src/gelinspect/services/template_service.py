@@ -108,6 +108,8 @@ class TemplateDraft:
     reagent_presets: tuple[TemplateReagentPreset, ...] = ()
     mvd: float | None = None
     endotoxin_limit: float | None = None
+    incubation_minutes: float = 60.0
+    temperature_target_c: float = 37.0
 
 
 def draft_of(template: ExperimentTemplate) -> TemplateDraft:
@@ -138,6 +140,8 @@ def draft_of(template: ExperimentTemplate) -> TemplateDraft:
         reagent_presets=template.reagent_presets,
         mvd=template.mvd,
         endotoxin_limit=template.endotoxin_limit,
+        incubation_minutes=template.incubation_minutes,
+        temperature_target_c=template.temperature_target_c,
     )
 
 
@@ -223,6 +227,18 @@ def build_template_config(
                 "模板的 MVD 和内毒素限值必须大于 0",
                 ServiceErrorCode.TEMPLATE_VALUE_INVALID,
             )
+    if not math.isfinite(draft.incubation_minutes) or not (0.1 <= draft.incubation_minutes <= 1440):
+        raise ServiceError(
+            "模板的孵育时间必须在 0.1–1440 分钟之间",
+            ServiceErrorCode.TEMPLATE_VALUE_INVALID,
+        )
+    if not math.isfinite(draft.temperature_target_c) or not (
+        20.0 <= draft.temperature_target_c <= 45.0
+    ):
+        raise ServiceError(
+            "模板的目标温度必须在 20–45 ℃ 之间",
+            ServiceErrorCode.TEMPLATE_VALUE_INVALID,
+        )
     return ExperimentTemplate(
         template_id=template_id,
         name=name,
@@ -233,6 +249,8 @@ def build_template_config(
         reagent_presets=tuple(draft.reagent_presets),
         mvd=draft.mvd,
         endotoxin_limit=draft.endotoxin_limit,
+        incubation_minutes=draft.incubation_minutes,
+        temperature_target_c=draft.temperature_target_c,
     )
 
 
@@ -405,6 +423,8 @@ class TemplateService:
             reagent_presets=base.reagent_presets,
             mvd=base.mvd,
             endotoxin_limit=base.endotoxin_limit,
+            incubation_minutes=base.incubation_minutes,
+            temperature_target_c=base.temperature_target_c,
         )
         created_at = self._now()
         template = self._build(

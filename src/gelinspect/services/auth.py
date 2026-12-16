@@ -223,11 +223,13 @@ class LoginPolicy:
         max_attempts: 连续失败多少次后锁定。
         lockout_s: 锁定时长，秒。
         min_password_length: 密码最短长度。
+        password_expiry_days: 密码有效期（天），0 表示永不过期。
     """
 
     max_attempts: int = 5
     lockout_s: float = 300.0
     min_password_length: int = 8
+    password_expiry_days: int = 0
 
 
 @dataclass(eq=False, slots=True)
@@ -317,6 +319,22 @@ class AuthService:
     def policy(self) -> LoginPolicy:
         """登录策略。"""
         return self._policy
+
+    def update_policy(
+        self, *, max_attempts: int | None = None, password_expiry_days: int | None = None
+    ) -> None:
+        """动态更新安全策略，立即对后续登录生效。"""
+        with self._lock:
+            self._policy = LoginPolicy(
+                max_attempts=self._policy.max_attempts if max_attempts is None else max_attempts,
+                lockout_s=self._policy.lockout_s,
+                min_password_length=self._policy.min_password_length,
+                password_expiry_days=(
+                    self._policy.password_expiry_days
+                    if password_expiry_days is None
+                    else password_expiry_days
+                ),
+            )
 
     # ------------------------------------------------------------------ 登录与退出
 
@@ -726,7 +744,13 @@ class AuthService:
         latest = self._storage.users.get_credentials(name)
         if latest is None or not latest.user.active or latest.password_hash != expected_hash:
             raise PermissionDeniedError("凭据已变更，请重新登录", AuthErrorCode.SESSION_INVALID)
-        return latest.user, latest.must_change_password
+        expired = (
+            self._policy.password_expiry_days > 0
+            and latest.password_changed_at is not None
+            and (now - latest.password_changed_at)
+            >= timedelta(days=self._policy.password_expiry_days)
+        )
+        return latest.user, (latest.must_change_password or expired)
 
     def _fail(self, name: str, user: User | None, purpose: str, why: str) -> NoReturn:
         """记一次失败；达到上限则锁定。总是抛出异常。"""

@@ -527,3 +527,37 @@ def test_legacy_weak_password_account_can_still_login(
     )
     session = auth.login("legacy", "12345678")
     assert session.user.username == "legacy"
+
+
+def test_dynamic_security_policy_max_attempts_and_password_expiry(
+    database: Database,
+) -> None:
+    from sqlalchemy import update
+
+    from gelinspect.infrastructure.db.models import UserRow
+
+    now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    service = AuthService(database, Argon2Hasher(), clock=lambda: now)
+
+    # 动态调低最大错误尝试次数为 2
+    service.update_policy(max_attempts=2, password_expiry_days=30)
+    with pytest.raises(InvalidCredentialsError) as first:
+        service.login("experimenter", "wrong-1")
+    assert first.value.remaining_attempts == 1
+    with pytest.raises(AccountLockedError):
+        service.login("experimenter", "wrong-2")
+
+    # 将 admin 的密码修改时间设为 31 天前，登录应强制要求改密
+    expired_at = now - timedelta(days=31)
+    with database.session() as db_session:
+        db_session.execute(
+            update(UserRow)
+            .where(UserRow.username == "admin")
+            .values(password_changed_at=expired_at)
+        )
+    expired_session = service.login("admin", "Gel@1234")
+    assert expired_session.must_change_password
+    # 改密后再次登录不再要求改密
+    service.change_password(expired_session, "Gel@1234", "NewPass@2026")
+    fresh_session = service.login("admin", "NewPass@2026")
+    assert not fresh_session.must_change_password

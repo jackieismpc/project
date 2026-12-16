@@ -118,6 +118,25 @@ class TemplateEditorDialog(QDialog):
         type_col.addWidget(self.type_box)
         form.addLayout(name_col, 2)
         form.addLayout(type_col, 1)
+
+        incubation_col = QVBoxLayout()
+        incubation_col.setSpacing(4)
+        self.incubation_label = Label("", "lab")
+        self.incubation_edit = QLineEdit(f"{draft.incubation_minutes:g}")
+        self.incubation_edit.setMinimumHeight(44)
+        incubation_col.addWidget(self.incubation_label)
+        incubation_col.addWidget(self.incubation_edit)
+
+        temp_col = QVBoxLayout()
+        temp_col.setSpacing(4)
+        self.temperature_label = Label("", "lab")
+        self.temperature_edit = QLineEdit(f"{draft.temperature_target_c:g}")
+        self.temperature_edit.setMinimumHeight(44)
+        temp_col.addWidget(self.temperature_label)
+        temp_col.addWidget(self.temperature_edit)
+
+        form.addLayout(incubation_col, 1)
+        form.addLayout(temp_col, 1)
         layout.addLayout(form)
 
         self.table = EditTable(self._columns())
@@ -257,6 +276,12 @@ class TemplateEditorDialog(QDialog):
             )
             for r in range(self.table.rowCount())
         ]
+        incubation = _number(self.incubation_edit.text())
+        if incubation is None:
+            raise ValueError(self.tr("孵育时间必须是数字（0.1–1440 分钟）"))
+        temperature = _number(self.temperature_edit.text())
+        if temperature is None:
+            raise ValueError(self.tr("目标温度必须是数字（20–45 ℃）"))
         return TemplateDraft(
             name=self.name.text(),
             experiment_type=ExperimentType(str(self.type_box.currentData())),
@@ -265,6 +290,8 @@ class TemplateEditorDialog(QDialog):
             reagent_presets=self._initial.reagent_presets if self._initial is not None else (),
             mvd=self._initial.mvd if self._initial is not None else None,
             endotoxin_limit=self._initial.endotoxin_limit if self._initial is not None else None,
+            incubation_minutes=incubation,
+            temperature_target_c=temperature,
         )
 
     # ------------------------------------------------------------------ 保存
@@ -306,6 +333,8 @@ class TemplateEditorDialog(QDialog):
         self.heading.setText(title)
         self.name_label.setText(self.tr("模板名称"))
         self.type_label.setText(self.tr("实验类型"))
+        self.incubation_label.setText(self.tr("孵育时间（分钟）"))
+        self.temperature_label.setText(self.tr("目标温度（℃）"))
         for index, kind in enumerate(ExperimentType):
             self.type_box.setItemText(index, experiment_type_label(kind))
         self.table.set_columns(self._columns())

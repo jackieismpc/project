@@ -507,6 +507,7 @@ def _assemble_app_context(
         policy=LoginPolicy(
             max_attempts=security.max_login_attempts,
             lockout_s=security.lockout_minutes * 60.0,
+            password_expiry_days=security.password_expiry_days,
         ),
         seeder=DatabaseFirstAdminSeeder(database),
     )

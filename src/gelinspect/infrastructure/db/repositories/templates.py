@@ -86,6 +86,8 @@ def _to_template(row: TemplateRow, items: list[TemplateItemRow]) -> ExperimentTe
         ),
         mvd=row.mvd,
         endotoxin_limit=row.endotoxin_limit,
+        incubation_minutes=row.incubation_minutes,
+        temperature_target_c=row.temperature_target_c,
     )
 
 
@@ -122,6 +124,8 @@ class SqlTemplateRepository(TemplateRepository):
             )
             row.mvd = template.mvd
             row.endotoxin_limit = template.endotoxin_limit
+            row.incubation_minutes = template.incubation_minutes
+            row.temperature_target_c = template.temperature_target_c
             session.execute(
                 delete(TemplateItemRow).where(TemplateItemRow.template_id == template.template_id)
             )
