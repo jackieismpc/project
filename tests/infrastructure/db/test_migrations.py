@@ -36,7 +36,7 @@ def test_open_creates_parent_dirs_and_latest_schema(tmp_path: Path) -> None:
                     text("SELECT name FROM sqlite_master WHERE type='table'")
                 )
             }
-        assert version == "0018"
+        assert version == "0019"
         assert set(Base.metadata.tables) <= tables
     finally:
         db.close()
@@ -205,11 +205,8 @@ def _upgrade_from_0002(path: Path) -> Database:
 def test_upgrade_converts_builtin_template_and_keeps_custom(tmp_path: Path) -> None:
     db = _upgrade_from_0002(tmp_path / "old.db")
     try:
-        builtin = db.templates.get("builtin.sensitivity_confirmation_2lambda_1")
-        assert builtin is not None
-        by_tube = {i.tube_no: i for i in builtin.items}
-        assert [by_tube[n].lambda_multiple for n in (1, 5, 9, 13, 17)] == [2.0, 1.0, 0.5, 0.25, 0.0]
-        assert all(i.spiked_endotoxin is None for i in builtin.items)
+        # 迁移 0019 清理旧内置模板，仅保留用户自定义模板
+        assert db.templates.get("builtin.sensitivity_confirmation_2lambda_1") is None
         custom = db.templates.get("custom.a")
         assert custom is not None
         assert custom.items[0].spiked_endotoxin == 0.3
@@ -287,7 +284,7 @@ def test_fresh_database_supports_attention_and_media_purge_queries_after_reopen(
             with database.session() as session:
                 assert (
                     session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0018"
+                    == "0019"
                 )
         finally:
             database.close()

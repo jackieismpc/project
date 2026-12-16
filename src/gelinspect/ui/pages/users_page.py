@@ -77,13 +77,11 @@ class UsersPage(QWidget):
         self.users_card.body.addWidget(self.users_table, 1)
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        self.reset_button = Button("", ButtonVariant.SECONDARY, icon="key-round")
         self.role_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
         self.toggle_button = Button("", ButtonVariant.SECONDARY)
         self.signature_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
         self.rule_note = Label("", "meta")
         self.rule_note.setWordWrap(True)
-        actions.addWidget(self.reset_button)
         actions.addWidget(self.role_button)
         actions.addWidget(self.toggle_button)
         actions.addWidget(self.signature_button)
@@ -93,7 +91,6 @@ class UsersPage(QWidget):
         column.addWidget(self.users_card, 1)
 
         self.new_button.clicked.connect(self.request_new_user)
-        self.reset_button.clicked.connect(self.request_reset_password)
         self.role_button.clicked.connect(self.request_change_role)
         self.toggle_button.clicked.connect(self.request_delete_user)
         self.signature_button.clicked.connect(self.request_own_signature)
@@ -201,11 +198,8 @@ class UsersPage(QWidget):
         self.new_button.setEnabled(
             self._session is not None and self._session.can(Permission.USER_MANAGE)
         )
-        self.role_button.setEnabled(
-            manageable and record is not None and record.user.role is Role.USER
-        )
-        self.reset_button.setEnabled(manageable and not is_self)
-        self.reset_button.setToolTip(
+        self.role_button.setEnabled(manageable and not is_self)
+        self.role_button.setToolTip(
             self.tr("自己的密码请用用户菜单里的“修改密码”") if is_self else ""
         )
         self.toggle_button.setEnabled(manageable and not is_self)
@@ -296,8 +290,18 @@ class UsersPage(QWidget):
         def submit(groups: frozenset[PermissionGroup]) -> object:
             return self._services.users.set_permission_groups(session, record.user.user_id, groups)
 
+        def submit_password(new_password: str) -> object:
+            return self._services.users.set_user_password(
+                session, record.user.user_id, new_password
+            )
+
         dialog = PermissionDialog(
-            record.user.username, record.user.permission_groups, submit, parent=self
+            record.user.username,
+            record.user.permission_groups,
+            submit,
+            parent=self,
+            allow_permissions=record.user.role is Role.USER,
+            submit_password=submit_password,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return False
@@ -383,13 +387,10 @@ class UsersPage(QWidget):
         self.hint.setText(self.tr("改动立即生效，并记入审计追踪"))
         self.new_button.setText(self.tr("新建用户"))
         self.users_card.set_title(self.tr("账号"))
-        self.reset_button.setText(self.tr("重置密码"))
-        self.role_button.setText(self.tr("授予／剥夺权限…"))
+        self.role_button.setText(self.tr("编辑用户…"))
         self.signature_button.setText(self.tr("我的电子签名"))
         self.rule_note.setText(
-            self.tr(
-                "不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。"
-            )
+            self.tr("不能删除自己，也不能删除或降级最后一个管理员。自己的密码请通过右上角用户菜单修改。")
         )
         self.users_table.set_columns(self._user_columns())
         self.users_table.set_empty_text(self.tr("还没有账号"))

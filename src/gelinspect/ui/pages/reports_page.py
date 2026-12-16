@@ -103,6 +103,7 @@ class ReportsPage(QWidget):
     signedExperiment = Signal(str)  # noqa: N815
     experimentDataRequested = Signal(str)  # noqa: N815
     navigationRequested = Signal(str)  # noqa: N815
+    backRequested = Signal()  # noqa: N815
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         """创建页面。
@@ -229,7 +230,7 @@ class ReportsPage(QWidget):
         self._column.addWidget(self.header)
         self.experiment_box.currentIndexChanged.connect(self._on_experiment_changed)
         self.refresh_button.clicked.connect(self.refresh)
-        self.back_to_list.clicked.connect(self.show_report_list)
+        self.back_to_list.clicked.connect(self._on_back_to_list)
 
     def _build_empty(self) -> None:
         self.empty_card = Card()
@@ -490,6 +491,9 @@ class ReportsPage(QWidget):
             self._loading = False
         self._show_empty(False)
         return self._load_experiment(experiment_id)
+
+    def _on_back_to_list(self) -> None:
+        self.backRequested.emit()
 
     def show_report_list(self) -> None:
         """返回报告列表并保留当前筛选。"""
@@ -1108,7 +1112,7 @@ class ReportsPage(QWidget):
         """按当前语言刷新全部文字。"""
         self.experiment_label.setText(self.tr("实验"))
         self.refresh_button.setText(self.tr("刷新"))
-        self.back_to_list.setText(self.tr("返回报告列表"))
+        self.back_to_list.setText(self.tr("返回实验记录"))
         self.list_refresh.setText(self.tr("刷新列表"))
         self.list_export.setText(self.tr("批量导出…"))
         self.import_pdf_button.setText(self.tr("验证外部 PDF…"))

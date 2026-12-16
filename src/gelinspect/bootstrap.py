@@ -15,7 +15,7 @@ from sqlalchemy import text
 from gelinspect.domain.entities import AuditEvent, User
 from gelinspect.domain.enums import AuditAction, Role
 from gelinspect.domain.permissions import PermissionGroup
-from gelinspect.infrastructure.db import Database, seed_builtin_templates, seed_defaults
+from gelinspect.infrastructure.db import Database, seed_defaults
 from gelinspect.infrastructure.db.passwords import hash_password, needs_rehash, verify_password
 from gelinspect.infrastructure.db.seed import SYSTEM_ACTOR
 from gelinspect.interfaces.bootstrap import BootstrapHook
@@ -260,9 +260,6 @@ def initialize_accounts(database: Database, hook: BootstrapHook | None) -> bool:
         本次是否为首次启动。
     """
     first_run = not database.users.list_all()
-    added = seed_builtin_templates(database)
-    if added:
-        _log.info("已写入内置模板：%s", ", ".join(added))
     if hook is not None:
         provisioner = DatabaseProvisioner(database)
         hook.initialize(provisioner)

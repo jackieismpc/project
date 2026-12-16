@@ -527,6 +527,38 @@ class UserService:
         self._auth.revoke_sessions(user_id)
         return CredentialIssue(target, issued)
 
+    def set_user_password(self, session: Session | None, user_id: str, password: str) -> User:
+        """管理员直接为目标用户设置新密码，对方已登录的会话失效。
+
+        Args:
+            session: 调用者的会话，需要 ``user_manage`` 权限。
+            user_id: 目标用户标识。
+            password: 新密码明文（需符合密码复杂度要求）。
+
+        Returns:
+            目标用户。
+
+        Raises:
+            PermissionDeniedError: 没有权限。
+            PasswordPolicyError: 密码不合要求。
+            ServiceError: 用户不存在，或修改自己的密码。
+            StorageBusyError: 数据库忙，什么都没有写入，可重试。
+        """
+        actor = self._auth.authorize(session, Permission.USER_MANAGE)
+        if user_id == actor.user_id:
+            raise ServiceError("不能在这里修改自己的密码", ServiceErrorCode.USER_SELF_RESET)
+        with self._storage.unit_of_work() as uow:
+            self._check_actor(uow.users, actor, session)
+            target = self._require(uow.users, user_id)
+            self._protect_target(actor, target)
+            checked = self._checked_password(password, target.username)
+            uow.users.set_password_hash(
+                user_id, self._auth.hash_password(checked), must_change_password=False
+            )
+            uow.audit.append(self._event(actor, f"修改用户 {target.username} 的密码"))
+        self._auth.revoke_sessions(user_id)
+        return target
+
     # ------------------------------------------------------------------ 内部
 
     def _checked_password(self, password: str | None, username: str) -> str:

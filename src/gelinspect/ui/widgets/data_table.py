@@ -355,13 +355,13 @@ class DataTable(QWidget):
         self._refresh()
 
     def set_multi_select(self, enabled: bool) -> None:
-        """允许选多行（点击一行切换它的选中状态），默认只能选一行。
+        """允许选多行（单击单选，按住左键拖动或配合 Ctrl/Shift 多选），默认只能选一行。
 
         Args:
             enabled: 是否允许多选。
         """
         mode = (
-            QAbstractItemView.SelectionMode.MultiSelection
+            QAbstractItemView.SelectionMode.ExtendedSelection
             if enabled
             else QAbstractItemView.SelectionMode.SingleSelection
         )

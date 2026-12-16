@@ -109,7 +109,7 @@ def seed_defaults(
     if not admin_username.strip():
         raise ValueError("管理员登录名不能为空")
 
-    templates_added = seed_builtin_templates(database)
+    templates_added: tuple[str, ...] = ()
 
     admin_created = database.users.get_by_username(admin_username) is None
     if admin_created:

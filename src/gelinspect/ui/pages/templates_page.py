@@ -80,7 +80,6 @@ class TemplatesPage(QWidget):
         self.new_button = Button("", ButtonVariant.PRIMARY, icon="plus")
         self.copy_button = Button("", ButtonVariant.SECONDARY, icon="copy")
         self.edit_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
-        self.lifecycle_button = Button("", ButtonVariant.SECONDARY)
         self.delete_button = Button("", ButtonVariant.DANGER)
         self.use_button = Button("", ButtonVariant.PRIMARY)
         self.blank_run_button = Button("", ButtonVariant.SECONDARY)
@@ -93,7 +92,6 @@ class TemplatesPage(QWidget):
             self.new_button,
             self.copy_button,
             self.edit_button,
-            self.lifecycle_button,
             self.delete_button,
         ):
             top.addWidget(button)
@@ -119,7 +117,6 @@ class TemplatesPage(QWidget):
         self.new_button.clicked.connect(self.create_template)
         self.copy_button.clicked.connect(self.copy_selected)
         self.edit_button.clicked.connect(self.edit_selected)
-        self.lifecycle_button.clicked.connect(self.toggle_selected_visibility)
         self.delete_button.clicked.connect(self.delete_selected)
         self.use_button.clicked.connect(self.use_selected)
         self.blank_run_button.clicked.connect(self.blankRunRequested)
@@ -132,7 +129,6 @@ class TemplatesPage(QWidget):
             Column("name", self.tr("名称")),
             Column("type", self.tr("类型")),
             Column("count", self.tr("管数"), mono=True, align_right=True),
-            Column("source", self.tr("来源")),
             Column("created_by", self.tr("创建人")),
             Column("created_at", self.tr("创建时间"), mono=True),
         ]
@@ -319,9 +315,6 @@ class TemplatesPage(QWidget):
                     "name": builtin_name_text(i.template.name),
                     "type": experiment_type_label(i.template.experiment_type),
                     "count": i.template.tube_count,
-                    "source": (self.tr("内置·已隐藏") if i.hidden else self.tr("内置"))
-                    if i.builtin
-                    else self.tr("自定义"),
                     "created_by": i.template.created_by or "—",
                     "created_at": (
                         i.template.created_at.astimezone().strftime("%Y-%m-%d %H:%M")
@@ -332,7 +325,12 @@ class TemplatesPage(QWidget):
                 for i in self._infos
             ]
         )
-        self.list_table.set_empty_text(self._error or self.tr("还没有模板"))
+        self.list_table.set_empty_text(
+            self._error or self.tr("还没有模板"),
+            ""
+            if self._error
+            else self.tr("点击右上角“新建模板”创建，或点击“空白配置运行”直接开始实验"),
+        )
         model = self.list_table.view.selectionModel()
         for row, info in enumerate(self._infos):
             if info.template.template_id == self._selected_id:
@@ -403,21 +401,11 @@ class TemplatesPage(QWidget):
         self.copy_button.setToolTip("" if manage else denied)
         editable = manage and info is not None and not info.builtin and not info.hidden
         self.edit_button.setEnabled(editable)
-        if not manage:
-            self.edit_button.setToolTip(denied)
-        elif info is not None and info.builtin:
-            self.edit_button.setToolTip(self.tr("内置模板只读，请先复制再编辑"))
-        else:
-            self.edit_button.setToolTip("")
-        self.lifecycle_button.setVisible(bool(info and info.builtin))
-        self.lifecycle_button.setEnabled(bool(manage and info and info.builtin))
-        self.lifecycle_button.setText(self.tr("恢复") if info and info.hidden else self.tr("隐藏"))
+        self.edit_button.setToolTip("" if manage else denied)
         self.delete_button.setVisible(bool(info and not info.builtin))
         self.delete_button.setEnabled(bool(manage and info and not info.builtin))
         if manage:
-            self.note.setText(
-                self.tr("内置模板只读，可以复制后修改。在模板列表点击“运行”即可发起新实验。")
-            )
+            self.note.setText(self.tr("在模板列表点击“运行”即可发起新实验，或新建自定义模板。"))
         else:
             self.note.setText(self.tr("当前账号只能查看模板，新建、复制和编辑需要模板管理权限。"))
 
@@ -428,7 +416,6 @@ class TemplatesPage(QWidget):
         self.new_button.setText(self.tr("新建模板"))
         self.copy_button.setText(self.tr("复制"))
         self.edit_button.setText(self.tr("编辑"))
-        self.lifecycle_button.setText(self.tr("隐藏"))
         self.delete_button.setText(self.tr("删除"))
         self.use_button.setText(self.tr("运行"))
         self.blank_run_button.setText(self.tr("空白配置运行"))

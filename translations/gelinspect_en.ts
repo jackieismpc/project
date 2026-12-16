@@ -1565,6 +1565,18 @@
             <translation>No experiments match</translation>
         </message>
         <message>
+            <source>已签署</source>
+            <translation>Signed</translation>
+        </message>
+        <message>
+            <source>待签署</source>
+            <translation>Pending signature</translation>
+        </message>
+        <message>
+            <source>未完成</source>
+            <translation>Incomplete</translation>
+        </message>
+        <message>
             <source>还没有历史实验</source>
             <translation>No experiments yet</translation>
         </message>
@@ -1575,6 +1587,54 @@
         <message>
             <source>先在列表里点选要导出的实验</source>
             <translation>Click experiments in the list first</translation>
+        </message>
+        <message>
+            <source>先在列表里选择要批量导出报告的实验</source>
+            <translation>Select experiments to batch-export reports first</translation>
+        </message>
+        <message>
+            <source>验证外部 PDF</source>
+            <translation>Verify External PDF</translation>
+        </message>
+        <message>
+            <source>PDF 文件 (*.pdf)</source>
+            <translation>PDF Files (*.pdf)</translation>
+        </message>
+        <message>
+            <source>数字签名有效，报告内容和签署记录已匹配。</source>
+            <translation>Digital signature is valid and matches the local report record.</translation>
+        </message>
+        <message>
+            <source>数字签名无效，文件不能作为可信报告。</source>
+            <translation>Digital signature is invalid; this file cannot be trusted.</translation>
+        </message>
+        <message>
+            <source>PDF 未签名。</source>
+            <translation>PDF is not signed.</translation>
+        </message>
+        <message>
+            <source>无法识别签名或签署者，请检查文件权限并联系后台检查。</source>
+            <translation>Unable to identify the signature or signer.</translation>
+        </message>
+        <message>
+            <source>PDF 损坏或无法读取，请检查文件权限并联系后台检查。</source>
+            <translation>PDF is corrupted or unreadable.</translation>
+        </message>
+        <message>
+            <source>数字签名有效，但不是本系统已知报告。</source>
+            <translation>Digital signature is valid, but does not match a known local report.</translation>
+        </message>
+        <message>
+            <source>无法确认 PDF 状态，请检查文件权限并联系后台检查。</source>
+            <translation>Unable to verify PDF status.</translation>
+        </message>
+        <message>
+            <source>请先选择要导出的实验。</source>
+            <translation>Select experiments to export first.</translation>
+        </message>
+        <message>
+            <source>所选实验没有已签署报告可导出。</source>
+            <translation>None of the selected experiments have a signed report to export.</translation>
         </message>
         <message>
             <source>导出所选实验结果</source>
@@ -1593,8 +1653,16 @@
             <translation>Tubes</translation>
         </message>
         <message>
+            <source>试剂批号</source>
+            <translation>Reagent Batches</translation>
+        </message>
+        <message>
             <source>状态</source>
             <translation>Status</translation>
+        </message>
+        <message>
+            <source>报告状态</source>
+            <translation>Report Status</translation>
         </message>
         <message>
             <source>操作人</source>
@@ -1621,12 +1689,56 @@
             <translation>All statuses</translation>
         </message>
         <message>
-            <source>历史记录</source>
-            <translation>History</translation>
+            <source>实验记录</source>
+            <translation>Experiment Records</translation>
         </message>
         <message>
-            <source>双击一行打开回看，点选多行可以导出</source>
-            <translation>Double-click a row to open it; click several rows to export them</translation>
+            <source>双击一行打开回看；拖动或按住 Ctrl/Shift 可多选导出</source>
+            <translation>Double-click to review; drag or hold Ctrl/Shift to multi-select for export</translation>
+        </message>
+        <message>
+            <source>验证外部 PDF…</source>
+            <translation>Verify External PDF…</translation>
+        </message>
+        <message>
+            <source>打开匹配的报告</source>
+            <translation>Open Matched Report</translation>
+        </message>
+        <message>
+            <source>批量导出…</source>
+            <translation>Batch Export…</translation>
+        </message>
+        <message>
+            <source>样品批号</source>
+            <translation>Sample Batch</translation>
+        </message>
+        <message>
+            <source>鲎试剂批号</source>
+            <translation>LAL Batch</translation>
+        </message>
+        <message>
+            <source>检测用水批号</source>
+            <translation>Water Batch</translation>
+        </message>
+        <message>
+            <source>内毒素批号</source>
+            <translation>Endotoxin Batch</translation>
+        </message>
+        <message>
+            <source>全部样品批号</source>
+            <translation>All sample batches</translation>
+        </message>
+        <message>
+            <source>全部鲎试剂批号</source>
+            <translation>All LAL batches</translation>
+        </message>
+        <message>
+            <source>全部检测用水批号</source>
+            <translation>All water batches</translation>
+        </message>
+        <message>
+            <source>全部内毒素批号</source>
+            <translation>All endotoxin batches</translation>
         </message>
         <message>
             <source>打开所选实验</source>
@@ -1655,14 +1767,6 @@
         <message>
             <source>结束日期</source>
             <translation>To date</translation>
-        </message>
-        <message>
-            <source>批号</source>
-            <translation>Lot No.</translation>
-        </message>
-        <message>
-            <source>鲎试剂或样品</source>
-            <translation>LAL or sample</translation>
         </message>
         <message>
             <source>查询</source>
@@ -2810,16 +2914,36 @@
     <context>
         <name>PermissionDialog</name>
         <message>
-            <source>用户权限</source>
-            <translation>User permissions</translation>
+            <source>编辑用户</source>
+            <translation>Edit User</translation>
         </message>
         <message>
             <source>可组合授权；业务权限包含必要的查看能力。未选择任何项则无业务权限。</source>
             <translation>Combine permission groups as needed. Required viewing access is included. No selection grants no business access.</translation>
         </message>
         <message>
+            <source>修改密码（留空则不修改）</source>
+            <translation>New Password (leave blank to keep current)</translation>
+        </message>
+        <message>
+            <source>至少 8 位，包含数字、字母、符号中的两种</source>
+            <translation>At least 8 chars, any two of letters, digits, symbols</translation>
+        </message>
+        <message>
+            <source>确认新密码</source>
+            <translation>Confirm New Password</translation>
+        </message>
+        <message>
+            <source>再次输入新密码</source>
+            <translation>Re-enter new password</translation>
+        </message>
+        <message>
             <source>保存</source>
             <translation>Save</translation>
+        </message>
+        <message>
+            <source>两次输入的密码不一致</source>
+            <translation>Passwords do not match</translation>
         </message>
         <message>
             <source>取消</source>
@@ -3378,21 +3502,6 @@
         </message>
     </context>
     <context>
-        <name>RecordsPage</name>
-        <message>
-            <source>实验记录</source>
-            <translation>Experiment Records</translation>
-        </message>
-        <message>
-            <source>历史记录</source>
-            <translation>History</translation>
-        </message>
-        <message>
-            <source>报告中心</source>
-            <translation>Report Center</translation>
-        </message>
-    </context>
-    <context>
         <name>ReplayDialog</name>
         <message>
             <source>这一排没有录像</source>
@@ -3740,10 +3849,6 @@
             <translation>Refresh</translation>
         </message>
         <message>
-            <source>返回报告列表</source>
-            <translation>Back to Report List</translation>
-        </message>
-        <message>
             <source>刷新列表</source>
             <translation>Refresh List</translation>
         </message>
@@ -3770,6 +3875,10 @@
         <message>
             <source>已取消签署，报告退回未签署状态</source>
             <translation>Signature cancelled; report reverted to unsigned state</translation>
+        </message>
+        <message>
+            <source>返回实验记录</source>
+            <translation>Back to Experiment Records</translation>
         </message>
         <message>
             <source>没有匹配的实验报告</source>
@@ -5123,10 +5232,6 @@ Correct the configuration file and restart the application.</translation>
             <translation>Tubes</translation>
         </message>
         <message>
-            <source>来源</source>
-            <translation>Source</translation>
-        </message>
-        <message>
             <source>创建人</source>
             <translation>Creator</translation>
         </message>
@@ -5191,16 +5296,12 @@ Correct the configuration file and restart the application.</translation>
             <translation>Template deleted</translation>
         </message>
         <message>
-            <source>内置</source>
-            <translation>Built-in</translation>
-        </message>
-        <message>
-            <source>自定义</source>
-            <translation>Custom</translation>
-        </message>
-        <message>
             <source>实验运行中不可执行此操作</source>
             <translation>Unavailable while an experiment is running</translation>
+        </message>
+        <message>
+            <source>在模板列表点击“运行”即可发起新实验，或新建自定义模板。</source>
+            <translation>Click Run on a template to start an experiment, or create a custom template.</translation>
         </message>
         <message>
             <source>运行</source>
@@ -5211,12 +5312,12 @@ Correct the configuration file and restart the application.</translation>
             <translation>Run Blank Config</translation>
         </message>
         <message>
-            <source>内置·已隐藏</source>
-            <translation>Built-in · Hidden</translation>
-        </message>
-        <message>
             <source>还没有模板</source>
             <translation>No templates yet</translation>
+        </message>
+        <message>
+            <source>点击右上角“新建模板”创建，或点击“空白配置运行”直接开始实验</source>
+            <translation>Click New Template above, or Blank Run to start an experiment directly</translation>
         </message>
         <message>
             <source>管位详情</source>
@@ -5229,22 +5330,6 @@ Correct the configuration file and restart the application.</translation>
         <message>
             <source>当前角色无此权限</source>
             <translation>Not permitted for your role</translation>
-        </message>
-        <message>
-            <source>内置模板只读，请先复制再编辑</source>
-            <translation>Built-in templates are read-only. Copy one to edit it.</translation>
-        </message>
-        <message>
-            <source>恢复</source>
-            <translation>Restore</translation>
-        </message>
-        <message>
-            <source>隐藏</source>
-            <translation>Hide</translation>
-        </message>
-        <message>
-            <source>内置模板只读，可以复制后修改。在模板列表点击“运行”即可发起新实验。</source>
-            <translation>Built-in templates are read-only; duplicate one to edit, or click Run on any template to start an experiment.</translation>
         </message>
         <message>
             <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>
@@ -5774,16 +5859,16 @@ Correct the configuration file and restart the application.</translation>
             <translation>User management</translation>
         </message>
         <message>
-            <source>授予／剥夺权限…</source>
-            <translation>Edit permissions…</translation>
+            <source>编辑用户…</source>
+            <translation>Edit User…</translation>
+        </message>
+        <message>
+            <source>不能删除自己，也不能删除或降级最后一个管理员。自己的密码请通过右上角用户菜单修改。</source>
+            <translation>Cannot delete yourself or remove/demote the last admin. Change your own password from the top-right user menu.</translation>
         </message>
         <message>
             <source>我的电子签名</source>
             <translation>My Signature</translation>
-        </message>
-        <message>
-            <source>不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。</source>
-            <translation>You cannot delete yourself or delete or demote the last administrator. After a reset, the user must change their password at the next login.</translation>
         </message>
         <message>
             <source>改动立即生效，并记入审计追踪</source>
@@ -5820,10 +5905,6 @@ Correct the configuration file and restart the application.</translation>
         <message>
             <source>账号</source>
             <translation>Accounts</translation>
-        </message>
-        <message>
-            <source>重置密码</source>
-            <translation>Reset password</translation>
         </message>
         <message>
             <source>还没有账号</source>

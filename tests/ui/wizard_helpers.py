@@ -58,8 +58,17 @@ def click(app: QApplication, button: QWidget) -> None:
 
 def choose_template(app: QApplication, page: NewExperimentPage, name: str) -> None:
     """选择名称为 ``name`` 的模板并进入试剂校验步骤。"""
-    info = next(t for t in page._templates if t.template.name == name)
-    page.use_template(info.template)
+    found = next((t.template for t in page._templates if t.template.name == name), None)
+    if found is None:
+        from dataclasses import replace
+
+        from gelinspect.domain.templates import ALL_BUILTIN_TEMPLATES
+
+        base = next(t for t in ALL_BUILTIN_TEMPLATES if t.name == name)
+        minutes = max(page._services.engine.config.incubation_minutes, 0.1)
+        found = replace(base, incubation_minutes=minutes)
+        page._services.templates._storage.templates.save(found, builtin=False)  # noqa: SLF001
+    page.use_template(found)
     settle(app)
 
 

@@ -1573,6 +1573,18 @@
             <translation>沒有符合條件的實驗</translation>
         </message>
         <message>
+            <source>已签署</source>
+            <translation>已簽署</translation>
+        </message>
+        <message>
+            <source>待签署</source>
+            <translation>待簽署</translation>
+        </message>
+        <message>
+            <source>未完成</source>
+            <translation>未完成</translation>
+        </message>
+        <message>
             <source>还没有历史实验</source>
             <translation>還沒有歷史實驗</translation>
         </message>
@@ -1583,6 +1595,54 @@
         <message>
             <source>先在列表里点选要导出的实验</source>
             <translation>先在清單裡點選要匯出的實驗</translation>
+        </message>
+        <message>
+            <source>先在列表里选择要批量导出报告的实验</source>
+            <translation>先在清單中選擇要批次匯出報告的實驗</translation>
+        </message>
+        <message>
+            <source>验证外部 PDF</source>
+            <translation>驗證外部 PDF</translation>
+        </message>
+        <message>
+            <source>PDF 文件 (*.pdf)</source>
+            <translation>PDF 檔案 (*.pdf)</translation>
+        </message>
+        <message>
+            <source>数字签名有效，报告内容和签署记录已匹配。</source>
+            <translation>數位簽章有效，報告內容與簽署紀錄已吻合。</translation>
+        </message>
+        <message>
+            <source>数字签名无效，文件不能作为可信报告。</source>
+            <translation>數位簽章無效，檔案無法作為可信報告。</translation>
+        </message>
+        <message>
+            <source>PDF 未签名。</source>
+            <translation>PDF 未簽章。</translation>
+        </message>
+        <message>
+            <source>无法识别签名或签署者，请检查文件权限并联系后台检查。</source>
+            <translation>無法辨識簽章或簽署者，請檢查檔案權限並聯繫後台檢查。</translation>
+        </message>
+        <message>
+            <source>PDF 损坏或无法读取，请检查文件权限并联系后台检查。</source>
+            <translation>PDF 損壞或無法讀取，請檢查檔案權限並聯繫後台檢查。</translation>
+        </message>
+        <message>
+            <source>数字签名有效，但不是本系统已知报告。</source>
+            <translation>數位簽章有效，但非本系統已知報告。</translation>
+        </message>
+        <message>
+            <source>无法确认 PDF 状态，请检查文件权限并联系后台检查。</source>
+            <translation>無法確認 PDF 狀態，請檢查檔案權限並聯繫後台檢查。</translation>
+        </message>
+        <message>
+            <source>请先选择要导出的实验。</source>
+            <translation>請先選擇要匯出的實驗。</translation>
+        </message>
+        <message>
+            <source>所选实验没有已签署报告可导出。</source>
+            <translation>所選實驗沒有已簽署報告可匯出。</translation>
         </message>
         <message>
             <source>导出所选实验结果</source>
@@ -1601,8 +1661,16 @@
             <translation>試管</translation>
         </message>
         <message>
+            <source>试剂批号</source>
+            <translation>試劑批號</translation>
+        </message>
+        <message>
             <source>状态</source>
             <translation>狀態</translation>
+        </message>
+        <message>
+            <source>报告状态</source>
+            <translation>報告狀態</translation>
         </message>
         <message>
             <source>操作人</source>
@@ -1629,12 +1697,36 @@
             <translation>全部狀態</translation>
         </message>
         <message>
-            <source>历史记录</source>
-            <translation>歷史紀錄</translation>
+            <source>样品批号</source>
+            <translation>樣品批號</translation>
         </message>
         <message>
-            <source>双击一行打开回看，点选多行可以导出</source>
-            <translation>按兩下一行可開啟回看，選取多行可以匯出</translation>
+            <source>鲎试剂批号</source>
+            <translation>鱟試劑批號</translation>
+        </message>
+        <message>
+            <source>检测用水批号</source>
+            <translation>檢測用水批號</translation>
+        </message>
+        <message>
+            <source>内毒素批号</source>
+            <translation>內毒素批號</translation>
+        </message>
+        <message>
+            <source>全部样品批号</source>
+            <translation>全部樣品批號</translation>
+        </message>
+        <message>
+            <source>全部鲎试剂批号</source>
+            <translation>全部鱟試劑批號</translation>
+        </message>
+        <message>
+            <source>全部检测用水批号</source>
+            <translation>全部檢測用水批號</translation>
+        </message>
+        <message>
+            <source>全部内毒素批号</source>
+            <translation>全部內毒素批號</translation>
         </message>
         <message>
             <source>刷新</source>
@@ -1653,6 +1745,26 @@
             <translation>開啟所選報告</translation>
         </message>
         <message>
+            <source>实验记录</source>
+            <translation>實驗紀錄</translation>
+        </message>
+        <message>
+            <source>双击一行打开回看；拖动或按住 Ctrl/Shift 可多选导出</source>
+            <translation>雙擊一列開啟回看；拖曳或按住 Ctrl/Shift 可多選匯出</translation>
+        </message>
+        <message>
+            <source>验证外部 PDF…</source>
+            <translation>驗證外部 PDF…</translation>
+        </message>
+        <message>
+            <source>打开匹配的报告</source>
+            <translation>開啟吻合的報告</translation>
+        </message>
+        <message>
+            <source>批量导出…</source>
+            <translation>批次匯出…</translation>
+        </message>
+        <message>
             <source>导出所选结果…</source>
             <translation>匯出所選結果…</translation>
         </message>
@@ -1667,14 +1779,6 @@
         <message>
             <source>结束日期</source>
             <translation>結束日期</translation>
-        </message>
-        <message>
-            <source>批号</source>
-            <translation>批號</translation>
-        </message>
-        <message>
-            <source>鲎试剂或样品</source>
-            <translation>鱟試劑或樣品</translation>
         </message>
         <message>
             <source>查询</source>
@@ -2810,16 +2914,36 @@
     <context>
         <name>PermissionDialog</name>
         <message>
-            <source>用户权限</source>
-            <translation>使用者權限</translation>
+            <source>编辑用户</source>
+            <translation>編輯使用者</translation>
         </message>
         <message>
             <source>可组合授权；业务权限包含必要的查看能力。未选择任何项则无业务权限。</source>
             <translation>可組合授權；業務權限包含必要的查看能力。未選擇任何項目則無業務權限。</translation>
         </message>
         <message>
+            <source>修改密码（留空则不修改）</source>
+            <translation>變更密碼（留空則不修改）</translation>
+        </message>
+        <message>
+            <source>至少 8 位，包含数字、字母、符号中的两种</source>
+            <translation>至少 8 碼，包含數字、字母、符號中的兩種</translation>
+        </message>
+        <message>
+            <source>确认新密码</source>
+            <translation>確認新密碼</translation>
+        </message>
+        <message>
+            <source>再次输入新密码</source>
+            <translation>再次輸入新密碼</translation>
+        </message>
+        <message>
             <source>保存</source>
             <translation>儲存</translation>
+        </message>
+        <message>
+            <source>两次输入的密码不一致</source>
+            <translation>兩次輸入的密碼不一致</translation>
         </message>
         <message>
             <source>取消</source>
@@ -3378,21 +3502,6 @@
         </message>
     </context>
     <context>
-        <name>RecordsPage</name>
-        <message>
-            <source>实验记录</source>
-            <translation>實驗紀錄</translation>
-        </message>
-        <message>
-            <source>历史记录</source>
-            <translation>歷史紀錄</translation>
-        </message>
-        <message>
-            <source>报告中心</source>
-            <translation>報告中心</translation>
-        </message>
-    </context>
-    <context>
         <name>ReplayDialog</name>
         <message>
             <source>这一排没有录像</source>
@@ -3740,10 +3849,6 @@
             <translation>重新整理</translation>
         </message>
         <message>
-            <source>返回报告列表</source>
-            <translation>返回報告清單</translation>
-        </message>
-        <message>
             <source>刷新列表</source>
             <translation>重新整理清單</translation>
         </message>
@@ -3770,6 +3875,10 @@
         <message>
             <source>已取消签署，报告退回未签署状态</source>
             <translation>已取消簽署，報告退回未簽署狀態</translation>
+        </message>
+        <message>
+            <source>返回实验记录</source>
+            <translation>返回實驗紀錄</translation>
         </message>
         <message>
             <source>没有匹配的实验报告</source>
@@ -5123,10 +5232,6 @@
             <translation>管數</translation>
         </message>
         <message>
-            <source>来源</source>
-            <translation>來源</translation>
-        </message>
-        <message>
             <source>创建人</source>
             <translation>建立者</translation>
         </message>
@@ -5191,16 +5296,12 @@
             <translation>範本已刪除</translation>
         </message>
         <message>
-            <source>内置</source>
-            <translation>內建</translation>
-        </message>
-        <message>
-            <source>自定义</source>
-            <translation>自訂</translation>
-        </message>
-        <message>
             <source>实验运行中不可执行此操作</source>
             <translation>實驗執行中不可執行此操作</translation>
+        </message>
+        <message>
+            <source>在模板列表点击“运行”即可发起新实验，或新建自定义模板。</source>
+            <translation>在範本清單點擊「執行」即可發起新實驗，或新增自訂範本。</translation>
         </message>
         <message>
             <source>运行</source>
@@ -5211,12 +5312,12 @@
             <translation>空白設定執行</translation>
         </message>
         <message>
-            <source>内置·已隐藏</source>
-            <translation>內建・已隱藏</translation>
-        </message>
-        <message>
             <source>还没有模板</source>
             <translation>還沒有範本</translation>
+        </message>
+        <message>
+            <source>点击右上角“新建模板”创建，或点击“空白配置运行”直接开始实验</source>
+            <translation>點擊右上角「新增範本」建立，或點擊「空白設定執行」直接開始實驗</translation>
         </message>
         <message>
             <source>管位详情</source>
@@ -5229,22 +5330,6 @@
         <message>
             <source>当前角色无此权限</source>
             <translation>目前角色無此權限</translation>
-        </message>
-        <message>
-            <source>内置模板只读，请先复制再编辑</source>
-            <translation>內建範本唯讀，請先複製再編輯</translation>
-        </message>
-        <message>
-            <source>恢复</source>
-            <translation>還原</translation>
-        </message>
-        <message>
-            <source>隐藏</source>
-            <translation>隱藏</translation>
-        </message>
-        <message>
-            <source>内置模板只读，可以复制后修改。在模板列表点击“运行”即可发起新实验。</source>
-            <translation>內建範本唯讀，可以複製後修改。在範本清單點擊“執行”即可發起新實驗。</translation>
         </message>
         <message>
             <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>
@@ -5774,16 +5859,16 @@
             <translation>使用者管理</translation>
         </message>
         <message>
-            <source>授予／剥夺权限…</source>
-            <translation>授予／撤銷權限…</translation>
+            <source>编辑用户…</source>
+            <translation>編輯使用者…</translation>
+        </message>
+        <message>
+            <source>不能删除自己，也不能删除或降级最后一个管理员。自己的密码请通过右上角用户菜单修改。</source>
+            <translation>不能刪除自己，也不能刪除或降級最後一位管理員。自己的密碼請透過右上角使用者選單變更。</translation>
         </message>
         <message>
             <source>我的电子签名</source>
             <translation>我的電子簽章</translation>
-        </message>
-        <message>
-            <source>不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。</source>
-            <translation>不能刪除自己，也不能刪除或降級最後一位管理員。重設密碼後，對方首次登入須先修改密碼。</translation>
         </message>
         <message>
             <source>改动立即生效，并记入审计追踪</source>
@@ -5820,10 +5905,6 @@
         <message>
             <source>账号</source>
             <translation>帳號</translation>
-        </message>
-        <message>
-            <source>重置密码</source>
-            <translation>重設密碼</translation>
         </message>
         <message>
             <source>还没有账号</source>

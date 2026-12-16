@@ -7,7 +7,6 @@ import inspect
 import pytest
 
 from gelinspect.domain.enums import AuditAction, Role
-from gelinspect.domain.templates import ALL_BUILTIN_TEMPLATES, BUILTIN_TEMPLATES
 from gelinspect.infrastructure.db import Database, seed_defaults, verify_audit_chain
 from gelinspect.infrastructure.db.passwords import needs_rehash, verify_password
 from gelinspect.interfaces.storage import AuditQuery, PageRequest
@@ -18,10 +17,8 @@ PASSWORD = "caller-supplied-pw"
 def test_seed_creates_templates_and_admin(database: Database) -> None:
     result = seed_defaults(database, admin_password=PASSWORD)
     assert result.admin_created
-    assert set(result.templates_added) == {t.template_id for t in ALL_BUILTIN_TEMPLATES}
-    for template in ALL_BUILTIN_TEMPLATES:
-        assert database.templates.get(template.template_id) == template
-        assert database.templates.is_builtin(template.template_id)
+    assert result.templates_added == ()
+    assert database.templates.list_all() == []
 
     credentials = database.users.get_credentials("admin")
     assert credentials is not None
@@ -66,16 +63,15 @@ def test_seed_is_idempotent_and_does_not_reset_password(database: Database) -> N
 
 def test_seed_does_not_overwrite_edited_builtin_template(database: Database) -> None:
     seed_defaults(database, admin_password=PASSWORD)
-    original = BUILTIN_TEMPLATES[next(iter(BUILTIN_TEMPLATES))]
-    assert database.templates.get(original.template_id) == original
+    assert database.templates.list_all() == []
     seed_defaults(database, admin_password=PASSWORD)
-    assert len(database.templates.list_all()) == 6
+    assert database.templates.list_all() == []
 
 
 def test_seed_writes_valid_audit_trail(database: Database) -> None:
     seed_defaults(database, admin_password=PASSWORD)
     page = database.audit.query(AuditQuery(actor="system"), PageRequest(limit=100))
-    assert page.total == 7
+    assert page.total == 1
     assert verify_audit_chain(database).ok
     assert all(PASSWORD not in r.event.detail for r in page.items)
 

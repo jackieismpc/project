@@ -1,19 +1,21 @@
-"""历史记录页：按试验类型、时间段、批号、状态和操作人筛选，分页，打开回看，导出 Excel。
+"""实验记录页：按类型、时间段、批号、状态与操作人筛选，查看实验/报告、批量导出及外部 PDF 验签。
 
-查询走 ``QueryService``（服务层校验 ``experiment_view``），导出走 ``ExportService``
-（``data_export``，实验员没有，按钮置灰）。导出放到后台线程，界面不冻结。
-没有结果时显示空状态，并区分“还没有试验”和“没有符合条件的试验”。
+参考“审计追踪”页布局：
+* 顶栏：页面标题 + 右侧全局操作（刷新、验证外部 PDF、批量导出、导出当前列表）；
+* 筛选卡片：两行规整筛选控件 + 右下对齐的查询与重置；
+* 数据卡片：卡片头部放选中行操作（打开所选实验、打开所选报告、导出所选结果），下方为表格与分页器。
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtGui import QHideEvent
 from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QWidget
 
 from gelinspect.domain.enums import ExperimentType
@@ -22,8 +24,9 @@ from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import ExperimentQuery, ExperimentSummary, PageRequest
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
-from gelinspect.services.errors import ServiceError
+from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.export_service import ExportSummary, suggested_filename
+from gelinspect.services.reporting.report_service import ExportResult
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.export_labels import export_labels
 from gelinspect.ui.labels import (
@@ -34,6 +37,7 @@ from gelinspect.ui.labels import (
 )
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
 from gelinspect.ui.pages.page_frame import build_page_column, labeled
+from gelinspect.ui.pages.report_dialogs import BatchExportDialog
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
 from gelinspect.ui.widgets.data_table import Column, DataTable
@@ -44,7 +48,7 @@ from gelinspect.ui.widgets.toast import Toast, ToastKind
 
 _log = logging.getLogger(__name__)
 
-PAGE_SIZE = 20
+PAGE_SIZE = 50
 """每页显示的试验数。"""
 
 
@@ -53,11 +57,11 @@ def _local(value: datetime) -> str:
 
 
 class HistoryPage(QWidget):
-    """历史记录页。
+    """统一实验记录页。
 
     Signals:
-        experimentRequested: 请求打开某个试验回看，参数为试验标识。
-        reportRequested: 请求打开某个试验的报告，参数为试验标识。
+        experimentRequested: 请求回看某个试验，参数为试验标识。
+        reportRequested: 请求打开某个试验的完整报告，参数为试验标识。
         exportFinished: 一次导出结束（成功或失败），参数为提示文字。
     """
 
@@ -80,40 +84,36 @@ class HistoryPage(QWidget):
         self._page = 0
         self._total = 0
         self._bound: datetime | None = None
-        """这次查询的范围：开始时最新试验的创建时间，翻页期间新建的试验看不到。"""
         self._bounded = False
         self._export_busy = False
+        self._import_verification: object | None = None
         self._runner = BackgroundRunner(self)
 
         column, _scroll = build_page_column(self)
+
+        # 顶栏（参考审计追踪页：左标题+说明，右全局操作）
         top = QHBoxLayout()
-        top.setSpacing(12)
+        top.setSpacing(10)
         self.title = Label("", "h1")
         self.hint = Label("", "meta")
-        self.refresh_button = Button("")
-        self.open_button = Button("")
-        self.open_report_button = Button("")
-        self.export_selected_button = Button("", ButtonVariant.SECONDARY, icon="copy")
+        self.refresh_button = Button("", ButtonVariant.SECONDARY, icon="rotate-ccw")
+        self.import_pdf_button = Button("", ButtonVariant.SECONDARY)
+        self.batch_export_button = Button("", ButtonVariant.PRIMARY)
         self.export_list_button = Button("", ButtonVariant.SECONDARY, icon="copy")
         top.addWidget(self.title)
         top.addWidget(self.hint)
         top.addStretch(1)
-        column.addLayout(top)
-        actions = QHBoxLayout()
         for button in (
             self.refresh_button,
-            self.open_button,
-            self.open_report_button,
-            self.export_selected_button,
+            self.import_pdf_button,
+            self.batch_export_button,
             self.export_list_button,
         ):
-            actions.addWidget(button)
-        actions.addStretch(1)
-        column.addLayout(actions)
+            top.addWidget(button)
+        column.addLayout(top)
 
+        # 筛选卡片（2 行规整卡片，按钮右下对齐）
         self.filter_card = Card()
-        row = QHBoxLayout()
-        row.setSpacing(12)
         self.type_label = Label("", "lab")
         self.type_box = QComboBox()
         self.type_box.setMinimumHeight(44)
@@ -121,40 +121,89 @@ class HistoryPage(QWidget):
         self.start_edit = OptionalDateEdit()
         self.end_label = Label("", "lab")
         self.end_edit = OptionalDateEdit()
-        self.batch_label = Label("", "lab")
-        self.batch_edit = QLineEdit()
-        self.batch_edit.setMinimumHeight(44)
         self.state_label = Label("", "lab")
         self.state_box = QComboBox()
         self.state_box.setMinimumHeight(44)
         self.operator_label = Label("", "lab")
         self.operator_box = QComboBox()
         self.operator_box.setMinimumHeight(44)
-        fields: tuple[tuple[Label, QWidget], ...] = (
+
+        row1 = QHBoxLayout()
+        row1.setSpacing(12)
+        for label, field in (
             (self.type_label, self.type_box),
             (self.start_label, self.start_edit),
             (self.end_label, self.end_edit),
-            (self.batch_label, self.batch_edit),
             (self.state_label, self.state_box),
             (self.operator_label, self.operator_box),
-        )
-        for label, field in fields[:3]:
-            row.addLayout(labeled(label, field), 1)
-        self.filter_card.body.addLayout(row)
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        for label, field in fields[3:]:
-            row.addLayout(labeled(label, field), 1)
+        ):
+            row1.addLayout(labeled(label, field), 1)
+        self.filter_card.body.addLayout(row1)
+
+        self.sample_label = Label("", "lab")
+        self.sample_filter = QComboBox()
+        self.sample_filter.setEditable(True)
+        self.sample_filter.setMinimumHeight(44)
+        self.lal_label = Label("", "lab")
+        self.lal_filter = QComboBox()
+        self.lal_filter.setEditable(True)
+        self.lal_filter.setMinimumHeight(44)
+        self.buffer_label = Label("", "lab")
+        self.buffer_filter = QComboBox()
+        self.buffer_filter.setEditable(True)
+        self.buffer_filter.setMinimumHeight(44)
+        self.endotoxin_label = Label("", "lab")
+        self.endotoxin_filter = QComboBox()
+        self.endotoxin_filter.setEditable(True)
+        self.endotoxin_filter.setMinimumHeight(44)
+        # 保留隐藏的通用批号输入框以兼容直接按 batch_no 筛选的调用方
+        self.batch_edit = QLineEdit()
+        self.batch_edit.setVisible(False)
+
+        row2 = QHBoxLayout()
+        row2.setSpacing(12)
+        for label, field in (
+            (self.sample_label, self.sample_filter),
+            (self.lal_label, self.lal_filter),
+            (self.buffer_label, self.buffer_filter),
+            (self.endotoxin_label, self.endotoxin_filter),
+        ):
+            row2.addLayout(labeled(label, field), 1)
         self.search_button = Button("", ButtonVariant.PRIMARY, icon="search")
         self.reset_button = Button("")
-        row.addWidget(self.search_button, 0)
-        row.addWidget(self.reset_button, 0)
-        row.setAlignment(self.search_button, Qt.AlignmentFlag.AlignBottom)
-        row.setAlignment(self.reset_button, Qt.AlignmentFlag.AlignBottom)
-        self.filter_card.body.addLayout(row)
+        row2.addWidget(self.search_button, 0)
+        row2.addWidget(self.reset_button, 0)
+        row2.setAlignment(self.search_button, Qt.AlignmentFlag.AlignBottom)
+        row2.setAlignment(self.reset_button, Qt.AlignmentFlag.AlignBottom)
+        self.filter_card.body.addLayout(row2)
         column.addWidget(self.filter_card)
 
+        # 外部 PDF 验签提示条（默认隐藏）
+        self.import_card = Card()
+        import_row = QHBoxLayout()
+        import_row.setSpacing(12)
+        self.import_result = Label("", "body")
+        self.import_result.setWordWrap(True)
+        self.import_open = Button("", ButtonVariant.SECONDARY)
+        self.import_open.setVisible(False)
+        import_row.addWidget(self.import_result, 1)
+        import_row.addWidget(self.import_open)
+        self.import_card.body.addLayout(import_row)
+        self.import_card.setVisible(False)
+        column.addWidget(self.import_card)
+
+        # 数据卡片（头部放选中行操作，主体放表格和分页器）
         self.card = Card()
+        row_actions = QHBoxLayout()
+        row_actions.setSpacing(8)
+        self.open_button = Button("", ButtonVariant.SECONDARY)
+        self.open_report_button = Button("", ButtonVariant.SECONDARY)
+        self.export_selected_button = Button("", ButtonVariant.SECONDARY, icon="copy")
+        for button in (self.open_button, self.open_report_button, self.export_selected_button):
+            row_actions.addWidget(button)
+        row_actions.addStretch(1)
+        self.card.body.addLayout(row_actions)
+
         self.table = DataTable(self._columns())
         self.table.set_multi_select(True)
         self.pager = Pager()
@@ -163,11 +212,23 @@ class HistoryPage(QWidget):
         column.addWidget(self.card, 1)
 
         self.refresh_button.clicked.connect(self.refresh)
+        self.import_pdf_button.clicked.connect(self.import_external_pdf)
+        self.import_open.clicked.connect(self.open_imported_match)
+        self.batch_export_button.clicked.connect(self.request_batch_export)
         self.open_button.clicked.connect(self._open_selected)
         self.open_report_button.clicked.connect(self._open_selected_report)
         self.search_button.clicked.connect(self.search)
         self.reset_button.clicked.connect(self.reset_filters)
         self.batch_edit.returnPressed.connect(self.search)
+        for combo in (
+            self.sample_filter,
+            self.lal_filter,
+            self.buffer_filter,
+            self.endotoxin_filter,
+        ):
+            line_edit = combo.lineEdit()
+            if line_edit is not None:
+                line_edit.returnPressed.connect(self.search)
         self.export_selected_button.clicked.connect(self.request_export_selected)
         self.export_list_button.clicked.connect(self.request_export_list)
         self.table.rowActivated.connect(self._on_activated)
@@ -179,11 +240,7 @@ class HistoryPage(QWidget):
     # ------------------------------------------------------------------ 数据
 
     def set_session(self, session: Session | None) -> None:
-        """设置当前会话并刷新。
-
-        Args:
-            session: 会话。
-        """
+        """设置当前会话并刷新。"""
         self._session = session
         self.refresh()
 
@@ -207,19 +264,20 @@ class HistoryPage(QWidget):
         return self._export_busy
 
     def items(self) -> list[ExperimentSummary]:
-        """当前页的试验。
-
-        Returns:
-            试验摘要列表。
-        """
+        """当前页的试验。"""
         return list(self._items)
 
-    def current_query(self) -> ExperimentQuery:
-        """按筛选控件生成查询条件。
+    @staticmethod
+    def _combo_text(box: QComboBox) -> str | None:
+        text = box.currentText().strip()
+        if not text:
+            return None
+        if box.currentIndex() == 0 and box.itemData(0) is None and text == box.itemText(0):
+            return None
+        return text
 
-        Returns:
-            查询条件；日期按本地时区，结束日期含当天。
-        """
+    def current_query(self) -> ExperimentQuery:
+        """按筛选控件生成查询条件。"""
         start_day = self.start_edit.value()
         end_day = self.end_edit.value()
         type_value = self.type_box.currentData()
@@ -233,16 +291,16 @@ class HistoryPage(QWidget):
                 else datetime.combine(end_day + timedelta(days=1), time.min).astimezone()
             ),
             batch_no=self.batch_edit.text().strip() or None,
+            sample_batch=self._combo_text(self.sample_filter),
+            lal_batch=self._combo_text(self.lal_filter),
+            water_batch=self._combo_text(self.buffer_filter),
+            endotoxin_batch=self._combo_text(self.endotoxin_filter),
             state=None if state_value is None else ExperimentState(state_value),
             operator=self.operator_box.currentData(),
         )
 
     def empty_title(self) -> str:
-        """空状态的标题文字（测试用）。
-
-        Returns:
-            当前空状态标题。
-        """
+        """空状态的标题文字（测试用）。"""
         return self.table.empty_title_text()
 
     def filters_active(self) -> bool:
@@ -250,7 +308,7 @@ class HistoryPage(QWidget):
         return self.current_query() != ExperimentQuery()
 
     def refresh(self) -> None:
-        """重新读取操作人列表和当前页，并开始一次新查询（看到此刻之前的全部试验）。"""
+        """重新读取筛选选项与当前页，开始一次新查询。"""
         selected_ids = {
             self._items[row].experiment_id
             for row in self.table.selected_rows()
@@ -263,6 +321,7 @@ class HistoryPage(QWidget):
             else None
         )
         self._load_operators()
+        self._load_batch_options()
         self._load(self._page, fresh=True)
         for row, item in enumerate(self._items):
             if item.experiment_id in selected_ids:
@@ -282,27 +341,21 @@ class HistoryPage(QWidget):
         self.start_edit.set_value(None)
         self.end_edit.set_value(None)
         self.batch_edit.clear()
+        for box in (
+            self.sample_filter,
+            self.lal_filter,
+            self.buffer_filter,
+            self.endotoxin_filter,
+        ):
+            box.setCurrentIndex(0)
+            box.setEditText("")
         self._load(0, fresh=True)
 
     def load_page(self, page: int) -> None:
-        """翻到某一页，沿用当前这次查询的范围；超出末页时落到末页。
-
-        还没有做过查询时当作新查询。
-
-        Args:
-            page: 页号（从 0 起）。
-        """
+        """翻到某一页，沿用当前这次查询的范围；超出末页时落到末页。"""
         self._load(page, fresh=not self._bounded)
 
     def _load(self, page: int, *, fresh: bool) -> None:
-        """加载某一页。
-
-        新查询先记下此刻最新试验的创建时间，之后这次查询的翻页都限定在它及以前。
-
-        Args:
-            page: 页号（从 0 起）。
-            fresh: 是否新查询。
-        """
         self._items, self._total = [], 0
         if self._session is not None:
             try:
@@ -323,7 +376,7 @@ class HistoryPage(QWidget):
                     page = last
                 self._items, self._total = list(result.items), result.total
             except AuthError as error:
-                _log.info("历史记录查询被拒绝：%s", error)
+                _log.info("实验记录查询被拒绝：%s", error)
         self._page = max(page, 0)
         self._render()
 
@@ -344,6 +397,39 @@ class HistoryPage(QWidget):
         self.operator_box.setCurrentIndex(max(index, 0))
         self.operator_box.blockSignals(False)
 
+    def _load_batch_options(self) -> None:
+        if self._session is None or not self._session.can(Permission.REPORT_VIEW):
+            return
+        try:
+            items = self._services.reports.report_list(self._session)
+        except (AuthError, ServiceError):
+            return
+        sample_vals = sorted({v for item in items for v in item.sample_batch_nos if v})
+        lal_vals = sorted({item.lal_batch_no for item in items if item.lal_batch_no})
+        water_vals = sorted({item.water_batch_no for item in items if item.water_batch_no})
+        endo_vals = sorted({item.endotoxin_batch_no for item in items if item.endotoxin_batch_no})
+        for box, values in (
+            (self.sample_filter, sample_vals),
+            (self.lal_filter, lal_vals),
+            (self.buffer_filter, water_vals),
+            (self.endotoxin_filter, endo_vals),
+        ):
+            keep = box.currentText()
+            box.blockSignals(True)
+            box.clear()
+            box.addItem("", None)
+            for value in values:
+                box.addItem(value, value)
+            box.setEditText(keep)
+            box.blockSignals(False)
+
+    def _report_status_text(self, item: ExperimentSummary) -> str:
+        if item.has_signed_report or item.state is ExperimentState.SIGNED:
+            return self.tr("已签署")
+        if item.state is ExperimentState.COMPLETED:
+            return self.tr("待签署")
+        return self.tr("未完成")
+
     def _render(self) -> None:
         self.table.set_rows(
             [
@@ -351,7 +437,9 @@ class HistoryPage(QWidget):
                     "id": s.experiment_id,
                     "type": experiment_type_label(s.experiment_type),
                     "tubes": s.tube_count,
+                    "reagent_batches": "、".join(s.reagent_batches) if s.reagent_batches else "–",
                     "state": experiment_state_label(s.state),
+                    "report_state": self._report_status_text(s),
                     "operator": s.operator,
                     "created": _local(s.created_at),
                     "completed": "" if s.completed_at is None else _local(s.completed_at),
@@ -374,17 +462,32 @@ class HistoryPage(QWidget):
     def _update_buttons(self) -> None:
         session = self._session
         can_export = session is not None and session.can(Permission.DATA_EXPORT)
+        can_report = session is not None and session.can(Permission.REPORT_VIEW)
         selected = self.table.selected_rows()
         busy = self._export_busy
         self.open_button.setEnabled(bool(self._items))
-        self.open_report_button.setEnabled(bool(self._items))
+        self.open_report_button.setEnabled(bool(self._items) and can_report)
         self.export_selected_button.setEnabled(can_export and bool(selected) and not busy)
         self.export_list_button.setEnabled(can_export and self._total > 0 and not busy)
+        self.batch_export_button.setEnabled(can_export and bool(selected) and not busy)
+        self.import_pdf_button.setEnabled(can_report)
         tip = "" if can_export else self.tr("当前角色无此权限")
         self.export_selected_button.setToolTip(
             tip or ("" if selected else self.tr("先在列表里点选要导出的实验"))
         )
+        self.batch_export_button.setToolTip(
+            tip or ("" if selected else self.tr("先在列表里选择要批量导出报告的实验"))
+        )
         self.export_list_button.setToolTip(tip)
+        self.import_pdf_button.setToolTip("" if can_report else self.tr("当前角色无此权限"))
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
+        """离开页面后清除临时外部 PDF 校验结果。"""
+        self._import_verification = None
+        self.import_result.clear()
+        self.import_open.setVisible(False)
+        self.import_card.setVisible(False)
+        super().hideEvent(event)
 
     # ------------------------------------------------------------------ 打开
 
@@ -407,7 +510,110 @@ class HistoryPage(QWidget):
         if 0 <= row < len(self._items):
             self.experimentRequested.emit(self._items[row].experiment_id)
 
-    # ------------------------------------------------------------------ 导出
+    # ------------------------------------------------------------------ 外部 PDF 验签与批量导出
+
+    def import_external_pdf(self) -> None:
+        """校验外部 PDF，并显示其签署状态及本库匹配的实验。"""
+        if self._session is None:
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, self.tr("验证外部 PDF"), "", self.tr("PDF 文件 (*.pdf)")
+        )
+        if not filename:
+            return
+        try:
+            result = self._services.reports.verify_imported_file(self._session, Path(filename))
+        except (AuthError, ServiceError) as error:
+            self._import_verification = None
+            text = (
+                describe_auth_error(error)
+                if isinstance(error, AuthError)
+                else describe_service_error(error)
+            )
+            self.import_result.set_role("danger")
+            self.import_result.setText(text)
+            self.import_open.setVisible(False)
+            self.import_card.setVisible(True)
+            return
+        self._import_verification = result
+        status = str(result.signature_status)
+        status_text = {
+            "valid": self.tr("数字签名有效，报告内容和签署记录已匹配。"),
+            "invalid": self.tr("数字签名无效，文件不能作为可信报告。"),
+            "unsigned": self.tr("PDF 未签名。"),
+            "unknown": self.tr("无法识别签名或签署者，请检查文件权限并联系后台检查。"),
+            "corrupt": self.tr("PDF 损坏或无法读取，请检查文件权限并联系后台检查。"),
+            "external": self.tr("数字签名有效，但不是本系统已知报告。"),
+        }.get(status, self.tr("无法确认 PDF 状态，请检查文件权限并联系后台检查。"))
+        self.import_result.set_role("ok" if status in ("valid", "external") else "danger")
+        self.import_result.setText(f"{status_text}\n{result.message}")
+        self.import_open.setVisible(bool(result.experiment_id and status == "valid"))
+        self.import_card.setVisible(True)
+        if status == "valid" and result.experiment_id:
+            matched = str(result.experiment_id)
+            for row, item in enumerate(self._items):
+                if item.experiment_id == matched:
+                    self.table.view.clearSelection()
+                    self.table.view.selectRow(row)
+                    self.table.view.scrollTo(self.table.view.model().index(row, 0))
+                    break
+
+    def open_imported_match(self) -> None:
+        """打开外部 PDF 验签匹配到的实验报告。"""
+        result = self._import_verification
+        experiment_id = None if result is None else getattr(result, "experiment_id", None)
+        if experiment_id:
+            self.reportRequested.emit(str(experiment_id))
+
+    def request_batch_export(self) -> None:
+        """从列表中选择的实验打开批量导出已签署 PDF 报告对话框。"""
+        session = self._session
+        if session is None:
+            return
+        selected = self.table.selected_rows()
+        if not selected:
+            Toast.show_message(self.window(), self.tr("请先选择要导出的实验。"), ToastKind.WARNING)
+            return
+        selected_ids = {
+            self._items[row].experiment_id for row in selected if 0 <= row < len(self._items)
+        }
+        try:
+            candidates = self._services.reports.report_list(session)
+        except (AuthError, ServiceError) as error:
+            text = (
+                describe_auth_error(error)
+                if isinstance(error, AuthError)
+                else describe_service_error(error)
+            )
+            Toast.show_message(self.window(), text, ToastKind.WARNING)
+            return
+        records = [
+            item.latest_report
+            for item in candidates
+            if item.experiment_id in selected_ids and item.latest_report is not None
+        ]
+        if not records:
+            Toast.show_message(
+                self.window(), self.tr("所选实验没有已签署报告可导出。"), ToastKind.WARNING
+            )
+            return
+
+        def export(ids: Sequence[str], directory: str) -> ExportResult:
+            password: str | None = None
+            if self._services.exports.encryption_required:
+                password = self.export_password_provider(self)
+                if password is None:
+                    raise ServiceError(
+                        "已开启导出加密，必须设置导出密码",
+                        ServiceErrorCode.EXPORT_PASSWORD_REQUIRED,
+                    )
+            return self._services.reports.export_reports(
+                session, ids, Path(directory), password=password
+            )
+
+        BatchExportDialog(records, export, parent=self).exec()
+
+    # ------------------------------------------------------------------ Excel 导出
 
     def request_export_selected(self) -> None:
         """选择文件并导出选中试验的逐管结果、特征和复核记录。"""
@@ -423,11 +629,7 @@ class HistoryPage(QWidget):
             self.export_selected_to(Path(target))
 
     def export_selected_to(self, destination: Path) -> None:
-        """把选中试验的结果导出到文件（后台线程）。
-
-        Args:
-            destination: 目标文件。
-        """
+        """把选中试验的结果导出到文件（后台线程）。"""
         session = self._session
         ids = [self._items[row].experiment_id for row in self.table.selected_rows()]
         if session is None or not ids:
@@ -454,11 +656,7 @@ class HistoryPage(QWidget):
             self.export_list_to(Path(target))
 
     def export_list_to(self, destination: Path) -> None:
-        """把符合当前筛选条件的历史列表导出到文件（后台线程）。
-
-        Args:
-            destination: 目标文件。
-        """
+        """把符合当前筛选条件的历史列表导出到文件（后台线程）。"""
         session = self._session
         if session is None:
             return
@@ -474,7 +672,6 @@ class HistoryPage(QWidget):
         )
 
     def _export_password(self) -> tuple[str | None, bool]:
-        """开启了导出加密时先要密码。返回（密码，是否继续）。"""
         if not self._services.exports.encryption_required:
             return None, True
         password = self.export_password_provider(self)
@@ -511,7 +708,9 @@ class HistoryPage(QWidget):
             Column("id", self.tr("实验"), mono=True),
             Column("type", self.tr("类型")),
             Column("tubes", self.tr("试管"), mono=True, align_right=True),
+            Column("reagent_batches", self.tr("试剂批号"), mono=True),
             Column("state", self.tr("状态")),
+            Column("report_state", self.tr("报告状态")),
             Column("operator", self.tr("操作人")),
             Column("created", self.tr("创建时间"), mono=True),
             Column("completed", self.tr("完成时间"), mono=True),
@@ -542,9 +741,12 @@ class HistoryPage(QWidget):
 
     def retranslate(self) -> None:
         """按当前语言刷新全部文字。"""
-        self.title.setText(self.tr("历史记录"))
-        self.hint.setText(self.tr("双击一行打开回看，点选多行可以导出"))
+        self.title.setText(self.tr("实验记录"))
+        self.hint.setText(self.tr("双击一行打开回看；拖动或按住 Ctrl/Shift 可多选导出"))
         self.refresh_button.setText(self.tr("刷新"))
+        self.import_pdf_button.setText(self.tr("验证外部 PDF…"))
+        self.import_open.setText(self.tr("打开匹配的报告"))
+        self.batch_export_button.setText(self.tr("批量导出…"))
         self.open_button.setText(self.tr("打开所选实验"))
         self.open_report_button.setText(self.tr("打开所选报告"))
         self.export_selected_button.setText(self.tr("导出所选结果…"))
@@ -552,10 +754,21 @@ class HistoryPage(QWidget):
         self.type_label.setText(self.tr("实验类型"))
         self.start_label.setText(self.tr("开始日期"))
         self.end_label.setText(self.tr("结束日期"))
-        self.batch_label.setText(self.tr("批号"))
-        self.batch_edit.setPlaceholderText(self.tr("鲎试剂或样品"))
         self.state_label.setText(self.tr("状态"))
         self.operator_label.setText(self.tr("操作人"))
+        self.sample_label.setText(self.tr("样品批号"))
+        self.lal_label.setText(self.tr("鲎试剂批号"))
+        self.buffer_label.setText(self.tr("检测用水批号"))
+        self.endotoxin_label.setText(self.tr("内毒素批号"))
+        for box, placeholder in (
+            (self.sample_filter, self.tr("全部样品批号")),
+            (self.lal_filter, self.tr("全部鲎试剂批号")),
+            (self.buffer_filter, self.tr("全部检测用水批号")),
+            (self.endotoxin_filter, self.tr("全部内毒素批号")),
+        ):
+            line_edit = box.lineEdit()
+            if line_edit is not None:
+                line_edit.setPlaceholderText(placeholder)
         self.search_button.setText(self.tr("查询"))
         self.reset_button.setText(self.tr("重置"))
         self.table.set_columns(self._columns())
@@ -565,11 +778,7 @@ class HistoryPage(QWidget):
         self.pager.retranslate()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
-        """语言切换时刷新文字。
-
-        Args:
-            event: 事件。
-        """
+        """语言切换时刷新文字。"""
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()

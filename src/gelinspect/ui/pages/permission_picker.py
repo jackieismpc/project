@@ -5,7 +5,16 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QEvent, QObject
-from PySide6.QtWidgets import QCheckBox, QDialog, QFrame, QGridLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from gelinspect.domain.permissions import PermissionGroup
 from gelinspect.interfaces.storage import StorageBusyError
@@ -146,7 +155,7 @@ class PermissionPicker(QWidget):
 
 
 class PermissionDialog(QDialog):
-    """调整普通用户授权，保存失败保留选择。"""
+    """编辑用户：调整普通用户权限组及可选修改密码，保存失败保留输入。"""
 
     def __init__(
         self,
@@ -154,39 +163,86 @@ class PermissionDialog(QDialog):
         groups: frozenset[PermissionGroup],
         submit: Callable[[frozenset[PermissionGroup]], object],
         parent: QWidget | None = None,
+        *,
+        allow_permissions: bool = True,
+        submit_password: Callable[[str], object] | None = None,
     ) -> None:
-        """创建用户授权对话框。"""
+        """创建编辑用户对话框。"""
         super().__init__(parent)
-        self.setWindowTitle(self.tr("用户权限"))
-        self.setMinimumWidth(420)
+        self.setWindowTitle(self.tr("编辑用户"))
+        self.setMinimumWidth(460)
         self.setProperty("role", "dialog")
         self._submit = submit
+        self._allow_permissions = allow_permissions
+        self._submit_password = submit_password
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(10)
         layout.addWidget(Label(username, "val"))
+
         self.picker = PermissionPicker(groups)
+        self.picker.setVisible(allow_permissions)
         layout.addWidget(self.picker)
-        note = Label(
+        self.note = Label(
             self.tr("可组合授权；业务权限包含必要的查看能力。未选择任何项则无业务权限。"), "meta"
         )
-        note.setWordWrap(True)
-        layout.addWidget(note)
+        self.note.setWordWrap(True)
+        self.note.setVisible(allow_permissions)
+        layout.addWidget(self.note)
+
+        self.password_label = Label(self.tr("修改密码（留空则不修改）"), "lab")
+        self.password_edit = QLineEdit()
+        self.password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password_edit.setMinimumHeight(44)
+        self.password_edit.setPlaceholderText(self.tr("至少 8 位，包含数字、字母、符号中的两种"))
+        self.confirm_password_label = Label(self.tr("确认新密码"), "lab")
+        self.confirm_password_edit = QLineEdit()
+        self.confirm_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.confirm_password_edit.setMinimumHeight(44)
+        self.confirm_password_edit.setPlaceholderText(self.tr("再次输入新密码"))
+        has_pw = submit_password is not None
+        for widget in (
+            self.password_label,
+            self.password_edit,
+            self.confirm_password_label,
+            self.confirm_password_edit,
+        ):
+            widget.setVisible(has_pw)
+            layout.addWidget(widget)
+
         self.error = Label("", "danger")
         self.error.setWordWrap(True)
         self.error.hide()
         layout.addWidget(self.error)
-        self.save_button = Button(self.tr("保存"))
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
         self.cancel_button = Button(self.tr("取消"))
+        self.save_button = Button(self.tr("保存"))
         self.save_button.clicked.connect(self.submit)
         self.cancel_button.clicked.connect(self.reject)
-        layout.addWidget(self.save_button)
-        layout.addWidget(self.cancel_button)
+        buttons.addWidget(self.cancel_button)
+        buttons.addWidget(self.save_button)
+        layout.addLayout(buttons)
 
     def submit(self) -> None:
-        """提交整组授权并保留业务失败提示。"""
+        """提交权限组与可选新密码，失败时保留输入并显示原因。"""
+        self.error.hide()
+        new_password = self.password_edit.text()
+        confirm = self.confirm_password_edit.text()
+        if (new_password or confirm) and new_password != confirm:
+            self.error.setText(self.tr("两次输入的密码不一致"))
+            self.error.show()
+            return
         try:
-            self._submit(self.picker.groups())
+            if self._allow_permissions:
+                self._submit(self.picker.groups())
+            if new_password and self._submit_password is not None:
+                self._submit_password(new_password)
         except (AuthError, ServiceError, StorageBusyError) as error:
             self.error.setText(_problem_text(error))
             self.error.show()
             return
         self.accept()
+
+
+EditUserDialog = PermissionDialog

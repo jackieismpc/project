@@ -1,4 +1,4 @@
-"""实验记录页面：把“历史记录”与“报告中心”合并为同一页面下的两个标签页。"""
+"""实验记录页面：统一列表页与单次实验完整报告详情页。"""
 
 from __future__ import annotations
 
@@ -10,12 +10,10 @@ from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import Session
 from gelinspect.ui.pages.history_page import HistoryPage
 from gelinspect.ui.pages.reports_page import ReportsPage
-from gelinspect.ui.widgets.label import Label
-from gelinspect.ui.widgets.tabs import Tabs
 
 
 class RecordsPage(QWidget):
-    """实验记录页：包含“历史记录”和“报告中心”两个子页面。"""
+    """实验记录页：主视图为统一实验记录列表，点开报告后进入完整报告详情页。"""
 
     experimentRequested = Signal(str)  # noqa: N815
     reportRequested = Signal(str)  # noqa: N815
@@ -34,17 +32,8 @@ class RecordsPage(QWidget):
         self._session: Session | None = None
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 22, 28, 24)
-        root.setSpacing(12)
-
-        self.title = Label("", "h1")
-        root.addWidget(self.title)
-
-        self.tabs = Tabs()
-        self.tabs.add_tab("")
-        self.tabs.add_tab("")
-        self.tabs.currentChanged.connect(self._on_tab_changed)
-        root.addWidget(self.tabs)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         self.stack = QStackedWidget()
         self.history_page = HistoryPage(services)
@@ -58,74 +47,55 @@ class RecordsPage(QWidget):
         self.reports_page.navigationRequested.connect(self.navigationRequested)
         self.reports_page.signedExperiment.connect(self.signedExperiment)
         self.reports_page.experimentDataRequested.connect(self.experimentDataRequested)
+        self.reports_page.backRequested.connect(self.show_history)
 
         self.retranslate()
 
     @property
     def active_tab(self) -> str:
-        """当前激活的子页面（``history`` 或 ``reports``）。"""
+        """当前激活的子视图（``history`` 或 ``reports``）。"""
         return "reports" if self.stack.currentIndex() == 1 else "history"
 
     def _can_view_reports(self) -> bool:
         return self._session is not None and self._session.can(Permission.REPORT_VIEW)
 
-    def _on_tab_changed(self, index: int) -> None:
-        if index == 1 and not self._can_view_reports():
-            self.tabs.set_current(0)
-            self.stack.setCurrentIndex(0)
-            return
-        self.stack.setCurrentIndex(index)
-        if index == 0:
-            self.history_page.refresh()
-        else:
-            self.reports_page.refresh()
-
     def set_session(self, session: Session | None) -> None:
-        """设置当前会话并按权限控制报告中心标签页。"""
+        """设置当前会话并刷新列表。"""
         self._session = session
-        can_reports = self._can_view_reports()
-        self.tabs.set_tab_enabled(1, can_reports)
-        if not can_reports and self.tabs.current() == 1:
-            self.tabs.set_current(0)
+        if not self._can_view_reports() and self.stack.currentIndex() == 1:
             self.stack.setCurrentIndex(0)
         self.history_page.set_session(session)
         self.reports_page.bind_session(session)
 
     def set_ui_language(self, code: str) -> None:
-        """同步报告中心预览区的界面语言。"""
+        """同步报告详情页的界面语言。"""
         self.reports_page.set_ui_language(code)
 
     def show_history(self) -> None:
-        """切换到历史记录标签页；若从报告页切回则刷新，保留原历史列表选择上下文。"""
-        if self.stack.currentIndex() != 0 or self.tabs.current() != 0:
-            self.tabs.set_current(0)
+        """回到统一的实验记录列表页。"""
+        if self.stack.currentIndex() != 0:
             self.stack.setCurrentIndex(0)
             self.history_page.refresh()
 
     def show_reports(self, experiment_id: str | None = None) -> None:
-        """切换到报告中心标签页，必要时打开指定试验的报告。"""
-        if not self._can_view_reports():
+        """打开指定实验的完整报告详情页；未指定实验时停留在实验记录列表。"""
+        if not self._can_view_reports() or experiment_id is None:
             self.show_history()
             return
-        self.tabs.set_current(1)
         self.stack.setCurrentIndex(1)
-        if experiment_id is not None:
-            self.reports_page.open_experiment(experiment_id)
-        else:
-            self.reports_page.show_report_list()
+        self.reports_page.open_experiment(experiment_id)
 
     def refresh(self) -> None:
-        """刷新当前可见标签页。"""
+        """刷新当前可见视图。"""
         if self.stack.currentIndex() == 1 and self._can_view_reports():
             self.reports_page.refresh()
         else:
             self.history_page.refresh()
 
     def retranslate(self) -> None:
-        """按当前语言刷新标题和标签页文字。"""
-        self.title.setText(self.tr("实验记录"))
-        self.tabs.set_tab_text(0, self.tr("历史记录"))
-        self.tabs.set_tab_text(1, self.tr("报告中心"))
+        """按当前语言刷新文字。"""
+        self.history_page.retranslate()
+        self.reports_page.retranslate()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         """语言切换时刷新文字。"""

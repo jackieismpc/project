@@ -50,6 +50,7 @@ from gelinspect.infrastructure.db.models import (
     ExperimentConclusionRow,
     ExperimentRow,
     ReagentBatchRow,
+    ReportRow,
     TubeAssignmentRow,
     TubeResultRow,
 )
@@ -330,6 +331,26 @@ def _filters(query: ExperimentQuery) -> list[ColumnElement[bool]]:
                 ),
             )
         )
+    if query.sample_batch is not None:
+        filters.append(
+            exists().where(
+                TubeAssignmentRow.experiment_id == ExperimentRow.experiment_id,
+                TubeAssignmentRow.sample_batch_no == query.sample_batch,
+            )
+        )
+    for kind, batch in (
+        (ReagentKind.LAL_REAGENT, query.lal_batch),
+        (ReagentKind.WATER, query.water_batch),
+        (ReagentKind.ENDOTOXIN, query.endotoxin_batch),
+    ):
+        if batch is not None:
+            filters.append(
+                exists().where(
+                    ReagentBatchRow.experiment_id == ExperimentRow.experiment_id,
+                    ReagentBatchRow.kind == kind.value,
+                    ReagentBatchRow.batch_no == batch,
+                )
+            )
     return filters
 
 
@@ -632,6 +653,41 @@ class SqlExperimentRepository(ExperimentRepository):
         )
         with self._sessions() as session:
             total = count_where(session, ExperimentRow, filters)
+            rows = list(session.execute(statement).all())
+            exp_ids = [row.experiment_id for row, _ in rows]
+            reagents_by_exp: dict[str, list[str]] = {eid: [] for eid in exp_ids}
+            samples_by_exp: dict[str, list[str]] = {eid: [] for eid in exp_ids}
+            signed_exps: set[str] = set()
+            if exp_ids:
+                for eid, batch_no in session.execute(
+                    select(ReagentBatchRow.experiment_id, ReagentBatchRow.batch_no)
+                    .where(ReagentBatchRow.experiment_id.in_(exp_ids))
+                    .order_by(ReagentBatchRow.position)
+                ).all():
+                    if batch_no and batch_no not in reagents_by_exp[eid]:
+                        reagents_by_exp[eid].append(batch_no)
+                for eid, sample_batch in session.execute(
+                    select(TubeAssignmentRow.experiment_id, TubeAssignmentRow.sample_batch_no)
+                    .where(
+                        TubeAssignmentRow.experiment_id.in_(exp_ids),
+                        TubeAssignmentRow.sample_batch_no.is_not(None),
+                        TubeAssignmentRow.sample_batch_no != "",
+                    )
+                    .order_by(TubeAssignmentRow.tube_no)
+                ).all():
+                    if sample_batch and sample_batch not in samples_by_exp[eid]:
+                        samples_by_exp[eid].append(sample_batch)
+                signed_exps = {
+                    eid
+                    for eid in session.execute(
+                        select(ReportRow.experiment_id).where(
+                            ReportRow.experiment_id.in_(exp_ids),
+                            ReportRow.signed.is_(True),
+                            ReportRow.revoked_at.is_(None),
+                        )
+                    ).scalars()
+                    if eid is not None
+                }
             items = tuple(
                 ExperimentSummary(
                     experiment_id=row.experiment_id,
@@ -645,7 +701,13 @@ class SqlExperimentRepository(ExperimentRepository):
                     signed_by=row.signed_by,
                     signed_at=row.signed_at,
                     completed_at=row.completed_at,
+                    sample_batches=tuple(samples_by_exp[row.experiment_id]),
+                    reagent_batches=tuple(reagents_by_exp[row.experiment_id]),
+                    has_signed_report=(
+                        row.experiment_id in signed_exps
+                        or row.state == ExperimentState.SIGNED.value
+                    ),
                 )
-                for row, count in session.execute(statement)
+                for row, count in rows
             )
         return Page(items=items, total=total, request=page)

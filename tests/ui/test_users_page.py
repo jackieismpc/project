@@ -146,9 +146,11 @@ def test_you_cannot_disable_or_reset_yourself_and_the_buttons_say_so(
     page = open_users(qapp, window)
     page.select_user("admin")
     assert not page.toggle_button.isEnabled() and "不能删除自己" in page.toggle_button.toolTip()
-    assert not page.reset_button.isEnabled() and not page.role_button.isEnabled()
+    assert not page.role_button.isEnabled()
+    assert not hasattr(page, "reset_button")
     page.select_user("analyst")
-    assert page.toggle_button.isEnabled() and page.reset_button.isEnabled()
+    assert page.toggle_button.isEnabled() and page.role_button.isEnabled()
+    assert page.role_button.text() == "编辑用户…"
 
 
 def test_reset_password_forces_a_change_on_the_next_login(
@@ -180,7 +182,6 @@ def test_the_last_admin_cannot_be_demoted_and_the_dialog_explains_it(
     page = open_users(qapp, window)
     page.select_user("admin")
     assert not page.role_button.isEnabled()
-    assert not page.reset_button.isEnabled()
     assert not page.toggle_button.isEnabled()
 
 
@@ -202,6 +203,26 @@ def test_changing_the_role_takes_effect_in_the_current_session(
     assert session.can(Permission.EXPERIMENT_VIEW) and session.can(Permission.TEMPLATE_MANAGE)
     assert not session.can(Permission.EXPERIMENT_RUN)
     app_context.auth.authorize(session, Permission.TEMPLATE_MANAGE)
+
+
+def test_edit_user_dialog_can_change_password_directly(
+    qapp: QApplication, window: MainWindow, app_context: AppContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = open_users(qapp, window)
+    page.select_user("analyst")
+
+    def edit_pw(dialog: PermissionDialog) -> int:
+        dialog.password_edit.setText("NewPass@99")
+        dialog.confirm_password_edit.setText("Mismatch@99")
+        dialog.submit()
+        assert dialog.error.isVisibleTo(dialog)
+        dialog.confirm_password_edit.setText("NewPass@99")
+        dialog.submit()
+        return dialog.result()
+
+    monkeypatch.setattr(PermissionDialog, "exec", edit_pw)
+    assert page.request_change_role()
+    assert app_context.auth.login("analyst", "NewPass@99")
 
 
 def test_permission_picker_updates_description_box_on_hover(qapp: QApplication) -> None:

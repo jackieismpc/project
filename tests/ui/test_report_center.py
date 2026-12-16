@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -16,7 +15,6 @@ from gelinspect.app_context import AppContext
 from gelinspect.domain.enums import AuditAction, Interpretation, PermissionGroup
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import AuditQuery, PageRequest
-from gelinspect.services.reporting.report_service import ReportListItem
 from gelinspect.services.reporting.texts import ReportLanguage
 from gelinspect.ui.i18n import Language, LanguageManager
 from gelinspect.ui.main_window import MainWindow
@@ -140,15 +138,20 @@ def test_end_to_end_sign_verify_tamper_export(
     assert not hasattr(page, "language_box")
     path = context.reports.resolve(record)
 
-    # 列表首页可直接导入任意外部 PDF；有效签名与数据库报告匹配后可打开对应实验。
-    page.show_report_list()
+    # 实验记录页可直接导入外部 PDF；有效签名与数据库报告匹配后可一键打开对应报告。
+    from gelinspect.ui.pages.records_page import RecordsPage
+
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    records.show_history()
+    history = records.history_page
     monkeypatch.setattr(
         QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(path), ""))
     )
-    click(qapp, page.import_pdf_button)
-    assert page.import_open.isVisible()
-    assert "签名有效" in page.import_result.text()
-    click(qapp, page.import_open)
+    click(qapp, history.import_pdf_button)
+    assert history.import_open.isVisible()
+    assert "签名有效" in history.import_result.text()
+    click(qapp, history.import_open)
     assert page.experiment_id == experiment_id
 
     # 重新验签通过
@@ -223,9 +226,13 @@ def test_monitor_report_tab_and_quick_action_open_report(
     assert monitor.report_open.isEnabled()
     click(qapp, monitor.report_open)
     assert window.current_route == "reports" and reports_of(window).experiment_id == experiment_id
-    # 兼容路由入口打开报告中心首页。
+    # 兼容路由入口回到统一的实验记录列表。
+    from gelinspect.ui.pages.records_page import RecordsPage
+
     assert window.open_experiment(experiment_id)
-    assert window.navigate("reports") and reports_of(window).list_card.isVisible()
+    assert window.navigate("reports")
+    records = window.page("history")
+    assert isinstance(records, RecordsPage) and records.active_tab == "history"
 
 
 def test_empty_state_and_language_follow(
@@ -233,43 +240,21 @@ def test_empty_state_and_language_follow(
     window: MainWindow,
     language: LanguageManager,
 ) -> None:
+    from gelinspect.ui.pages.records_page import RecordsPage
+
     sign_in(qapp, window, "analyst")
-    assert window.navigate("reports")
-    page = reports_of(window)
-    assert page.list_card.isVisible() and not page.content.isVisible()
-    assert page.report_table.row_count() == 0
-    page._report_items = [
-        ReportListItem(
-            experiment_id=f"EXP-{number:04d}",
-            experiment_type="sensitivity",
-            created_at=datetime(2026, 11, 17, tzinfo=UTC),
-            state=ExperimentState.COMPLETED,
-            sample_batch_nos=(f"SAMPLE-{number:04d}",),
-            lal_batch_no=f"LAL-{number:04d}",
-            endotoxin_batch_no=f"ENDO-{number:04d}",
-            water_batch_no=f"WATER-{number:04d}",
-            latest_report=None,
-        )
-        for number in range(201)
-    ]
-    page._refresh_report_list()
-    assert page.report_table.row_count() == 201
-    assert any(row["experiment_id"] == "EXP-0200" for row in page.report_table.model.rows)
-    for box, value in (
-        (page.sample_filter, "SAMPLE-0200"),
-        (page.lal_filter, "LAL-0200"),
-        (page.buffer_filter, "WATER-0200"),
-        (page.endotoxin_filter, "ENDO-0200"),
-    ):
-        index = box.findData(value)
-        assert index >= 0
-        box.setCurrentIndex(index)
-    assert page.report_table.row_count() == 1
-    assert page.report_table.model.rows[0]["experiment_id"] == "EXP-0200"
+    assert window.navigate("history")
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    history = records.history_page
+    assert history.table.row_count() == 0
+    assert history.batch_export_button.text() == "批量导出…"
+    assert history.import_pdf_button.text() == "验证外部 PDF…"
     language.set_language(Language.EN)
     settle(qapp)
-    assert page.import_pdf_button.text() == "Verify an external PDF…"
-    assert page._ui_language is ReportLanguage.EN
+    assert history.batch_export_button.text() == "Batch Export…"
+    assert history.import_pdf_button.text() == "Verify External PDF…"
+    assert records.reports_page._ui_language is ReportLanguage.EN
     language.set_language(Language.ZH_CN)
     assert ReportLanguage.EN.value == "en"
 
@@ -347,37 +332,22 @@ def test_external_verification_selects_match_and_resets_on_navigation(
 ) -> None:
     from types import SimpleNamespace
 
+    from gelinspect.ui.pages.records_page import RecordsPage
+
     sign_in(qapp, window, "analyst")
-    assert window.navigate("reports")
-    page = reports_of(window)
-    page._report_items = [
-        ReportListItem(
-            experiment_id=f"EXP-{number}",
-            experiment_type="sensitivity",
-            created_at=datetime(2026, 11, 17, tzinfo=UTC),
-            state=ExperimentState.COMPLETED,
-            sample_batch_nos=(f"SAMPLE-{number}",),
-            lal_batch_no="LAL",
-            endotoxin_batch_no="ENDO",
-            water_batch_no="WATER",
-            latest_report=None,
-        )
-        for number in range(2)
-    ]
-    page._refresh_report_list()
-    page.sample_filter.setCurrentIndex(page.sample_filter.findData("SAMPLE-0"))
+    assert window.navigate("history")
+    records = window.page("history")
+    assert isinstance(records, RecordsPage)
+    page = records.history_page
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **kw: ("sample.pdf", ""))
     result = SimpleNamespace(signature_status="valid", experiment_id="EXP-1", message="matched")
     monkeypatch.setattr(page._services.reports, "verify_imported_file", lambda *a: result)
     page.import_external_pdf()
     assert page.import_result.property("role") == "ok"
-    assert (
-        page.report_table.model.rows[page.report_table.selected_rows()[0]]["experiment_id"]
-        == "EXP-1"
-    )
+    assert page.import_open.isVisibleTo(page)
     result.signature_status = "invalid"
     page.import_external_pdf()
     assert page.import_result.property("role") == "danger"
-    assert not page.report_table.selected_rows()
+    assert not page.import_open.isVisibleTo(page)
     assert window.navigate("dashboard")
     assert page.import_result.text() == "" and page._import_verification is None

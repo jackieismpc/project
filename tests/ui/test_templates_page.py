@@ -20,7 +20,7 @@ from gelinspect.ui.pages.template_editor import (
     TemplateEditorDialog,
 )
 from gelinspect.ui.pages.templates_page import TemplatesPage
-from tests.ui.conftest import settle, sign_in
+from tests.ui.conftest import DEMO_PASSWORDS, settle, sign_in
 from tests.ui.wizard_helpers import click
 
 SENSITIVITY = BUILTIN_TEMPLATES[ExperimentType.SENSITIVITY_CONFIRMATION]
@@ -71,31 +71,47 @@ def fake_dialog(
     monkeypatch.setattr(TemplateEditorDialog, "exec", run)
 
 
-def test_lists_builtin_templates_with_type_count_and_state(
-    qapp: QApplication, window: MainWindow
+def test_starts_empty_without_builtin_templates_or_source_or_hide_button(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
     page = open_templates(qapp, window, "admin")
-    rows = page.list_table.model.rows
-    assert [r["name"] for r in rows] == [
-        "灵敏度复核 (2λ:1)", "干扰试验", "半定量试验", "限度试验", "限度试验（复试）",
-        "通用检测（96 管）",
-    ]  # fmt: skip
-    assert [r["count"] for r in rows] == [18, 28, 20, 8, 10, 96]
-    assert [r["source"] for r in rows] == ["内置"] * 6
-    assert all(r["created_by"] == "—" and r["created_at"] == "—" for r in rows)
-    assert all("state" not in r for r in rows)  # 没有“布局待确认”列
-    assert page.detail_table.row_count() == 18  # 默认选中第一个，显示它的管位
-    select_row(qapp, page, "限度试验")
-    assert page.detail_table.row_count() == 8
-    assert [r["role"] for r in page.detail_table.model.rows] == [
-        "供试品", "供试品", "供试品阳性对照", "供试品阳性对照",
-        "阳性对照", "阳性对照", "阴性对照", "阴性对照",
-    ]  # fmt: skip
+    assert page.list_table.model.rows == []
+    assert [c.key for c in page.list_table.model.columns] == [
+        "name",
+        "type",
+        "count",
+        "created_by",
+        "created_at",
+    ]
+    assert not hasattr(page, "lifecycle_button")
+    assert page.detail_table.row_count() == 0
+
+    admin = app_context.auth.login("admin", DEMO_PASSWORDS["admin"])
+    app_context.templates.create_template(
+        admin,
+        TemplateDraft(
+            "限度试验",
+            ExperimentType.LIMIT,
+            [TemplateItemInput(f"供试品{i}", TubeRole.SAMPLE) for i in range(1, 5)],
+        ),
+    )
+    page.refresh()
+    assert [r["name"] for r in page.list_table.model.rows] == ["限度试验"]
+    assert page.detail_table.row_count() == 4
 
 
 def test_selected_template_can_be_sent_to_new_experiment(
-    qapp: QApplication, window: MainWindow
+    qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
+    admin = app_context.auth.login("admin", DEMO_PASSWORDS["admin"])
+    app_context.templates.create_template(
+        admin,
+        TemplateDraft(
+            "限度试验",
+            ExperimentType.LIMIT,
+            [TemplateItemInput("供试品", TubeRole.SAMPLE)],
+        ),
+    )
     page = open_templates(qapp, window, "experimenter")
     assert page.use_button.text() == "运行"
     assert page.blank_run_button.text() == "空白配置运行"
@@ -116,25 +132,29 @@ def test_selected_template_can_be_sent_to_new_experiment(
     assert page.use_button.isEnabled() and page.blank_run_button.isEnabled()
 
 
-def test_builtin_templates_are_read_only_but_can_be_copied(
+def test_user_template_can_be_copied_and_edited(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
+    admin = app_context.auth.login("admin", DEMO_PASSWORDS["admin"])
+    created = app_context.templates.create_template(
+        admin,
+        TemplateDraft(
+            "干扰试验",
+            ExperimentType.INTERFERENCE,
+            [TemplateItemInput(f"样品{i}", TubeRole.SAMPLE) for i in range(1, 5)],
+        ),
+    )
     page = open_templates(qapp, window, "admin")
     select_row(qapp, page, "干扰试验")
     assert page.new_button.isEnabled() and page.copy_button.isEnabled()
-    assert not page.edit_button.isEnabled()
-    assert "只读" in page.edit_button.toolTip()
-    page.edit_selected()  # 即使被直接调用也不会打开编辑
+    assert page.edit_button.isEnabled()
     click(qapp, page.copy_button)
     assert names(page)[-1] == "干扰试验 副本"
     copy = page.selected()
-    assert copy is not None and not copy.builtin and copy.template.tube_count == 28
-    assert page.edit_button.isEnabled()  # 副本可以编辑
+    assert copy is not None and not copy.builtin and copy.template.tube_count == 4
+    assert page.edit_button.isEnabled()
     assert any("复制模板 干扰试验 为 干扰试验 副本" in d for d in audit(app_context))
-    original = app_context.database.templates.get(
-        BUILTIN_TEMPLATES[ExperimentType.INTERFERENCE].template_id
-    )
-    assert original == BUILTIN_TEMPLATES[ExperimentType.INTERFERENCE]
+    assert app_context.database.templates.get(created.template_id) is not None
 
 
 def test_editor_deletes_selected_tubes_instead_of_last_row(qapp: QApplication) -> None:
@@ -193,8 +213,13 @@ def test_create_a_template_with_the_editor(
 
 
 def test_the_editor_reports_errors_without_closing(
-    qapp: QApplication, window: MainWindow, monkeypatch: pytest.MonkeyPatch
+    qapp: QApplication, window: MainWindow, app_context: AppContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    admin = app_context.auth.login("admin", DEMO_PASSWORDS["admin"])
+    app_context.templates.create_template(
+        admin,
+        TemplateDraft("干扰试验", ExperimentType.INTERFERENCE, [TemplateItemInput("样品")]),
+    )
     page = open_templates(qapp, window, "admin")
     shown: list[str] = []
 
@@ -204,7 +229,7 @@ def test_the_editor_reports_errors_without_closing(
         self.save_button.click()
         shown.append(self.error_label.text())
         assert self.error_label.isVisibleTo(self) and self.result() != QDialog.DialogCode.Accepted
-        self.name.setText("干扰试验")  # 与内置同名
+        self.name.setText("干扰试验")  # 与已有模板同名
         self.save_button.click()
         shown.append(self.error_label.text())
         self.table.cell_item(0, COL_SAMPLE).setText("  ")
@@ -217,12 +242,21 @@ def test_the_editor_reports_errors_without_closing(
     monkeypatch.setattr(TemplateEditorDialog, "exec", run)
     click(qapp, page.new_button)
     assert shown == ["模板名称不能为空", "已有同名模板：干扰试验", "第 1 支试管的样品名称不能为空"]
-    assert len(names(page)) == 6  # 一个都没有保存
+    assert len(names(page)) == 1  # 一个都没有新增
 
 
 def test_edit_a_custom_template(
     qapp: QApplication, window: MainWindow, app_context: AppContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    admin = app_context.auth.login("admin", DEMO_PASSWORDS["admin"])
+    app_context.templates.create_template(
+        admin,
+        TemplateDraft(
+            "限度试验",
+            ExperimentType.LIMIT,
+            [TemplateItemInput(f"供试品{i}", TubeRole.SAMPLE) for i in range(1, 9)],
+        ),
+    )
     page = open_templates(qapp, window, "admin")
     select_row(qapp, page, "限度试验")
     click(qapp, page.copy_button)
@@ -257,8 +291,17 @@ def test_other_roles_can_only_view(
     monkeypatch: pytest.MonkeyPatch,
     username: str,
 ) -> None:
+    admin = app_context.auth.login("admin", DEMO_PASSWORDS["admin"])
+    app_context.templates.create_template(
+        admin,
+        TemplateDraft(
+            "示例模板",
+            ExperimentType.LIMIT,
+            [TemplateItemInput(f"样品{i}", TubeRole.SAMPLE) for i in range(1, 5)],
+        ),
+    )
     page = open_templates(qapp, window, username)
-    assert len(names(page)) == 6 and page.detail_table.row_count() == 18
+    assert len(names(page)) == 1 and page.detail_table.row_count() == 4
     assert page.readonly_badge.isVisibleTo(page) and page.readonly_badge.text() == "只读"
     for button in (page.new_button, page.copy_button, page.edit_button):
         assert not button.isEnabled()
@@ -279,9 +322,7 @@ def test_other_roles_can_only_view(
     page.create_template()
     assert errors == ["当前角色无此权限"]
     page.copy_selected()
-    assert len(names(page)) == 6 and audit(app_context) == [
-        d for d in audit(app_context) if "初始化内置模板" in d
-    ]
+    assert len(names(page)) == 1
     window.logout()
     assert window.session is None
 

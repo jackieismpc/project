@@ -233,6 +233,10 @@ class ExperimentQuery:
     start: datetime | None = None
     end: datetime | None = None
     batch_no: str | None = None
+    sample_batch: str | None = None
+    lal_batch: str | None = None
+    water_batch: str | None = None
+    endotoxin_batch: str | None = None
     state: ExperimentState | None = None
     operator: str | None = None
     max_created_at: datetime | None = None
@@ -267,6 +271,9 @@ class ExperimentSummary:
     signed_by: str | None = None
     signed_at: datetime | None = None
     completed_at: datetime | None = None
+    sample_batches: tuple[str, ...] = ()
+    reagent_batches: tuple[str, ...] = ()
+    has_signed_report: bool = False
 
 
 class MediaKind(StrEnum):

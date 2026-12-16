@@ -189,22 +189,22 @@ def test_empty_database_shows_the_first_run_hint(qapp: QApplication, window: Mai
 def test_records_page_merges_history_and_reports_with_permission_gate(
     qapp: QApplication, window: MainWindow
 ) -> None:
+    from PySide6.QtWidgets import QAbstractItemView
+
     from gelinspect.ui.pages.records_page import RecordsPage
 
     sign_in(qapp, window, "experimenter")
     assert window.navigate("history")
     records = window.page("history")
     assert isinstance(records, RecordsPage)
-    assert records.title.text() == "实验记录"
+    assert not hasattr(records, "tabs")
+    assert records.history_page.title.text() == "实验记录"
     assert records.active_tab == "history"
-    assert records.tabs._bar.isTabEnabled(1)
-
-    records.tabs.set_current(1)
-    settle(qapp)
-    assert records.active_tab == "reports"
-
-    records.tabs.set_current(0)
-    settle(qapp)
+    assert (
+        records.history_page.table.view.selectionMode()
+        == QAbstractItemView.SelectionMode.ExtendedSelection
+    )
+    records.show_reports(None)
     assert records.active_tab == "history"
 
 
