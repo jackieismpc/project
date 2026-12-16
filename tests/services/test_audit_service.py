@@ -178,3 +178,79 @@ def test_verify_detects_a_deleted_record(stack: Stack, audit: AuditService) -> N
     raw(stack, "DELETE FROM audit_events WHERE seq = 9")
     result = audit.verify_chain(stack.login("analyst"))
     assert not result.ok and result.first_bad_seq == 9 and result.failure is ChainFailure.MISSING
+
+
+def test_user_only_filters_out_system_and_background_events(
+    stack: Stack, audit: AuditService
+) -> None:
+    stack.database.audit.append_many(
+        [
+            AuditEvent(
+                occurred_at=NOW,
+                actor="system",
+                actor_role=None,
+                action=AuditAction.INTEGRITY_CHECKED,
+                detail="程序完整性校验通过",
+            ),
+            AuditEvent(
+                occurred_at=NOW,
+                actor="admin",
+                actor_role=Role.ADMIN,
+                action=AuditAction.ROW_ANALYZED,
+                detail="第 1 排自动分析完成",
+            ),
+            AuditEvent(
+                occurred_at=NOW,
+                actor="admin",
+                actor_role=Role.ADMIN,
+                action=AuditAction.REAGENT_CHECKED,
+                detail=(
+                    "manual校验鲎试剂批号 321321：valid（已备案，在有效期内）；"
+                    '原始输入={"batch_no": "321321", "expiry_date": ""}'
+                ),
+            ),
+        ]
+    )
+    session = stack.login("admin")
+    page = audit.query(session, AuditFilter(user_only=True), PageRequest(limit=100))
+    assert all(r.event.actor != "system" for r in page.items)
+    assert all(r.event.action is not AuditAction.ROW_ANALYZED for r in page.items)
+    assert any(r.event.action is AuditAction.REAGENT_CHECKED for r in page.items)
+    assert "system" not in audit.actors(session, include_system=False)
+    assert audit.verify_chain(session).ok
+
+
+def test_format_audit_detail_hides_raw_input_and_internal_fields() -> None:
+    from gelinspect.services.audit_format import format_audit_detail
+
+    reagent = AuditEvent(
+        occurred_at=NOW,
+        actor="admin",
+        actor_role=Role.ADMIN,
+        action=AuditAction.REAGENT_CHECKED,
+        detail=(
+            "manual校验鲎试剂批号 321321：valid（已备案，在有效期内）；"
+            '原始输入={"batch_no": "321321", "expiry_date": ""}，流程锁定'
+        ),
+    )
+    formatted = format_audit_detail(reagent)
+    assert "原始输入" not in formatted and "batch_no" not in formatted
+    assert formatted == "手动校验鲎试剂批号 321321：通过（已备案，在有效期内），流程锁定"
+
+    exported = AuditEvent(
+        occurred_at=NOW,
+        actor="admin",
+        actor_role=Role.ADMIN,
+        action=AuditAction.REPORT_EXPORTED,
+        detail="导出报告 a.pdf → b.pdf（SHA-256 deadbeef1234）",
+    )
+    assert format_audit_detail(exported) == "导出报告 a.pdf → b.pdf"
+
+    transition = AuditEvent(
+        occurred_at=NOW,
+        actor="admin",
+        actor_role=Role.ADMIN,
+        action=AuditAction.EXPERIMENT_STATE_CHANGED,
+        detail="draft → ready（试剂校验通过）",
+    )
+    assert format_audit_detail(transition) == "草稿 → 就绪（试剂校验通过）"

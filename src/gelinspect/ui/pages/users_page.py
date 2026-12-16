@@ -1,4 +1,4 @@
-"""用户与权限页：账号列表、新建、删除、重置密码、改角色，以及只读的角色权限矩阵。
+"""用户与权限页：账号列表、新建、删除、重置密码与权限调整。
 
 需要 ``user_manage``（管理员）。规则在服务层（``UserService``）：不能删除自己，不能删除或降级
 最后一个管理员；改角色后该账号已登录的会话立即采用新角色；重置密码后对方首次登录必须改密。
@@ -90,16 +90,7 @@ class UsersPage(QWidget):
         actions.addStretch(1)
         self.users_card.body.addLayout(actions)
         self.users_card.body.addWidget(self.rule_note)
-        column.addWidget(self.users_card)
-
-        self.matrix_card = Card(" ")
-        self.matrix_table = DataTable(self._matrix_columns(), fit_content=True)
-        self.matrix_card.body.addWidget(self.matrix_table)
-        self.matrix_note = Label("", "meta")
-        self.matrix_note.setWordWrap(True)
-        self.matrix_card.body.addWidget(self.matrix_note)
-        column.addWidget(self.matrix_card)
-        column.addStretch(1)
+        column.addWidget(self.users_card, 1)
 
         self.new_button.clicked.connect(self.request_new_user)
         self.reset_button.clicked.connect(self.request_reset_password)
@@ -192,12 +183,6 @@ class UsersPage(QWidget):
         self.users_table.set_rows(rows)
         if keep is not None:
             self.select_user(keep)
-        self.matrix_table.set_rows(
-            [
-                {"permission": group_label(g), "note": self.tr("可组合授予普通用户")}
-                for g in PermissionGroup
-            ]
-        )
         self._update_buttons()
 
     def _update_buttons(self) -> None:
@@ -392,9 +377,6 @@ class UsersPage(QWidget):
             Column("groups", self.tr("已授权权限组")),
         ]
 
-    def _matrix_columns(self) -> list[Column]:
-        return [Column("permission", self.tr("权限组")), Column("note", self.tr("说明"))]
-
     def retranslate(self) -> None:
         """按当前语言刷新全部文字。"""
         self.title.setText(self.tr("用户管理"))
@@ -411,11 +393,6 @@ class UsersPage(QWidget):
         )
         self.users_table.set_columns(self._user_columns())
         self.users_table.set_empty_text(self.tr("还没有账号"))
-        self.matrix_card.set_title(self.tr("权限组说明"))
-        self.matrix_note.setText(
-            self.tr("普通用户可组合获得六组权限；管理员拥有用户管理及其他管理能力。")
-        )
-        self.matrix_table.set_columns(self._matrix_columns())
         self._render()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802

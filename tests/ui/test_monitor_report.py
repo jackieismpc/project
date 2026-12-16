@@ -207,3 +207,67 @@ def test_monitor_report_layout_and_language(
         == monitor.report_preview.refresh_button.geometry().center().y()
     )
     assert overflow_report(window) == []
+
+
+def test_monitor_report_export_pdf_unsigned_and_signed_and_print(
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+    tmp_path: Path,
+) -> None:
+    from PySide6.QtPrintSupport import QPrinter
+
+    from gelinspect.domain.enums import AuditAction
+    from gelinspect.interfaces.storage import AuditQuery, PageRequest
+
+    _, experiment_id = prepare(app_context)
+    sign_in(qapp, window, "admin")
+    assert window.open_experiment(experiment_id)
+    monitor = window.page("monitor")
+    assert isinstance(monitor, MonitorPage)
+    monitor.tabs.set_current(TAB_REPORT)
+    settle(qapp)
+
+    # 1. 未签署时导出 PDF
+    unsigned_pdf = tmp_path / "unsigned.pdf"
+    written = monitor.export_pdf_to(unsigned_pdf)
+    assert written == unsigned_pdf and unsigned_pdf.read_bytes().startswith(b"%PDF-")
+
+    # 2. 打印当前预览报告
+    printed_pdf = tmp_path / "printed.pdf"
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+    printer.setOutputFileName(str(printed_pdf))
+    pages = monitor.print_to(printer)
+    assert pages >= 1 and printed_pdf.read_bytes().startswith(b"%PDF-")
+    prints = app_context.database.audit.query(
+        AuditQuery(experiment_id=experiment_id, action=AuditAction.REPORT_PRINTED),
+        PageRequest(limit=10),
+    ).items
+    assert len(prints) >= 1
+
+    # 3. 签署后导出 PDF（直接导出已签名的正式 PDF 原件）
+    from tests.signature_helper import make_test_signature_png
+
+    assert window.session is not None
+    app_context.users.set_own_signature(
+        window.session, make_test_signature_png("管理员"), source="upload"
+    )
+    signed = app_context.reports.sign(window.session, experiment_id, DEMO_PASSWORDS["admin"])
+    signed_pdf = tmp_path / "signed.pdf"
+    written_signed = monitor.export_pdf_to(signed_pdf)
+    assert written_signed == signed_pdf
+    assert (
+        signed_pdf.read_bytes() == (app_context.config.data_dir / signed.record.path).read_bytes()
+    )
+
+    # 4. 无打印与导出权限的用户（experimenter）禁用导出和打印按钮
+    assert window.logout(confirm=False)
+    sign_in(qapp, window, "experimenter")
+    assert window.open_experiment(experiment_id)
+    monitor2 = window.page("monitor")
+    assert isinstance(monitor2, MonitorPage)
+    monitor2.tabs.set_current(TAB_REPORT)
+    settle(qapp)
+    assert not monitor2.export_pdf_button.isEnabled()
+    assert not monitor2.print_button.isEnabled()

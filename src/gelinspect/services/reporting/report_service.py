@@ -1105,6 +1105,50 @@ class ReportService:
         )
         return destination
 
+    def export_experiment_pdf(
+        self,
+        session: Session | None,
+        experiment_id: str,
+        destination: Path,
+        language: ReportLanguage = ReportLanguage.ZH_CN,
+    ) -> Path:
+        """导出实验报告为 PDF（无论是否已签署均可导出）。
+
+        已签署且未撤销的实验直接导出带数字签名的正式 PDF；未签署的实验按当前预览排版导出。
+
+        Args:
+            session: 调用者的会话，需要 ``data_export`` 权限。
+            experiment_id: 试验标识。
+            destination: 目标文件路径，已存在时覆盖（用户在保存对话框里已确认）。
+            language: 未签署报告的排版语言。
+
+        Returns:
+            写出的文件路径。
+
+        Raises:
+            PermissionDeniedError: 没有权限。
+            ServiceError: 试验不存在、渲染失败或已签署文件校验失败。
+        """
+        user = self._auth.authorize(session, Permission.DATA_EXPORT)
+        record = self._latest_signed(experiment_id)
+        if record is not None:
+            return self.export_report_file(session, record.report_id, destination)
+        preview = self.preview(session, experiment_id, language)
+        pdf_bytes, pages = self._renderer.render_pdf(preview.document, preview.texts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(pdf_bytes)
+        self._audit_best_effort(
+            AuditEvent(
+                occurred_at=self._clock(),
+                actor=user.username,
+                actor_role=user.role,
+                action=AuditAction.REPORT_EXPORTED,
+                detail=f"导出未签署报告 {experiment_id} → {destination.name}（{pages} 页）",
+                experiment_id=experiment_id,
+            )
+        )
+        return destination
+
     def export_reports(
         self,
         session: Session | None,

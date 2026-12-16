@@ -24,7 +24,6 @@ from gelinspect.services.engine_types import (
 from gelinspect.services.video.events import VideoEvent, VideoEventCode, VideoEventLevel
 from gelinspect.ui.main_window import MainWindow
 from gelinspect.ui.pages.monitor_page import TAB_REPORT, MonitorPage
-from gelinspect.ui.pages.template_editor import TemplateEditorDialog
 from gelinspect.ui.widgets.dialog import ConfirmDialog
 from gelinspect.ui.widgets.marks import WellState
 from simulation.sim_device import SimDevice
@@ -242,16 +241,15 @@ def test_video_quality_recovery_clears_only_its_banner_and_keeps_audit(
     assert "engine:video_quality" not in monitor.alerts.active_keys()
 
 
-def test_completed_experiment_can_be_saved_as_a_new_sparse_template(
+def test_monitor_report_tab_buttons_and_actions_without_save_template(
     qapp: QApplication,
     fast_window: MainWindow,
     fast_context: AppContext,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monitor = start_sensitivity(qapp, fast_window, tubes=range(17, 35))
     experiment_id = monitor.experiment_id
     assert experiment_id is not None
-    assert not monitor.save_template_button.isVisibleTo(monitor)
+    assert not hasattr(monitor, "save_template_button")
     wait_finished(qapp, fast_context)
 
     assert fast_window.logout(confirm=False)
@@ -261,28 +259,13 @@ def test_completed_experiment_can_be_saved_as_a_new_sparse_template(
     assert isinstance(page, MonitorPage)
     page.tabs.set_current(TAB_REPORT)
     settle(qapp)
-    assert page.save_template_button.isVisibleTo(page)
-    assert page.save_template_button.parentWidget() is page.report_open.parentWidget()
-    assert (
-        page.save_template_button.geometry().center().y()
-        == page.report_open.geometry().center().y()
-    )
-
-    captured: list[TemplateEditorDialog] = []
-
-    def save_dialog(dialog: TemplateEditorDialog) -> int:
-        captured.append(dialog)
-        dialog.name.setText("从已完成实验另存")
-        dialog._save()
-        return int(dialog.result())
-
-    monkeypatch.setattr(TemplateEditorDialog, "exec", save_dialog)
-    page.save_template_button.click()
-
-    assert len(captured) == 1
-    saved = captured[0].saved
-    assert saved is not None and saved.name == "从已完成实验另存"
-    assert [item.tube_no for item in saved.items] == list(range(17, 35))
+    assert page.report_open.text() == "查看完整报告"
+    assert page.export_pdf_button.text() == "导出PDF"
+    assert page.print_button.text() == "打印"
+    assert page.export_pdf_button.isEnabled()
+    assert page.print_button.isEnabled()
+    assert page.export_pdf_button.parentWidget() is page.report_open.parentWidget()
+    assert page.print_button.parentWidget() is page.report_open.parentWidget()
 
 
 def test_banners_can_be_dismissed_and_are_capped(

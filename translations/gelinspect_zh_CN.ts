@@ -233,6 +233,200 @@
     </message>
 </context>
 <context>
+    <name>AuditAction</name>
+    <message>
+        <source>登录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>退出登录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>登录失败</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>修改密码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>锁定屏幕</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>解锁屏幕</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>权限拒绝</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>用户与权限</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>电子签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>系统设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>模板管理</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>试剂校验</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>试剂提醒</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>耗材管理</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>新建实验</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查询实验</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看实验</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看图像</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>自动分析</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>分析超时</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>运行告警</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>人工复核</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验结论</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出报告</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告验签</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>打印报告</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出数据</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看录像</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>审计查询</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>完整性校验</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>修改限值</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>审计密钥</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>密钥保护</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>程序校验</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>AuditDetailDialog</name>
+    <message>
+        <source>审计记录详情</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>序号</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>时间</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>操作者</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>权限</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>事件类型</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关联实验</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>操作记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>AuditPage</name>
     <message>
         <source>没有符合条件的审计记录</source>
@@ -355,11 +549,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>事件类型</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>操作记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>审计追踪</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看详情</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1790,10 +1992,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>已另存模板：{name}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>这个实验已签署，可以预览、打印、验签和导出已签名的 PDF。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1910,6 +2108,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>查看完整报告</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出PDF</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>打印</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>翻转中</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1923,6 +2133,22 @@
     </message>
     <message>
         <source>孵育中</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出 PDF</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDF 文件 (*.pdf)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已导出：{name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已发送到打印机（{pages} 页）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1975,10 +2201,6 @@
     </message>
     <message>
         <source>这个实验没有录像</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>另存为模板…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2039,10 +2261,6 @@
     </message>
     <message>
         <source>没有试管</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>在报告中心打开</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2608,6 +2826,37 @@
     </message>
     <message>
         <source>仪器与维护</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看实验记录、试剂信息、检测模板和实验报告（只读）。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>新建、启动和停止实验，录入校验试剂，进行人工复核与报告签署。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>新建、编辑、复制、隐藏和删除检测模板。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>打印实验报告，导出 PDF 报告和 Excel 实验数据。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看审计追踪记录、校验哈希链完整性并导出审计日志。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>查看和修改仪器、相机及系统运行设置，导出诊断包。</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PermissionPicker</name>
+    <message>
+        <source>将鼠标悬停在上方权限项上可查看具体说明。</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5423,10 +5672,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>可组合授予普通用户</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>自己的密码请用用户菜单里的“修改密码”</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5475,14 +5720,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>权限组</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>说明</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>用户管理</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5497,14 +5734,6 @@
     <message>
         <source>不能删除自己，也不能删除或降级最后一个管理员。重置密码后，对方首次登录必须先改密。</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>权限组说明</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>普通用户可组合获得六组权限；管理员拥有用户管理及其他管理能力。</source>
-        <translation>普通用户可组合获得六组权限；管理员拥有用户管理及其他管理能力。</translation>
     </message>
     <message>
         <source>改动立即生效，并记入审计追踪</source>

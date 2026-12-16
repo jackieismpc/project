@@ -49,7 +49,7 @@ def seen_credentials(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     return shown
 
 
-def test_lists_accounts_with_role_and_state_and_the_matrix_is_read_only(
+def test_lists_accounts_with_role_and_state_without_matrix_card(
     qapp: QApplication, window: MainWindow
 ) -> None:
     page = open_users(qapp, window)
@@ -57,8 +57,8 @@ def test_lists_accounts_with_role_and_state_and_the_matrix_is_read_only(
     rows = {r["username"]: r for r in page.users_table.model.rows}
     assert rows["admin"]["role"] == "管理员"
     assert rows["analyst"]["role"] == "普通用户"
-    assert len(page.matrix_table.model.rows) == 6
-    assert [c.title for c in page.matrix_table.model.columns] == ["权限组", "说明"]
+    assert not hasattr(page, "matrix_card")
+    assert not hasattr(page, "matrix_table")
     assert "实验与结果处理" in str(rows["experimenter"]["groups"])
 
 
@@ -202,3 +202,20 @@ def test_changing_the_role_takes_effect_in_the_current_session(
     assert session.can(Permission.EXPERIMENT_VIEW) and session.can(Permission.TEMPLATE_MANAGE)
     assert not session.can(Permission.EXPERIMENT_RUN)
     app_context.auth.authorize(session, Permission.TEMPLATE_MANAGE)
+
+
+def test_permission_picker_updates_description_box_on_hover(qapp: QApplication) -> None:
+    from PySide6.QtCore import QEvent
+
+    from gelinspect.ui.pages.permission_picker import PermissionPicker, group_description
+
+    picker = PermissionPicker()
+    try:
+        assert "悬停" in picker.description_label.text()
+        for group, box in picker.boxes.items():
+            qapp.sendEvent(box, QEvent(QEvent.Type.Enter))
+            assert group_description(group) in picker.description_label.text()
+            qapp.sendEvent(box, QEvent(QEvent.Type.Leave))
+            assert "悬停" in picker.description_label.text()
+    finally:
+        picker.deleteLater()

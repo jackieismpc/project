@@ -27,7 +27,7 @@ from sqlalchemy import ColumnElement, String, insert, or_, select, type_coerce, 
 from sqlalchemy.orm import Session
 
 from gelinspect.domain.entities import AuditEvent
-from gelinspect.domain.enums import AuditAction, Role
+from gelinspect.domain.enums import USER_HIDDEN_AUDIT_ACTIONS, AuditAction, Role
 from gelinspect.infrastructure.db.columns import format_utc
 from gelinspect.infrastructure.db.models import (
     AuditChainHeadRow,
@@ -232,6 +232,11 @@ def _filters(query: AuditQuery) -> list[ColumnElement[bool]]:
         filters.append(AuditEventRow.experiment_id == query.experiment_id)
     if query.max_seq is not None:
         filters.append(AuditEventRow.seq <= query.max_seq)
+    if query.user_only:
+        filters.append(AuditEventRow.actor != "system")
+        filters.append(AuditEventRow.actor_role.is_not(None))
+        hidden_values = tuple(action.value for action in USER_HIDDEN_AUDIT_ACTIONS)
+        filters.append(AuditEventRow.action.not_in(hidden_values))
     if query.keyword:
         filters.append(
             or_(

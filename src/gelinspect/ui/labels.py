@@ -10,6 +10,7 @@ import math
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
 from gelinspect.domain.enums import (
+    AuditAction,
     ExperimentType,
     ReagentKind,
     Role,
@@ -52,6 +53,47 @@ _EXPERIMENT_STATES: dict[ExperimentState, str] = {
     ExperimentState.FAULTED: str(QT_TRANSLATE_NOOP("ExperimentState", "异常")),
 }
 
+_AUDIT_ACTIONS: dict[AuditAction, str] = {
+    AuditAction.LOGIN: str(QT_TRANSLATE_NOOP("AuditAction", "登录")),
+    AuditAction.LOGOUT: str(QT_TRANSLATE_NOOP("AuditAction", "退出登录")),
+    AuditAction.LOGIN_FAILED: str(QT_TRANSLATE_NOOP("AuditAction", "登录失败")),
+    AuditAction.PASSWORD_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "修改密码")),
+    AuditAction.SCREEN_LOCKED: str(QT_TRANSLATE_NOOP("AuditAction", "锁定屏幕")),
+    AuditAction.SCREEN_UNLOCKED: str(QT_TRANSLATE_NOOP("AuditAction", "解锁屏幕")),
+    AuditAction.PERMISSION_DENIED: str(QT_TRANSLATE_NOOP("AuditAction", "权限拒绝")),
+    AuditAction.USER_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "用户与权限")),
+    AuditAction.USER_SIGNATURE_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "电子签名")),
+    AuditAction.SETTINGS_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "系统设置")),
+    AuditAction.TEMPLATE_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "模板管理")),
+    AuditAction.REAGENT_CHECKED: str(QT_TRANSLATE_NOOP("AuditAction", "试剂校验")),
+    AuditAction.REAGENT_ATTENTION_DISMISSED: str(QT_TRANSLATE_NOOP("AuditAction", "试剂提醒")),
+    AuditAction.CONSUMABLE_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "耗材管理")),
+    AuditAction.EXPERIMENT_CREATED: str(QT_TRANSLATE_NOOP("AuditAction", "新建实验")),
+    AuditAction.EXPERIMENT_STATE_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "实验状态")),
+    AuditAction.EXPERIMENT_QUERIED: str(QT_TRANSLATE_NOOP("AuditAction", "查询实验")),
+    AuditAction.EXPERIMENT_VIEWED: str(QT_TRANSLATE_NOOP("AuditAction", "查看实验")),
+    AuditAction.IMAGE_ACCESSED: str(QT_TRANSLATE_NOOP("AuditAction", "查看图像")),
+    AuditAction.ROW_ANALYZED: str(QT_TRANSLATE_NOOP("AuditAction", "自动分析")),
+    AuditAction.ANALYSIS_TIMEOUT: str(QT_TRANSLATE_NOOP("AuditAction", "分析超时")),
+    AuditAction.ENGINE_ALERT: str(QT_TRANSLATE_NOOP("AuditAction", "运行告警")),
+    AuditAction.TUBE_REVIEWED: str(QT_TRANSLATE_NOOP("AuditAction", "人工复核")),
+    AuditAction.CONCLUSION_RECORDED: str(QT_TRANSLATE_NOOP("AuditAction", "实验结论")),
+    AuditAction.EXPERIMENT_SIGNED: str(QT_TRANSLATE_NOOP("AuditAction", "实验签署")),
+    AuditAction.EXPERIMENT_UNSIGNED: str(QT_TRANSLATE_NOOP("AuditAction", "取消签署")),
+    AuditAction.REPORT_EXPORTED: str(QT_TRANSLATE_NOOP("AuditAction", "导出报告")),
+    AuditAction.REPORT_SIGNED: str(QT_TRANSLATE_NOOP("AuditAction", "报告签署")),
+    AuditAction.REPORT_VERIFIED: str(QT_TRANSLATE_NOOP("AuditAction", "报告验签")),
+    AuditAction.REPORT_PRINTED: str(QT_TRANSLATE_NOOP("AuditAction", "打印报告")),
+    AuditAction.DATA_EXPORTED: str(QT_TRANSLATE_NOOP("AuditAction", "导出数据")),
+    AuditAction.VIDEO_ACCESSED: str(QT_TRANSLATE_NOOP("AuditAction", "查看录像")),
+    AuditAction.AUDIT_VIEWED: str(QT_TRANSLATE_NOOP("AuditAction", "审计查询")),
+    AuditAction.AUDIT_VERIFIED: str(QT_TRANSLATE_NOOP("AuditAction", "完整性校验")),
+    AuditAction.LIMITS_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "修改限值")),
+    AuditAction.AUDIT_CHAIN_KEYED: str(QT_TRANSLATE_NOOP("AuditAction", "审计密钥")),
+    AuditAction.KEY_PROTECTION_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "密钥保护")),
+    AuditAction.INTEGRITY_CHECKED: str(QT_TRANSLATE_NOOP("AuditAction", "程序校验")),
+}
+
 
 def role_label(role: Role) -> str:
     """角色的当前语言名称。
@@ -87,6 +129,18 @@ def experiment_state_label(value: ExperimentState) -> str:
         翻译后的名称。
     """
     return QCoreApplication.translate("ExperimentState", _EXPERIMENT_STATES[value])
+
+
+def audit_action_label(value: AuditAction) -> str:
+    """审计事件类型的当前语言名称。
+
+    Args:
+        value: 审计事件类型。
+
+    Returns:
+        翻译后的名称。
+    """
+    return QCoreApplication.translate("AuditAction", _AUDIT_ACTIONS[value])
 
 
 _AUTH_MESSAGES: dict[AuthErrorCode, str] = {

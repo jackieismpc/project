@@ -41,6 +41,7 @@ from gelinspect.domain.enums import (
 from gelinspect.domain.plate import row_label, tube_to_position
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import AuditRecord, ExperimentSummary
+from gelinspect.services.audit_format import audit_action_text, format_audit_detail
 
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 """会被 Excel 当作公式或命令开头的字符。"""
@@ -555,8 +556,8 @@ def write_audit(
                 _stamp(event.occurred_at),
                 event.actor,
                 "" if event.actor_role is None else lab.user_role(event.actor_role),
-                event.action.value,
-                event.detail,
+                audit_action_text(event.action),
+                format_audit_detail(event),
                 event.experiment_id or "",
                 record.hash,
             ]

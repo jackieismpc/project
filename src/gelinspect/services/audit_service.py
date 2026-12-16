@@ -59,6 +59,7 @@ class AuditFilter:
         keyword: 在操作记录和试验标识里不区分大小写地做子串匹配。
         max_seq: 序号上限（含）。翻页时用第一页看到的最大序号，让后面的页不受期间新写入的
             记录影响。
+        user_only: 为 True 时只查询用户操作，隐藏系统账号与程序后台事件。
     """
 
     start: datetime | None = None
@@ -66,6 +67,7 @@ class AuditFilter:
     actor: str | None = None
     keyword: str | None = None
     max_seq: int | None = None
+    user_only: bool = False
 
     def to_query(self) -> AuditQuery:
         """转成存储层的查询条件。
@@ -84,6 +86,7 @@ class AuditFilter:
             actor=(self.actor or "").strip() or None,
             keyword=(self.keyword or "").strip() or None,
             max_seq=self.max_seq,
+            user_only=self.user_only,
         )
 
     def describe(self) -> str:
@@ -180,21 +183,24 @@ class AuditService:
         self._auth.authorize(session, Permission.AUDIT_VIEW)
         return self._storage.audit.latest_seq()
 
-    def actors(self, session: Session | None) -> list[str]:
-        """可选的操作者：全部账号的登录名，加上系统自己。
+    def actors(self, session: Session | None, *, include_system: bool = True) -> list[str]:
+        """可选的操作者：全部账号的登录名，可按需附加系统账号。
 
         Args:
             session: 调用者的会话，需要 ``audit_view`` 权限。
+            include_system: 是否包含 ``system`` 系统账号。
 
         Returns:
-            登录名列表，系统在最后。
+            登录名列表。
 
         Raises:
             PermissionDeniedError: 没有权限。
         """
         self._auth.authorize(session, Permission.AUDIT_VIEW)
         names = [u.username for u in self._storage.users.list_all()]
-        return [*names, SYSTEM_ACTOR] if SYSTEM_ACTOR not in names else names
+        if include_system and SYSTEM_ACTOR not in names:
+            return [*names, SYSTEM_ACTOR]
+        return names
 
     def verify_chain(
         self,

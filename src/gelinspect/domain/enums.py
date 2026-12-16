@@ -198,3 +198,16 @@ class AuditAction(StrEnum):
     AUDIT_CHAIN_KEYED = "audit_chain_keyed"
     KEY_PROTECTION_CHANGED = "key_protection_changed"
     INTEGRITY_CHECKED = "integrity_checked"
+
+
+USER_HIDDEN_AUDIT_ACTIONS: frozenset[AuditAction] = frozenset(
+    {
+        AuditAction.ROW_ANALYZED,
+        AuditAction.ANALYSIS_TIMEOUT,
+        AuditAction.ENGINE_ALERT,
+        AuditAction.AUDIT_CHAIN_KEYED,
+        AuditAction.KEY_PROTECTION_CHANGED,
+        AuditAction.INTEGRITY_CHECKED,
+    }
+)
+"""纯程序后台或底层安全事件，不在面向用户的操作审计列表中展示。"""

@@ -15,7 +15,17 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QHideEvent
-from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QPlainTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from gelinspect.domain.permissions import Permission
 from gelinspect.interfaces.storage import (
@@ -27,13 +37,19 @@ from gelinspect.interfaces.storage import (
     PageRequest,
 )
 from gelinspect.services.app_services import AppServices
+from gelinspect.services.audit_format import format_audit_detail
 from gelinspect.services.audit_service import AuditFilter
 from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.errors import ServiceError
 from gelinspect.services.export_service import ExportSummary, suggested_filename
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.export_labels import export_labels
-from gelinspect.ui.labels import describe_auth_error, describe_service_error, role_label
+from gelinspect.ui.labels import (
+    audit_action_label,
+    describe_auth_error,
+    describe_service_error,
+    role_label,
+)
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
 from gelinspect.ui.pages.page_frame import build_page_column, labeled
 from gelinspect.ui.pages.wizard_widgets import Banner
@@ -54,6 +70,62 @@ PAGE_SIZE = 50
 
 def _stamp(record: AuditRecord) -> str:
     return record.event.occurred_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+class AuditDetailDialog(QDialog):
+    """查看单条审计记录完整内容的只读对话框。"""
+
+    def __init__(self, record: AuditRecord, parent: QWidget | None = None) -> None:
+        """创建详情对话框。
+
+        Args:
+            record: 审计记录。
+            parent: 父控件。
+        """
+        super().__init__(parent)
+        self.setWindowTitle(self.tr("审计记录详情"))
+        self.setProperty("role", "dialog")
+        self.setModal(True)
+        self.setMinimumWidth(560)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(12)
+
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(8)
+        role_text = "" if record.event.actor_role is None else role_label(record.event.actor_role)
+        fields = (
+            (self.tr("序号"), str(record.seq)),
+            (self.tr("时间"), _stamp(record)),
+            (self.tr("操作者"), record.event.actor),
+            (self.tr("权限"), role_text or "–"),
+            (self.tr("事件类型"), audit_action_label(record.event.action)),
+        )
+        for name, value in fields:
+            val_label = Label(value, "body")
+            val_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            form.addRow(Label(name, "lab"), val_label)
+        if record.event.experiment_id:
+            exp_label = Label(record.event.experiment_id, "mono")
+            exp_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            form.addRow(Label(self.tr("关联实验"), "lab"), exp_label)
+        layout.addLayout(form)
+
+        layout.addWidget(Label(self.tr("操作记录"), "lab"))
+        self.detail_view = QPlainTextEdit()
+        self.detail_view.setReadOnly(True)
+        self.detail_view.setMinimumHeight(140)
+        self.detail_view.setPlainText(format_audit_detail(record.event))
+        layout.addWidget(self.detail_view, 1)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.close_button = Button(self.tr("关闭"), ButtonVariant.PRIMARY)
+        self.close_button.clicked.connect(self.accept)
+        buttons.addWidget(self.close_button)
+        layout.addLayout(buttons)
 
 
 class AuditPage(QWidget):
@@ -101,11 +173,13 @@ class AuditPage(QWidget):
         top.setSpacing(12)
         self.title = Label("", "h1")
         self.status = Label("", "meta")
+        self.detail_button = Button("", ButtonVariant.SECONDARY, icon="file-text")
         self.verify_button = Button("", ButtonVariant.PRIMARY, icon="shield-check")
         self.export_button = Button("", ButtonVariant.SECONDARY, icon="copy")
         top.addWidget(self.title)
         top.addWidget(self.status)
         top.addStretch(1)
+        top.addWidget(self.detail_button)
         top.addWidget(self.verify_button)
         top.addWidget(self.export_button)
         column.addLayout(top)
@@ -163,8 +237,11 @@ class AuditPage(QWidget):
         self.search_button.clicked.connect(self.search)
         self.reset_button.clicked.connect(self.reset_filters)
         self.keyword_edit.returnPressed.connect(self.search)
+        self.detail_button.clicked.connect(self.open_selected_detail)
         self.verify_button.clicked.connect(self.verify_integrity)
         self.export_button.clicked.connect(self.request_export)
+        self.table.rowActivated.connect(self.open_record_detail)
+        self.table.selectionChanged.connect(self._sync_state)
         self.pager.pageRequested.connect(self.load_page)
         self._progressed.connect(self._on_progress)
         self.retranslate()
@@ -245,6 +322,7 @@ class AuditPage(QWidget):
             ),
             actor=self.actor_box.currentText().strip() or None,
             keyword=self.keyword_edit.text().strip() or None,
+            user_only=True,
         )
 
     def refresh(self) -> None:
@@ -340,7 +418,7 @@ class AuditPage(QWidget):
         names: list[str] = []
         if self._session is not None:
             try:
-                names = self._services.audit.actors(self._session)
+                names = self._services.audit.actors(self._session, include_system=False)
             except AuthError:
                 names = []
         keep = self.actor_box.currentText()
@@ -360,13 +438,14 @@ class AuditPage(QWidget):
                     "actor": r.event.actor,
                     "time": _stamp(r),
                     "role": "" if r.event.actor_role is None else role_label(r.event.actor_role),
-                    "detail": r.event.detail,
+                    "action": audit_action_label(r.event.action),
+                    "detail": format_audit_detail(r.event),
                     **({"_tone": "danger"} if bad is not None and r.seq == bad else {}),
                 }
                 for r in self._records
             ]
         )
-        active = self.current_filter() != AuditFilter()
+        active = self.current_filter() != AuditFilter(user_only=True)
         if self._error_text:
             self.table.set_empty_text(self._error_text, "")
         elif active:
@@ -381,12 +460,45 @@ class AuditPage(QWidget):
 
     def _sync_state(self) -> None:
         self.status.setText(self.tr("正在查询……") if self._loading else "")
+        self.detail_button.setEnabled(self.selected_record() is not None)
         self.verify_button.setEnabled(not self._verifying)
         self.search_button.setEnabled(not self._exporting)
         session = self._session
         can_export = session is not None and session.can(Permission.AUDIT_EXPORT)
         self.export_button.setEnabled(can_export and not self._exporting and self._total > 0)
         self.export_button.setToolTip("" if can_export else self.tr("当前角色无此权限"))
+
+    def selected_record(self) -> AuditRecord | None:
+        """当前表格选中的审计记录。"""
+        rows = self.table.selected_rows()
+        if not rows:
+            index = self.table.view.currentIndex()
+            rows = [index.row()] if index.isValid() else []
+        return self._records[rows[0]] if rows and rows[0] < len(self._records) else None
+
+    def build_detail_dialog(self, record: AuditRecord) -> AuditDetailDialog:
+        """构造单条审计记录详情对话框。"""
+        return AuditDetailDialog(record, parent=self)
+
+    def open_selected_detail(self) -> None:
+        """打开当前选中行的完整审计记录详情对话框。"""
+        record = self.selected_record()
+        if record is None:
+            return
+        dialog = self.build_detail_dialog(record)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    def open_record_detail(self, row: int) -> None:
+        """按行号打开完整审计记录详情对话框。"""
+        if 0 <= row < len(self._records):
+            dialog = self.build_detail_dialog(self._records[row])
+            try:
+                dialog.exec()
+            finally:
+                dialog.deleteLater()
 
     # ------------------------------------------------------------------ 校验
 
@@ -587,12 +699,14 @@ class AuditPage(QWidget):
             Column("actor", self.tr("操作者")),
             Column("time", self.tr("时间"), mono=True),
             Column("role", self.tr("权限")),
+            Column("action", self.tr("事件类型")),
             Column("detail", self.tr("操作记录")),
         ]
 
     def retranslate(self) -> None:
         """按当前语言刷新全部文字。"""
         self.title.setText(self.tr("审计追踪"))
+        self.detail_button.setText(self.tr("查看详情"))
         self.verify_button.setText(self.tr("校验完整性"))
         self.export_button.setText(self.tr("导出 Excel…"))
         self.start_label.setText(self.tr("开始日期"))

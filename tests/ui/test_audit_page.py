@@ -55,7 +55,7 @@ def test_opening_the_page_queries_in_the_background_and_shows_the_columns(
     assert page.loading  # 还没有结果：查询在后台线程里
     assert wait_for(qapp, lambda: not page.loading)
     titles = [c.title for c in page.table.model.columns]
-    assert titles == ["序号", "操作者", "时间", "权限", "操作记录"]
+    assert titles == ["序号", "操作者", "时间", "权限", "事件类型", "操作记录"]
     seqs = [int(str(v)) for v in column_values(page.table, "seq")]
     assert len(seqs) == 50 and seqs == sorted(seqs, reverse=True)  # 每页 50，最新在前
     assert page.total >= 130
@@ -411,3 +411,49 @@ def test_verification_is_cleared_when_leaving_page(
     assert window.navigate("dashboard")
     assert page.last_verification is None
     assert page._banner_content is None
+
+
+def test_audit_page_hides_system_and_raw_input_and_shows_full_detail_dialog(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    long_reason = "这是一条非常长的用户操作说明" * 8
+    app_context.database.audit.append_many(
+        [
+            AuditEvent(
+                BASE + timedelta(days=2, minutes=1),
+                "system",
+                None,
+                AuditAction.INTEGRITY_CHECKED,
+                "后台完整性检查",
+            ),
+            AuditEvent(
+                BASE + timedelta(days=2, minutes=2),
+                "admin",
+                Role.ADMIN,
+                AuditAction.REAGENT_CHECKED,
+                (
+                    f"manual校验鲎试剂批号 LAL2606A：valid（{long_reason}）；"
+                    '原始输入={"batch_no": "LAL2606A", "secret": "raw"}'
+                ),
+                experiment_id="EXP-20261216-000001",
+            ),
+        ]
+    )
+    page = open_audit(qapp, window, app_context, count=0)
+    actors = [page.actor_box.itemText(i) for i in range(page.actor_box.count())]
+    assert "system" not in actors
+    assert all(r.event.actor != "system" for r in page.records)
+    details = [str(v) for v in column_values(page.table, "detail")]
+    assert all("原始输入" not in text and "secret" not in text for text in details)
+    target_row = next(i for i, d in enumerate(details) if "LAL2606A" in d)
+    page.table.view.selectRow(target_row)
+    settle(qapp)
+    assert page.detail_button.isEnabled()
+    dialog = page.build_detail_dialog(page.records[target_row])
+    try:
+        full_text = dialog.detail_view.toPlainText()
+        assert long_reason in full_text
+        assert "手动校验鲎试剂批号 LAL2606A：通过" in full_text
+        assert "原始输入" not in full_text
+    finally:
+        dialog.deleteLater()

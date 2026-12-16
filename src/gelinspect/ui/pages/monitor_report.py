@@ -86,6 +86,11 @@ class MonitorReportPreview(QWidget):
                 self._timer.start()
         self.refresh_button.setEnabled(session is not None and experiment_id is not None)
 
+    @property
+    def language(self) -> ReportLanguage:
+        """当前预览语言。"""
+        return self._language
+
     def set_ui_language(self, code: str) -> None:
         """更换预览语言，已签署报告仍由服务选择原签署语言。"""
         language = report_language_of(code)

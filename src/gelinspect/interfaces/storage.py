@@ -146,6 +146,7 @@ class AuditQuery:
         experiment_id: 关联试验，精确匹配。
         max_seq: 序号上限（含）。翻页时用第一页看到的最大序号固定范围，翻页期间新写入的记录
             不会把后面的页往后顶，造成同一条记录出现两次。
+        user_only: 为 True 时只返回用户操作记录，隐藏系统账号与程序后台事件。
     """
 
     start: datetime | None = None
@@ -155,6 +156,7 @@ class AuditQuery:
     action: AuditAction | None = None
     experiment_id: str | None = None
     max_seq: int | None = None
+    user_only: bool = False
 
 
 class ChainFailure(StrEnum):

@@ -12,12 +12,16 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QImage
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QDialog,
+    QFileDialog,
     QHBoxLayout,
     QScrollArea,
     QStackedWidget,
@@ -48,6 +52,7 @@ from gelinspect.services.engine_types import (
 )
 from gelinspect.services.errors import ServiceError
 from gelinspect.services.monitor_service import ExperimentView
+from gelinspect.services.reporting.renderer import configure_printer
 from gelinspect.services.video.events import VideoEvent, VideoEventCode, VideoEventLevel
 from gelinspect.ui.bridge import EngineBridge
 from gelinspect.ui.labels import (
@@ -70,7 +75,6 @@ from gelinspect.ui.pages.monitor_format import (
 from gelinspect.ui.pages.monitor_images import ImagesTab
 from gelinspect.ui.pages.monitor_report import MonitorReportPreview
 from gelinspect.ui.pages.replay_dialog import ReplayDialog
-from gelinspect.ui.pages.template_editor import TemplateEditorDialog
 from gelinspect.ui.punctuation import join_items
 from gelinspect.ui.widgets.alert_stack import AlertStack
 from gelinspect.ui.widgets.badge import StatusBadge
@@ -355,18 +359,21 @@ class MonitorPage(QWidget):
         heading.setContentsMargins(0, 0, 0, 0)
         heading.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
         heading.addWidget(self.report_headline, 1, Qt.AlignmentFlag.AlignVCenter)
-        self.report_open = Button("", ButtonVariant.PRIMARY, icon="printer")
+        self.report_open = Button("", ButtonVariant.PRIMARY, icon="file-text")
         self.report_open.clicked.connect(self._open_report)
-        self.save_template_button = Button("", ButtonVariant.SECONDARY, icon="copy")
-        self.save_template_button.clicked.connect(self.save_as_template)
-        self.save_template_button.hide()
+        self.export_pdf_button = Button("", ButtonVariant.SECONDARY, icon="copy")
+        self.export_pdf_button.clicked.connect(self.request_export_pdf)
+        self.print_button = Button("", ButtonVariant.SECONDARY, icon="printer")
+        self.print_button.clicked.connect(self.request_print)
         card.body.addLayout(heading)
         card.body.addWidget(self.report_summary)
         self.report_preview = MonitorReportPreview(self._services.reports)
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(8)
         actions.addWidget(self.report_open)
-        actions.addWidget(self.save_template_button)
+        actions.addWidget(self.export_pdf_button)
+        actions.addWidget(self.print_button)
         actions.addStretch(1)
         actions.addWidget(self.report_preview.refresh_button)
         card.body.addLayout(actions)
@@ -378,58 +385,117 @@ class MonitorPage(QWidget):
         if view is not None:
             self.reportRequested.emit(view.experiment_id)
 
-    def save_as_template(self) -> None:
-        """从结束试验的保存快照另存为新模板。"""
-        session = self._session
+    def request_export_pdf(self) -> Path | None:
+        """选择保存位置并将当前实验报告导出为 PDF（无论是否已签署）。"""
         view = self._view
-        if (
-            session is None
-            or view is None
-            or view.live
-            or view.state
-            not in {
-                ExperimentState.PENDING_REVIEW,
-                ExperimentState.COMPLETED,
-                ExperimentState.SIGNED,
-            }
-            or not session.can(Permission.TEMPLATE_MANAGE)
-            or not session.can(Permission.EXPERIMENT_VIEW)
-        ):
-            return
+        if view is None or self._session is None:
+            return None
+        target, _ = QFileDialog.getSaveFileName(
+            self,
+            self.tr("导出 PDF"),
+            f"{view.experiment_id}.pdf",
+            self.tr("PDF 文件 (*.pdf)"),
+        )
+        if not target:
+            return None
+        return self.export_pdf_to(Path(target))
+
+    def export_pdf_to(self, destination: Path) -> Path | None:
+        """将当前实验报告导出到指定 PDF 文件（已签署导出签名原件，未签署按预览渲染）。
+
+        Args:
+            destination: 目标 PDF 文件路径。
+
+        Returns:
+            成功写出的文件路径；失败或无当前实验时为 None。
+        """
+        view = self._view
+        session = self._session
+        if view is None or session is None:
+            return None
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            draft = self._services.templates.template_draft_from_experiment(
-                session, view.experiment_id
+            written = self._services.reports.export_experiment_pdf(
+                session,
+                view.experiment_id,
+                destination,
+                self.report_preview.language,
             )
         except AuthError as error:
             Toast.show_message(self.window(), describe_auth_error(error), ToastKind.WARNING)
-            return
+            return None
         except ServiceError as error:
             Toast.show_message(self.window(), describe_service_error(error), ToastKind.WARNING)
-            return
+            return None
         except StorageBusyError:
             Toast.show_message(self.window(), describe_storage_busy(), ToastKind.WARNING)
-            return
-        dialog = TemplateEditorDialog(
-            lambda draft: self._services.templates.create_template(session, draft),
-            initial=draft,
-            parent=self,
-        )
-        try:
-            accepted = dialog.exec() == QDialog.DialogCode.Accepted
-            saved = dialog.saved
+            return None
         finally:
-            dialog.deleteLater()
-        if accepted and saved is not None:
-            Toast.show_message(
-                self.window(),
-                self.tr("已另存模板：{name}").format(name=saved.name),
-                ToastKind.SUCCESS,
-            )
+            QApplication.restoreOverrideCursor()
+        Toast.show_message(
+            self.window(),
+            self.tr("已导出：{name}").format(name=written.name),
+            ToastKind.SUCCESS,
+        )
+        return written
+
+    def request_print(self) -> int:
+        """弹出系统打印对话框并打印当前预览报告。"""
+        if self._view is None or self._session is None:
+            return 0
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        configure_printer(printer)
+        dialog = QPrintDialog(printer, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            return self.print_to(printer)
+        return 0
+
+    def print_to(self, printer: QPrinter) -> int:
+        """将当前预览报告画到打印机上，并记录打印审计。
+
+        Args:
+            printer: 打印机（也可以是输出到 PDF 的 ``QPrinter``）。
+
+        Returns:
+            打印页数；无当前实验或失败时为 0。
+        """
+        view = self._view
+        session = self._session
+        if view is None or session is None:
+            return 0
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            self._services.auth.authorize(session, Permission.REPORT_PRINT)
+            preview = self.report_preview.current_preview
+            if preview is None:
+                preview = self._services.reports.preview(
+                    session, view.experiment_id, self.report_preview.language
+                )
+            pages = self._services.reports.paint(session, preview, printer)
+            self._services.reports.record_print(session, preview)
+        except AuthError as error:
+            Toast.show_message(self.window(), describe_auth_error(error), ToastKind.WARNING)
+            return 0
+        except ServiceError as error:
+            Toast.show_message(self.window(), describe_service_error(error), ToastKind.WARNING)
+            return 0
+        except StorageBusyError:
+            Toast.show_message(self.window(), describe_storage_busy(), ToastKind.WARNING)
+            return 0
+        finally:
+            QApplication.restoreOverrideCursor()
+        Toast.show_message(
+            self.window(),
+            self.tr("已发送到打印机（{pages} 页）").format(pages=pages),
+            ToastKind.SUCCESS,
+        )
+        return pages
 
     def _render_report_tabs(self) -> None:
         """按当前试验刷新报告预览标签。"""
         view = self._view
         self.report_open.setEnabled(view is not None)
+        self._render_permissions()
         self.report_preview.set_context(
             self._session,
             view.experiment_id if view is not None else None,
@@ -795,21 +861,12 @@ class MonitorPage(QWidget):
         self.retry_button.setToolTip(
             denied or (self.tr("全部排读完后才能重试分析") if waiting else "")
         )
-        can_save_template = (
-            self._session is not None
-            and self._session.can(Permission.TEMPLATE_MANAGE)
-            and self._session.can(Permission.EXPERIMENT_VIEW)
-            and view is not None
-            and not view.live
-            and view.state
-            in {
-                ExperimentState.PENDING_REVIEW,
-                ExperimentState.COMPLETED,
-                ExperimentState.SIGNED,
-            }
-        )
-        self.save_template_button.setVisible(can_save_template)
-        self.save_template_button.setEnabled(can_save_template)
+        can_export = self._session is not None and self._session.can(Permission.DATA_EXPORT)
+        self.export_pdf_button.setEnabled(view is not None and can_export)
+        self.export_pdf_button.setToolTip("" if can_export else self.tr("当前角色无此权限"))
+        can_print = self._session is not None and self._session.can(Permission.REPORT_PRINT)
+        self.print_button.setEnabled(view is not None and can_print)
+        self.print_button.setToolTip("" if can_print else self.tr("当前角色无此权限"))
 
     def _render_recovery_hint(self) -> None:
         view = self._view
@@ -1210,8 +1267,9 @@ class MonitorPage(QWidget):
         self.table.set_columns(self._columns())
         self.table.set_empty_text(self.tr("没有试管"))
         self.report_headline.setText(self.tr("报告打印预览"))
-        self.report_open.setText(self.tr("在报告中心打开"))
-        self.save_template_button.setText(self.tr("另存为模板…"))
+        self.report_open.setText(self.tr("查看完整报告"))
+        self.export_pdf_button.setText(self.tr("导出PDF"))
+        self.print_button.setText(self.tr("打印"))
         self._render_report_tabs()
         self._signature = None
         if self._view is not None:
