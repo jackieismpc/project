@@ -51,7 +51,16 @@ def open_context(tmp_path: Path, engine: dict[str, object] = FAST_ENGINE) -> App
         engine=engine,
         interpretation={"partially_gelled": "pending_review"},
     )
-    return build_app_context(parse_config(config), clock=lambda: FIXED_NOW)
+    ctx = build_app_context(parse_config(config), clock=lambda: FIXED_NOW)
+    from dataclasses import replace
+
+    from gelinspect.domain.templates import ALL_BUILTIN_TEMPLATES
+
+    minutes = max(float(engine.get("incubation_minutes", 60.0)), 0.1)  # type: ignore[arg-type]
+    for tpl in ALL_BUILTIN_TEMPLATES:
+        if ctx.database.templates.get(tpl.template_id) is None:
+            ctx.database.templates.save(replace(tpl, incubation_minutes=minutes), builtin=False)
+    return ctx
 
 
 def close_context(context: AppContext) -> None:

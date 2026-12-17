@@ -551,6 +551,7 @@ class UserRepository(Protocol):
         *,
         must_change_password: bool,
         expected_version: int | None = None,
+        changed_at: datetime | None = None,
     ) -> None:
         """更新密码哈希和改密标记。
 

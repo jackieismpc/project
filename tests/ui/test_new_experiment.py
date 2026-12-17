@@ -282,8 +282,14 @@ def test_full_flow_starts_the_engine_with_the_selected_tubes(
 # ---------------------------------------------------------------------------- 步骤 1
 
 
-def test_templates_are_listed_with_type_and_count(qapp: QApplication, window: MainWindow) -> None:
+def test_templates_are_listed_with_type_and_count(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from gelinspect.domain.templates import ALL_BUILTIN_TEMPLATES
     from gelinspect.ui.pages.templates_page import TemplatesPage
+
+    for tpl in ALL_BUILTIN_TEMPLATES:
+        app_context.database.templates.save(tpl, builtin=False)
 
     sign_in(qapp, window, "experimenter")
     assert window.navigate("templates")
@@ -814,8 +820,15 @@ def test_deleting_pending_scan_row_advances_by_stable_sequence(
 
 
 def test_changing_the_template_asks_before_discarding_entered_samples(
-    qapp: QApplication, window: MainWindow, monkeypatch: pytest.MonkeyPatch
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from gelinspect.domain.templates import ALL_BUILTIN_TEMPLATES
+
+    retest = next(t for t in ALL_BUILTIN_TEMPLATES if t.name == "限度试验（复试）")
+    app_context.database.templates.save(retest, builtin=False)
     page = open_wizard(qapp, window)
     reach_samples(qapp, page, "限度试验")
     page.sample_table.cell_item(0, COL_BATCH).setText("LOT-EDITED")
@@ -826,7 +839,6 @@ def test_changing_the_template_asks_before_discarding_entered_samples(
         return False
 
     monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(decline))
-    retest = next(t.template for t in page._templates if t.template.name == "限度试验（复试）")
     page.use_template(retest)
     assert asked == ["离开新建实验向导？"] and page.draft().template.name == "限度试验"  # type: ignore[union-attr]
     monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(lambda *_a, **_k: True))
@@ -927,9 +939,16 @@ def test_save_template_and_start_uses_current_sparse_rows_and_reuses_saved_templ
     reach_ten_tube_confirm(qapp, page)
     admin = app_context.auth.login("admin", DEMO_PASSWORDS["admin"])
     page.set_session(admin)
+    updated_drafts: list[TemplateDraft] = []
     saved_drafts: list[TemplateDraft] = []
     requests: list[NewExperimentRequest] = []
     started_ids: list[str] = []
+
+    def update_template(
+        _session: Session | None, template_id: str, draft: TemplateDraft
+    ) -> ExperimentTemplate:
+        updated_drafts.append(draft)
+        return build_template_config(template_id, draft)
 
     def create_template(_session: Session | None, draft: TemplateDraft) -> ExperimentTemplate:
         saved_drafts.append(draft)
@@ -942,6 +961,7 @@ def test_save_template_and_start_uses_current_sparse_rows_and_reuses_saved_templ
     def start_experiment(_session: Session | None, experiment_id: str) -> None:
         started_ids.append(experiment_id)
 
+    monkeypatch.setattr(page._services.templates, "update_template", update_template)
     monkeypatch.setattr(page._services.templates, "create_template", create_template)
     monkeypatch.setattr(page._services.experiments, "create_experiment", create_experiment)
     monkeypatch.setattr(page._services.experiments, "start_experiment", start_experiment)
@@ -954,10 +974,10 @@ def test_save_template_and_start_uses_current_sparse_rows_and_reuses_saved_templ
     page.confirm_save_template.click()
     settle(qapp)
 
-    # 保存模板不启动试验
+    # 保存模板不启动试验（自定义模板直接原地更新）
     assert not page._starting
-    assert len(saved_drafts) == 1 and not requests and not started_ids
-    [saved] = saved_drafts
+    assert len(updated_drafts) == 1 and not saved_drafts and not requests and not started_ids
+    [saved] = updated_drafts
     assert len(saved.items) == 10
     assert tuple(saved.tube_numbers or ()) == (1, *range(10, 19))
     assert saved.items[0].sample_batch_no == "BATCH-KEEP"
@@ -965,7 +985,7 @@ def test_save_template_and_start_uses_current_sparse_rows_and_reuses_saved_templ
     # 复制模板同样只保存副本不启动试验
     page.confirm_copy_template.click()
     settle(qapp)
-    assert len(saved_drafts) == 2 and not requests and not started_ids
+    assert len(saved_drafts) == 1 and not requests and not started_ids
 
     # 点击“启动”自动保存自定义模板并启动试验
     page.confirm_start.click()
@@ -1018,7 +1038,8 @@ def test_save_template_cancel_or_failure_never_starts_experiment(
         "exec",
         lambda _dialog: int(QDialog.DialogCode.Rejected),
     )
-    page._save_template_only()
+    page.confirm_copy_template.click()
+    settle(qapp)
     assert not saves and not creates and not starts
 
     monkeypatch.setattr(
@@ -1026,7 +1047,8 @@ def test_save_template_cancel_or_failure_never_starts_experiment(
         "exec",
         lambda _dialog: int(QDialog.DialogCode.Accepted),
     )
-    page._save_template_only()
+    page.confirm_copy_template.click()
+    settle(qapp)
     assert len(saves) == 1
     assert not creates and not starts and not page._starting
 
@@ -1109,7 +1131,7 @@ def test_save_template_change_detection_uses_effective_values_not_row_order(
     qapp: QApplication, window: MainWindow
 ) -> None:
     page = open_wizard(qapp, window, "admin")
-    page._draft.choose_template(LIMIT)
+    choose_template(qapp, page, "限度试验")
     row = next(item for item in page._draft.rows if item.sequence_no == 1)
     assert not page._template_config_changed()
 

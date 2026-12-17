@@ -135,7 +135,7 @@ def test_declining_the_confirmation_changes_nothing(
     page = open_users(qapp, window)
     monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(lambda *_a, **_k: False))
     page.select_user("analyst")
-    assert not page.request_delete_user() and page.request_reset_password() is None
+    assert not page.request_delete_user()
     assert app_context.database.users.get_by_username("analyst").active  # type: ignore[union-attr]
     assert audit_lines(app_context) == []
 
@@ -151,29 +151,6 @@ def test_you_cannot_disable_or_reset_yourself_and_the_buttons_say_so(
     page.select_user("analyst")
     assert page.toggle_button.isEnabled() and page.role_button.isEnabled()
     assert page.role_button.text() == "编辑用户…"
-
-
-def test_reset_password_forces_a_change_on_the_next_login(
-    qapp: QApplication,
-    window: MainWindow,
-    app_context: AppContext,
-    monkeypatch: pytest.MonkeyPatch,
-    seen_credentials: list[tuple[str, str]],
-) -> None:
-    page = open_users(qapp, window)
-    monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(lambda *_a, **_k: True))
-    page.select_user("experimenter")
-    issued = page.request_reset_password()
-    assert issued is not None and seen_credentials == [("experimenter", issued.temporary_password)]
-    session = app_context.auth.login("experimenter", issued.temporary_password)
-    assert session.must_change_password  # 首次登录强制改密
-    assert "须改密" in str(
-        next(r["state"] for r in page.users_table.model.rows if r["username"] == "experimenter")
-    )
-    from gelinspect.services.auth import InvalidCredentialsError
-
-    with pytest.raises(InvalidCredentialsError):
-        app_context.auth.login("experimenter", DEMO_PASSWORDS["experimenter"])
 
 
 def test_the_last_admin_cannot_be_demoted_and_the_dialog_explains_it(

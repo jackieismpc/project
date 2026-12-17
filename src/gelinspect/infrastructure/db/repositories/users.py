@@ -173,6 +173,7 @@ class SqlUserRepository(UserRepository):
         *,
         must_change_password: bool,
         expected_version: int | None = None,
+        changed_at: datetime | None = None,
     ) -> None:
         """更新密码哈希和改密标记。
 
@@ -181,6 +182,7 @@ class SqlUserRepository(UserRepository):
             password_hash: 新的 argon2 哈希。
             must_change_password: 下次登录是否必须改密。
             expected_version: 可选的凭据版本，阻止并发重置被旧密码覆盖。
+            changed_at: 可选改密时间（UTC），省略时取当前时间。
 
         Raises:
             NotFoundError: 用户不存在。
@@ -195,7 +197,7 @@ class SqlUserRepository(UserRepository):
                     password_hash=password_hash,
                     auth_version=UserRow.auth_version + 1,
                     must_change_password=must_change_password,
-                    password_changed_at=datetime.now(UTC),
+                    password_changed_at=changed_at or datetime.now(UTC),
                 ).returning(UserRow.user_id)
             )
             if result.scalar_one_or_none() is None:

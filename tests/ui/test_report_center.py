@@ -189,13 +189,13 @@ def test_end_to_end_sign_verify_tamper_export(
         return int(QDialog.DialogCode.Accepted)
 
     monkeypatch.setattr(BatchExportDialog, "exec", batch_exec)
-    page.show_report_list()
-    page.report_table.set_rows(page.report_table.model.rows)
-    page.report_table.view.selectRow(0)
-    assert page.list_export.isEnabled()
-    click(qapp, page.list_export)
+    click(qapp, page.back_to_list)
+    history.table.view.selectRow(0)
+    assert history.batch_export_button.isEnabled()
+    click(qapp, history.batch_export_button)
     assert (tmp_path / "bulk" / f"{experiment_id}.pdf").read_bytes() == original
     assert (tmp_path / "bulk" / "manifest.csv").is_file()
+    assert window.open_report(experiment_id)
 
     # 打印：写到 PDF 打印机，并留审计
     out = tmp_path / "printed.pdf"

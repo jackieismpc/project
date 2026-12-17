@@ -48,7 +48,11 @@ def make_context(tmp_path: Path, **sections: object) -> AppContext:
         "fps": 30,
     }
     config.update(sections)
-    return build_app_context(parse_config(config), clock=lambda: NOW)
+    ctx = build_app_context(parse_config(config), clock=lambda: NOW)
+    from gelinspect.infrastructure.db import seed_builtin_templates
+
+    seed_builtin_templates(ctx.database)
+    return ctx
 
 
 @pytest.fixture

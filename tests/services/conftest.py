@@ -39,7 +39,7 @@ from gelinspect.app_context import AppContext, build_app_context  # noqa: E402
 from gelinspect.bootstrap import Argon2Hasher, DatabaseFirstAdminSeeder, initialize_accounts  # noqa: E402
 from gelinspect.domain.entities import User  # noqa: E402
 from gelinspect.domain.enums import AuditAction, ReagentKind  # noqa: E402
-from gelinspect.infrastructure.db import Database, open_database  # noqa: E402
+from gelinspect.infrastructure.db import Database, open_database, seed_builtin_templates  # noqa: E402
 from gelinspect.interfaces.storage import AuditQuery, PageRequest  # noqa: E402
 from gelinspect.services.auth import AuthService, Session  # noqa: E402
 from gelinspect.services.config import DEFAULT_CONFIG, parse_config  # noqa: E402
@@ -100,6 +100,7 @@ class Stack:
 def build_stack(tmp_path: Path, *, registry: SimReagentRegistry | None = None) -> Stack:
     database = open_database(tmp_path / "stack.db")
     initialize_accounts(database, DemoAccounts())
+    seed_builtin_templates(database)
     auth = AuthService(
         database, Argon2Hasher(), clock=lambda: NOW, seeder=DatabaseFirstAdminSeeder(database)
     )
@@ -141,6 +142,7 @@ def real_app(tmp_path: Path) -> Iterator[AppContext]:
         "recorder": {"pre_flip_s": 0.0, "min_duration_s": 0.0},
     }
     context = build_app_context(parse_config(config), clock=lambda: NOW)
+    seed_builtin_templates(context.database)
     yield context
     context.close()
     deadline = time.monotonic() + 8.0

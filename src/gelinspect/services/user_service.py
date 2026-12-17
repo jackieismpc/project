@@ -519,7 +519,10 @@ class UserService:
             self._protect_target(actor, target)
             issued = self._checked_password(password, target.username)
             uow.users.set_password_hash(
-                user_id, self._auth.hash_password(issued), must_change_password=True
+                user_id,
+                self._auth.hash_password(issued),
+                must_change_password=True,
+                changed_at=self._clock(),
             )
             uow.audit.append(
                 self._event(actor, f"重置用户 {target.username} 的密码，下次登录须改密")
@@ -553,7 +556,10 @@ class UserService:
             self._protect_target(actor, target)
             checked = self._checked_password(password, target.username)
             uow.users.set_password_hash(
-                user_id, self._auth.hash_password(checked), must_change_password=False
+                user_id,
+                self._auth.hash_password(checked),
+                must_change_password=False,
+                changed_at=self._clock(),
             )
             uow.audit.append(self._event(actor, f"修改用户 {target.username} 的密码"))
         self._auth.revoke_sessions(user_id)

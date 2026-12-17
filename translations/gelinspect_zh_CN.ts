@@ -3753,63 +3753,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>样品批号</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>已签署，报告已保存：{name}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>PDF 文件 (*.pdf)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>全部样品批号</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>全部鲎试剂批号</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>全部缓冲液批号</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>全部内毒素试剂批号</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>待签署</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>数字签名有效，报告内容和签署记录已匹配。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>数字签名无效，文件不能作为可信报告。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>PDF 未签名。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>无法识别签名或签署者，请检查文件权限并联系后台检查。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>PDF 损坏或无法读取，请检查文件权限并联系后台检查。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>数字签名有效，但不是本系统已知报告。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>无法确认 PDF 状态，请检查文件权限并联系后台检查。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3837,31 +3785,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>请先选择要导出的实验。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>所选实验没有已签署报告可导出。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>刷新</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>刷新列表</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>打开匹配的报告</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>实验</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>验证外部 PDF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3878,22 +3806,6 @@
     </message>
     <message>
         <source>返回实验记录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>没有匹配的实验报告</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>时间</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>试剂批号</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>报告状态</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3926,10 +3838,6 @@
     </message>
     <message>
         <source>重新验签</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>验证外部 PDF…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3966,10 +3874,6 @@
     </message>
     <message>
         <source>导出 Excel 数据…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>批量导出…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5270,14 +5174,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>模板已隐藏</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>模板已恢复</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>删除自建模板</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5810,18 +5706,6 @@
     </message>
     <message>
         <source>仅可编辑本人的电子签名，不能修改他人签名</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>重置密码？</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>将为 {name} 生成一个临时密码。对方已登录的会话会立即失效，下次登录必须先修改密码。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>重置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

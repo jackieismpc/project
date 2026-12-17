@@ -144,8 +144,8 @@ def test_shell_texts_change_everywhere(
     assert toolbar._language.text() == "English"
     assert [i.text() for i in nav.items()][:3] == [
         "Dashboard",
-        "Experiment Records",
         "Templates",
+        "Reagent Records",
     ]
     assert nav._brand_label.text() == "GelInspect"
     assert "Not permitted" in next(i for i in nav.items() if i.entry.key == "audit").toolTip()
@@ -157,10 +157,10 @@ def test_shell_texts_change_everywhere(
     window.navigate("reports")
     page = window.page("reports")
     assert isinstance(page, ReportsPage)
-    assert page.import_pdf_button.text() == "Verify an external PDF…"
+    assert page.print_button.text() == "Print"
     language.set_language(Language.ZH_CN)
     settle(qapp)
-    assert page.import_pdf_button.text() == "验证外部 PDF…"
+    assert page.print_button.text() == "打印"
     assert toolbar.action("templates").text() == "模板管理"
     assert toolbar._user.text() == "Jordan Li · 普通用户"
 

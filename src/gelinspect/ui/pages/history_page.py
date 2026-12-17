@@ -14,7 +14,7 @@ from dataclasses import replace
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QItemSelectionModel, Qt, Signal
 from PySide6.QtGui import QHideEvent
 from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QWidget
 
@@ -323,11 +323,20 @@ class HistoryPage(QWidget):
         self._load_operators()
         self._load_batch_options()
         self._load(self._page, fresh=True)
+        selection = self.table.view.selectionModel()
+        selection.clearSelection()
         for row, item in enumerate(self._items):
             if item.experiment_id in selected_ids:
-                self.table.view.selectRow(row)
+                selection.select(
+                    self.table.model.index(row, 0),
+                    QItemSelectionModel.SelectionFlag.Select
+                    | QItemSelectionModel.SelectionFlag.Rows,
+                )
             if item.experiment_id == current_id:
-                self.table.view.setCurrentIndex(self.table.model.index(row, 0))
+                selection.setCurrentIndex(
+                    self.table.model.index(row, 0),
+                    QItemSelectionModel.SelectionFlag.NoUpdate,
+                )
 
     def search(self) -> None:
         """按当前筛选条件开始一次新查询，从第一页开始。"""

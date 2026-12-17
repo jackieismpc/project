@@ -247,35 +247,6 @@ class UsersPage(QWidget):
         self._show_credentials(issued)
         return issued
 
-    def request_reset_password(self) -> CredentialIssue | None:
-        """确认后重置选中用户的密码，显示临时密码。
-
-        Returns:
-            用户和临时密码；取消或失败时为 None。
-        """
-        record = self.selected()
-        if record is None:
-            return None
-        confirmed = ConfirmDialog.ask(
-            self,
-            self.tr("重置密码？"),
-            self.tr(
-                "将为 {name} 生成一个临时密码。对方已登录的会话会立即失效，下次登录必须先修改密码。"
-            ).format(name=record.user.username),
-            confirm_text=self.tr("重置"),
-            danger=True,
-        )
-        if not confirmed:
-            return None
-        try:
-            issued = self._services.users.reset_password(self._session, record.user.user_id)
-        except (AuthError, ServiceError, StorageBusyError) as error:
-            self._fail(error)
-            return None
-        self.refresh()
-        self._show_credentials(issued)
-        return issued
-
     def request_change_role(self) -> bool:
         """打开改角色对话框；成功后刷新。
 
@@ -390,7 +361,9 @@ class UsersPage(QWidget):
         self.role_button.setText(self.tr("编辑用户…"))
         self.signature_button.setText(self.tr("我的电子签名"))
         self.rule_note.setText(
-            self.tr("不能删除自己，也不能删除或降级最后一个管理员。自己的密码请通过右上角用户菜单修改。")
+            self.tr(
+                "不能删除自己，也不能删除或降级最后一个管理员。自己的密码请通过右上角用户菜单修改。"
+            )
         )
         self.users_table.set_columns(self._user_columns())
         self.users_table.set_empty_text(self.tr("还没有账号"))

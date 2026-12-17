@@ -257,7 +257,7 @@ def test_first_start_creates_data_dir_database_logs_and_demo_accounts(
             "developer",
             "experimenter",
         ]
-        assert len(db.templates.list_all()) == 6
+        assert db.templates.list_all() == []
         # 冒烟测试登录并退出了一次：登录、退出各一条审计
         events = db.audit.query(AuditQuery(actor="admin"), PageRequest(limit=50)).items
         actions = [r.event.action for r in events]
@@ -334,7 +334,7 @@ def test_real_config_has_no_default_accounts(qapp: QApplication, tmp_path: Path)
     db = open_keyed(tmp_path / "data")
     try:
         assert db.users.list_all() == []  # 真实配置：不创建任何账号，更没有默认密码
-        assert len(db.templates.list_all()) == 6
+        assert db.templates.list_all() == []
     finally:
         db.close()
 

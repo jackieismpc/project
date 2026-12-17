@@ -339,7 +339,7 @@ def test_window_texts_switch_to_traditional_chinese_immediately(
     assert toolbar.action("templates").text() == "範本管理"
     assert toolbar._user.text() == "Jordan Li · 一般使用者"
     assert toolbar._language.text() == "繁體中文"
-    assert [i.text() for i in window.shell.nav.items()][:3] == ["工作台", "實驗紀錄", "範本管理"]
+    assert [i.text() for i in window.shell.nav.items()][:3] == ["工作台", "範本管理", "試劑記錄"]
     language.set_language(Language.ZH_CN)
     settle(qapp)
     assert toolbar._language.text() == "简体中文"

@@ -58,6 +58,9 @@ def test_start_complete_and_sign_are_ordered_and_the_report_shows_them(
     }
     context = build_app_context(parse_config(config))  # 没有注入任何时钟
     try:
+        from dataclasses import replace
+
+        context.database.templates.save(replace(SENSITIVITY, incubation_minutes=0.1), builtin=False)
         before = datetime.now(UTC)
         experimenter = context.auth.login("experimenter", PASSWORDS["experimenter"])
         draft = ExperimentDraft()

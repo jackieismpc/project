@@ -265,6 +265,7 @@ def test_password_change_does_not_overwrite_concurrent_admin_reset(
         *,
         must_change_password: bool,
         expected_version: int | None = None,
+        changed_at: object = None,
     ) -> None:
         original(repo, user_id, reset_hash, must_change_password=True)
         original(
@@ -273,6 +274,7 @@ def test_password_change_does_not_overwrite_concurrent_admin_reset(
             password_hash,
             must_change_password=must_change_password,
             expected_version=expected_version,
+            changed_at=changed_at,  # type: ignore[arg-type]
         )
 
     monkeypatch.setattr(SqlUserRepository, "set_password_hash", concurrent_reset)

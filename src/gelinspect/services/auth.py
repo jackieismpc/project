@@ -478,6 +478,7 @@ class AuthService:
                 self._hasher.hash(new_password),
                 must_change_password=False,
                 expected_version=verified.auth_version,
+                changed_at=self._clock(),
             )
         except StateConflictError as error:
             self.revoke_sessions(session.user.user_id)

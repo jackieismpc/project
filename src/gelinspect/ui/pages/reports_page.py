@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -37,12 +36,10 @@ from gelinspect.domain.permissions import Permission
 from gelinspect.interfaces.storage import ExperimentSummary, ReportRecord, StorageBusyError
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
-from gelinspect.services.errors import ServiceError, ServiceErrorCode
+from gelinspect.services.errors import ServiceError
 from gelinspect.services.export_service import suggested_filename
 from gelinspect.services.reporting.renderer import configure_printer
 from gelinspect.services.reporting.report_service import (
-    ExportResult,
-    ReportListItem,
     ReportPreview,
     SignedReport,
 )
@@ -57,15 +54,13 @@ from gelinspect.ui.labels import (
     experiment_type_label,
 )
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
-from gelinspect.ui.pages.report_dialogs import BatchExportDialog, SignDialog, UnsignDialog
-from gelinspect.ui.punctuation import join_items
+from gelinspect.ui.pages.report_dialogs import SignDialog, UnsignDialog
 from gelinspect.ui.report_labels import (
     describe_signing_blocks,
     describe_verification,
 )
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
-from gelinspect.ui.widgets.data_table import Column, DataTable
 from gelinspect.ui.widgets.icons import IconLoader
 from gelinspect.ui.widgets.label import Label
 from gelinspect.ui.widgets.toast import Toast, ToastKind
@@ -117,9 +112,6 @@ class ReportsPage(QWidget):
         self._services = services
         self._session: Session | None = None
         self._experiments: list[ExperimentSummary] = []
-        self._report_items: list[ReportListItem] = []
-        self._list_mode = True
-        self._import_verification: object | None = None
         self._preview: ReportPreview | None = None
         self._ui_language = ReportLanguage.ZH_CN
         self._record: ReportRecord | None = None
@@ -144,66 +136,10 @@ class ReportsPage(QWidget):
 
         self._build_header()
         self._build_empty()
-        self._build_report_list()
         self._build_content()
         self._column.addStretch(1)
         self.retranslate()
         self._show_empty(True)
-
-    def _build_report_list(self) -> None:
-        """首页实验列表、批号筛选、批量导出和外部 PDF 导入。"""
-        self.list_card = Card()
-        column = QVBoxLayout()
-        column.setSpacing(10)
-        controls = QHBoxLayout()
-        self.sample_filter = QComboBox()
-        self.lal_filter = QComboBox()
-        self.buffer_filter = QComboBox()
-        self.endotoxin_filter = QComboBox()
-        self.list_refresh = Button("", ButtonVariant.SECONDARY, icon="rotate-ccw")
-        self.list_export = Button("", ButtonVariant.PRIMARY)
-        self.import_pdf_button = Button("", ButtonVariant.SECONDARY)
-        for widget in (
-            self.sample_filter,
-            self.lal_filter,
-            self.buffer_filter,
-            self.endotoxin_filter,
-        ):
-            widget.setMinimumWidth(130)
-            controls.addWidget(widget, 1)
-        controls.addWidget(self.list_refresh)
-        controls.addWidget(self.list_export)
-        controls.addWidget(self.import_pdf_button)
-        column.addLayout(controls)
-        self.report_table = DataTable(
-            [
-                Column("experiment_id", "实验", mono=True),
-                Column("created_at", "时间", mono=True),
-                Column("sample_batches", "样品批号", mono=True),
-                Column("reagent_batches", "试剂批号", mono=True),
-                Column("report_state", "报告状态"),
-            ],
-            empty_title="没有匹配的实验报告",
-        )
-        self.report_table.set_multi_select(True)
-        column.addWidget(self.report_table, 1)
-        result_row = QHBoxLayout()
-        self.import_result = Label("", "body")
-        self.import_result.setWordWrap(True)
-        self.import_open = Button("", ButtonVariant.SECONDARY)
-        self.import_open.setVisible(False)
-        result_row.addWidget(self.import_result, 1)
-        result_row.addWidget(self.import_open)
-        column.addLayout(result_row)
-        self.list_card.body.addLayout(column)
-        self._column.addWidget(self.list_card)
-        self.list_refresh.clicked.connect(self.refresh)
-        self.list_export.clicked.connect(self.request_batch_export)
-        self.import_pdf_button.clicked.connect(self.import_external_pdf)
-        self.import_open.clicked.connect(self.open_imported_match)
-        self.report_table.rowActivated.connect(self._open_list_row)
-        for box in (self.sample_filter, self.lal_filter, self.buffer_filter, self.endotoxin_filter):
-            box.currentIndexChanged.connect(self._apply_report_filters)
 
     # ------------------------------------------------------------------ 搭建
 
@@ -438,14 +374,6 @@ class ReportsPage(QWidget):
                 )
             except (AuthError, ServiceError):
                 self._experiments = []
-        try:
-            self._report_items = (
-                list(self._services.reports.report_list(self._session))
-                if self._session is not None
-                else []
-            )
-        except (AuthError, ServiceError):
-            self._report_items = []
         self._loading = True
         try:
             self.experiment_box.clear()
@@ -453,10 +381,6 @@ class ReportsPage(QWidget):
                 self.experiment_box.addItem(self._item_text(item), item.experiment_id)
         finally:
             self._loading = False
-        self._refresh_report_list()
-        if self._list_mode:
-            self.show_report_list()
-            return
         if not self._experiments:
             self._preview = None
             self._record = None
@@ -477,8 +401,6 @@ class ReportsPage(QWidget):
         """
         if self._session is None:
             return False
-        self._list_mode = False
-        self.list_card.setVisible(False)
         self.back_to_list.setVisible(True)
         index = self.experiment_box.findData(experiment_id)
         self._loading = True
@@ -495,160 +417,11 @@ class ReportsPage(QWidget):
     def _on_back_to_list(self) -> None:
         self.backRequested.emit()
 
-    def show_report_list(self) -> None:
-        """返回报告列表并保留当前筛选。"""
-        self._list_mode = True
-        self.list_card.setVisible(True)
-        self.content.setVisible(False)
-        self.header.setVisible(False)
-        self.empty_card.setVisible(False)
-        self.back_to_list.setVisible(False)
-
-    def _refresh_report_list(self) -> None:
-        sample_values = sorted(
-            {value for item in self._report_items for value in item.sample_batch_nos}
-        )
-        for box, values, label in (
-            (self.sample_filter, sample_values, self.tr("全部样品批号")),
-            (
-                self.lal_filter,
-                sorted({item.lal_batch_no for item in self._report_items if item.lal_batch_no}),
-                self.tr("全部鲎试剂批号"),
-            ),
-            (
-                self.buffer_filter,
-                sorted({item.water_batch_no for item in self._report_items if item.water_batch_no}),
-                self.tr("全部缓冲液批号"),
-            ),
-            (
-                self.endotoxin_filter,
-                sorted(
-                    item.endotoxin_batch_no
-                    for item in self._report_items
-                    if item.endotoxin_batch_no
-                ),
-                self.tr("全部内毒素试剂批号"),
-            ),
-        ):
-            keep = box.currentData()
-            box.blockSignals(True)
-            box.clear()
-            box.addItem(label, "")
-            for value in values:
-                box.addItem(value, value)
-            index = box.findData(keep)
-            box.setCurrentIndex(max(index, 0))
-            box.blockSignals(False)
-        self._apply_report_filters()
-
-    def _apply_report_filters(self, _index: int = -1) -> None:
-        selected_ids = {
-            self._visible_report_items[row].experiment_id
-            for row in self.report_table.selected_rows()
-            if 0 <= row < len(self._visible_report_items)
-        }
-        rows: list[dict[str, str]] = []
-        self._visible_report_items: list[ReportListItem] = []
-        sample = str(self.sample_filter.currentData() or "")
-        for item in self._report_items:
-            samples = item.sample_batch_nos
-            reagents = (
-                item.lal_batch_no or "",
-                item.water_batch_no or "",
-                item.endotoxin_batch_no or "",
-            )
-            if sample and sample not in samples:
-                continue
-            filters = (self.lal_filter, self.buffer_filter, self.endotoxin_filter)
-            if any(
-                box.currentData() and str(box.currentData()) != actual
-                for box, actual in zip(filters, reagents, strict=True)
-            ):
-                continue
-            record = getattr(item, "latest_report", None)
-            rows.append(
-                {
-                    "experiment_id": item.experiment_id,
-                    "created_at": item.created_at.astimezone().strftime("%Y-%m-%d %H:%M"),
-                    "sample_batches": join_items(samples),
-                    "reagent_batches": join_items(value for value in reagents if value),
-                    "report_state": self.tr("已签署") if record is not None else self.tr("待签署"),
-                }
-            )
-            self._visible_report_items.append(item)
-        self.report_table.set_rows(rows)
-        for row, item in enumerate(self._visible_report_items):
-            if item.experiment_id in selected_ids:
-                self.report_table.view.selectRow(row)
-        self.list_export.setEnabled(bool(rows) and self._can(Permission.DATA_EXPORT))
-
-    def _open_list_row(self, row: int) -> None:
-        if 0 <= row < len(self._visible_report_items):
-            self.open_experiment(str(self._visible_report_items[row].experiment_id))
-
-    def import_external_pdf(self) -> None:
-        """校验外部 PDF，并显示其签署状态及本库匹配的实验。"""
-        if self._session is None:
-            return
-        filename, _ = QFileDialog.getOpenFileName(
-            self, self.tr("验证外部 PDF"), "", self.tr("PDF 文件 (*.pdf)")
-        )
-        if not filename:
-            return
-        self.report_table.view.clearSelection()
-        try:
-            result = self._services.reports.verify_imported_file(self._session, Path(filename))
-        except (AuthError, ServiceError) as error:
-            self._import_verification = None
-            self.import_result.set_role("danger")
-            self.import_result.setText(self._error_text(error))
-            self.import_open.setVisible(False)
-            return
-        self._import_verification = result
-        status = str(result.signature_status)
-        status_text = {
-            "valid": self.tr("数字签名有效，报告内容和签署记录已匹配。"),
-            "invalid": self.tr("数字签名无效，文件不能作为可信报告。"),
-            "unsigned": self.tr("PDF 未签名。"),
-            "unknown": self.tr("无法识别签名或签署者，请检查文件权限并联系后台检查。"),
-            "corrupt": self.tr("PDF 损坏或无法读取，请检查文件权限并联系后台检查。"),
-            "external": self.tr("数字签名有效，但不是本系统已知报告。"),
-        }.get(status, self.tr("无法确认 PDF 状态，请检查文件权限并联系后台检查。"))
-        self.import_result.set_role("ok" if status in ("valid", "external") else "danger")
-        self.import_result.setText(f"{status_text}\n{result.message}")
-        if status == "valid" and result.experiment_id:
-            matched = str(result.experiment_id)
-            if not any(str(item.experiment_id) == matched for item in self._visible_report_items):
-                for box in (
-                    self.sample_filter,
-                    self.lal_filter,
-                    self.buffer_filter,
-                    self.endotoxin_filter,
-                ):
-                    box.setCurrentIndex(0)
-            for row, item in enumerate(self._visible_report_items):
-                if str(item.experiment_id) == matched:
-                    self.report_table.view.clearSelection()
-                    self.report_table.view.selectRow(row)
-                    self.report_table.view.scrollTo(self.report_table.view.model().index(row, 0))
-                    break
-        self.import_open.setVisible(bool(result.experiment_id and status == "valid"))
-
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """离开页面后清除临时校验结果。"""
-        self._import_verification = None
-        self.import_result.clear()
-        self.import_open.setVisible(False)
         self.verify_result.clear()
         self.verify_result.setVisible(False)
         super().hideEvent(event)
-
-    def open_imported_match(self) -> None:
-        """打开有效签名匹配到的实验报告。"""
-        result = self._import_verification
-        experiment_id = None if result is None else getattr(result, "experiment_id", None)
-        if experiment_id:
-            self.open_experiment(str(experiment_id))
 
     def open_experiment_data(self) -> None:
         """请求打开当前报告对应的实验数据。"""
@@ -728,13 +501,12 @@ class ReportsPage(QWidget):
 
     def _show_empty(self, empty: bool) -> None:
         self.empty_card.setVisible(empty)
-        self.content.setVisible(not empty and not self._list_mode)
-        self.list_card.setVisible(not empty and self._list_mode)
-        self.header.setVisible(not empty and not self._list_mode)
-        self.experiment_box.setVisible(not empty and not self._list_mode)
-        self.experiment_label.setVisible(not empty and not self._list_mode)
-        self.refresh_button.setVisible(not empty and not self._list_mode)
-        self.back_to_list.setVisible(not empty and not self._list_mode)
+        self.content.setVisible(not empty)
+        self.header.setVisible(not empty)
+        self.experiment_box.setVisible(not empty)
+        self.experiment_label.setVisible(not empty)
+        self.refresh_button.setVisible(not empty)
+        self.back_to_list.setVisible(not empty)
 
     # ------------------------------------------------------------------ 渲染右侧状态
 
@@ -1044,44 +816,6 @@ class ReportsPage(QWidget):
         self._toast(self.tr("已导出：{name}").format(name=summary.path.name), ToastKind.SUCCESS)
         return True
 
-    def request_batch_export(self) -> None:
-        """从列表中选择的实验打开批量导出对话框。"""
-        session = self._session
-        if session is None:
-            return
-        selected = self.report_table.selected_rows()
-        if not selected:
-            self._toast(self.tr("请先选择要导出的实验。"), ToastKind.WARNING)
-            return
-        selected_experiment_ids = {
-            str(self._visible_report_items[row].experiment_id)
-            for row in selected
-            if 0 <= row < len(self._visible_report_items)
-        }
-        records = [
-            item.latest_report
-            for item in self._visible_report_items
-            if item.experiment_id in selected_experiment_ids and item.latest_report is not None
-        ]
-        if not records:
-            self._toast(self.tr("所选实验没有已签署报告可导出。"), ToastKind.WARNING)
-            return
-
-        def export(ids: Sequence[str], directory: str) -> ExportResult:
-            password: str | None = None
-            if self._services.exports.encryption_required:
-                password = self.export_password_provider(self)
-                if password is None:
-                    raise ServiceError(
-                        "已开启导出加密，必须设置导出密码",
-                        ServiceErrorCode.EXPORT_PASSWORD_REQUIRED,
-                    )
-            return self._services.reports.export_reports(
-                session, ids, Path(directory), password=password
-            )
-
-        BatchExportDialog(records, export, parent=self).exec()
-
     # ------------------------------------------------------------------ 提示
 
     def _error_text(self, error: Exception) -> str:
@@ -1113,28 +847,6 @@ class ReportsPage(QWidget):
         self.experiment_label.setText(self.tr("实验"))
         self.refresh_button.setText(self.tr("刷新"))
         self.back_to_list.setText(self.tr("返回实验记录"))
-        self.list_refresh.setText(self.tr("刷新列表"))
-        self.list_export.setText(self.tr("批量导出…"))
-        self.import_pdf_button.setText(self.tr("验证外部 PDF…"))
-        self.import_open.setText(self.tr("打开匹配的报告"))
-        self.report_table.set_empty_text(self.tr("没有匹配的实验报告"))
-        self.report_table.set_columns(
-            [
-                Column("experiment_id", self.tr("实验"), mono=True),
-                Column("created_at", self.tr("时间"), mono=True),
-                Column("sample_batches", self.tr("样品批号"), mono=True),
-                Column("reagent_batches", self.tr("试剂批号"), mono=True),
-                Column("report_state", self.tr("报告状态")),
-            ]
-        )
-        for box, label in (
-            (self.sample_filter, self.tr("全部样品批号")),
-            (self.lal_filter, self.tr("全部鲎试剂批号")),
-            (self.buffer_filter, self.tr("全部缓冲液批号")),
-            (self.endotoxin_filter, self.tr("全部内毒素试剂批号")),
-        ):
-            if box.count():
-                box.setItemText(0, label)
         self.empty_title.setText(self.tr("还没有可出报告的实验"))
         self.empty_hint.setText(
             self.tr(

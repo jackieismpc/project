@@ -242,24 +242,6 @@ class TemplatesPage(QWidget):
         )
         self._finish(dialog, self.tr("模板已保存"))
 
-    def toggle_selected_visibility(self) -> None:
-        """隐藏或恢复选中的内置模板。"""
-        info = self.selected()
-        if info is None or not info.builtin or not self.can_manage():
-            return
-        try:
-            self._services.templates.set_builtin_hidden(
-                self._session, info.template.template_id, hidden=not info.hidden
-            )
-        except (ServiceError, AuthError, StorageBusyError) as error:
-            self._toast(self._error_text(error), ToastKind.DANGER)
-        else:
-            self.refresh(select=info.template.template_id)
-            self._toast(
-                self.tr("模板已隐藏") if not info.hidden else self.tr("模板已恢复"),
-                ToastKind.SUCCESS,
-            )
-
     def delete_selected(self) -> None:
         """确认后软删除选中的自建模板。"""
         info = self.selected()
