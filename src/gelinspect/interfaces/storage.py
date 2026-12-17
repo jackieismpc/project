@@ -560,6 +560,10 @@ class UserRepository(Protocol):
         """
         ...
 
+    def list_all_credentials(self) -> list[UserCredentials]:
+        """一次查询返回全部用户及其登录校验信息，按登录名排序。"""
+        ...
+
 
 class TemplateRepository(Protocol):
     """试验模板仓储。"""
@@ -585,6 +589,16 @@ class TemplateRepository(Protocol):
         include_deleted: bool = False,
     ) -> list[ExperimentTemplate]:
         """列出模板，可按试验类型过滤，按标识排序。"""
+        ...
+
+    def list_all_with_flags(
+        self,
+        experiment_type: ExperimentType | None = None,
+        *,
+        include_hidden: bool = False,
+        include_deleted: bool = False,
+    ) -> list[tuple[ExperimentTemplate, bool, bool]]:
+        """一次查询返回模板及其 ``(builtin, hidden)`` 标记，避免 N+1 查询。"""
         ...
 
     def set_visibility(
@@ -662,6 +676,10 @@ class ReagentCheckRepository(Protocol):
 
     def attention_dismissed(self, kind: ReagentKind, batch_no: str) -> bool:
         """当前最新校验对应的提醒是否已关闭。"""
+        ...
+
+    def dismissed_batch_keys(self) -> set[tuple[ReagentKind, str]]:
+        """批量返回当前最新校验提醒已关闭的 ``(kind, batch_no)`` 集合。"""
         ...
 
     def query(self, page: PageRequest) -> Page[ReagentCheckRecord]:
@@ -753,6 +771,24 @@ class ExperimentRepository(Protocol):
 
     def latest_created_at(self) -> datetime | None:
         """最新试验的创建时间，没有试验时为 None，用来固定一次历史查询的范围。"""
+        ...
+
+    def distinct_batch_options(
+        self,
+    ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+        """轻量返回历史记录筛选用的去重批号集合 ``(样品, 鲎试剂, 缓冲液/水, 内毒素)``。"""
+        ...
+
+    def report_list_batches(
+        self, experiment_ids: Sequence[str]
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, dict[ReagentKind, str]]]:
+        """批量查询指定试验的样品批号与试剂批号（按种类），避免 N+1。"""
+        ...
+
+    def tube_result_counts(
+        self, experiment_ids: Sequence[str]
+    ) -> dict[str, tuple[int, int, int, int]]:
+        """批量统计指定试验的 ``(阳性数, 阴性数, 待复核数, 总结果数)``，避免 N+1。"""
         ...
 
 
@@ -849,6 +885,12 @@ class ReportRepository(Protocol):
 
     def list_for_experiment(self, experiment_id: str) -> list[ReportRecord]:
         """列出试验的报告，按生成时间排序。"""
+        ...
+
+    def latest_signed_for_experiments(
+        self, experiment_ids: Sequence[str]
+    ) -> dict[str, ReportRecord]:
+        """批量查询指定试验最新一份未撤销的已签署报告，避免 N+1。"""
         ...
 
     def list_recent(

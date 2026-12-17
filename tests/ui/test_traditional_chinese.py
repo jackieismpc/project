@@ -378,5 +378,8 @@ def test_alerts_templates_and_dialogs_have_traditional_text(
     assert translate("Alert", "画面过暗（黑屏）") == "畫面過暗（黑屏）"
     assert translate("Startup", "配置有误，无法启动") == "設定有誤，無法啟動"
     assert translate("Startup", "数据库被占用") == "資料庫被佔用"
-    assert translate("ErrorDialog", "技术细节") == "技術細節"
+    assert (
+        translate("ErrorDialog", "详细诊断信息已记录到系统日志，如需排查请联系管理员。")
+        == "詳細診斷資訊已記錄到系統日誌，如需排查請聯絡管理員。"
+    )
     assert translate("LoginPage", "账号快捷填入") != "账号快捷填入"

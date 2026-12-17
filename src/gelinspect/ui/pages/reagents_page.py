@@ -315,9 +315,12 @@ class ReagentsPage(QWidget):
         self.query_error.setVisible(False)
         try:
             scan = self._services.reagents.lookup(self._session, raw)
-        except AuthError as error:
+        except Exception as error:
+            from gelinspect.ui.labels import describe_error
+
             self.query_result.clear()
-            self.query_error.setText(describe_auth_error(error))
+            self.query_error.set_role("danger")
+            self.query_error.setText(describe_error(error))
             self.query_error.setVisible(True)
             return
         self.query_result.set_scan(scan)

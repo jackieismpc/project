@@ -13,7 +13,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.util.exc import CommandError
 from sqlalchemy import Engine, create_engine, event, inspect
-from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from gelinspect.infrastructure.db.repositories._common import is_lock_error
@@ -33,9 +33,12 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 BUSY_TIMEOUT_MS = 5000
 """写锁等待时间。"""
 
+HEAD_REVISION = "0020"
+"""当前代码对应的最新数据库迁移版本号，用于冷启动快速路径检查。"""
+
 
 def _configure_connection(dbapi_connection: sqlite3.Connection, _record: Any) -> None:
-    """为每个新连接启用 WAL 与外键。
+    """为每个新连接启用 WAL、外键与工业级性能参数。
 
     Args:
         dbapi_connection: 底层 sqlite3 连接。
@@ -47,11 +50,25 @@ def _configure_connection(dbapi_connection: sqlite3.Connection, _record: Any) ->
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+        cursor.execute("PRAGMA cache_size=-32000")
+        cursor.execute("PRAGMA temp_store=MEMORY")
+        cursor.execute("PRAGMA mmap_size=134217728")
+        cursor.execute("PRAGMA wal_autocheckpoint=1000")
     finally:
         cursor.close()
 
 
 _log = logging.getLogger(__name__)
+
+
+def _is_at_head(engine: Engine) -> bool:
+    """检查数据库是否已处于最新迁移版本（避免每次冷启动加载全部迁移脚本）。"""
+    try:
+        with engine.connect() as connection:
+            rows = connection.exec_driver_sql("SELECT version_num FROM alembic_version").fetchall()
+    except (SQLAlchemyError, sqlite3.Error):
+        return False
+    return len(rows) == 1 and str(rows[0][0]) == HEAD_REVISION
 
 
 def _migrate(engine: Engine) -> None:
@@ -63,6 +80,8 @@ def _migrate(engine: Engine) -> None:
     Raises:
         DatabaseVersionError: 数据库版本比当前程序更新，或迁移失败。
     """
+    if _is_at_head(engine):
+        return
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIR))
     try:
@@ -218,13 +237,22 @@ class Database:
 
     @contextmanager
     def session(self) -> Iterator[Session]:
-        """打开一个事务：正常退出提交，异常回滚。
+        """打开一个事务：正常退出提交，异常回滚，并将底层数据库异常统一转为 StorageError。
 
         Yields:
             会话。
         """
-        with self._sessions.begin() as session:
-            yield session
+        try:
+            with self._sessions.begin() as session:
+                yield session
+        except IntegrityError:
+            raise
+        except OperationalError as error:
+            if is_lock_error(error):
+                raise StorageBusyError(f"数据库忙，请稍后重试：{error}") from error
+            raise StorageError(f"数据库访问失败：{error}") from error
+        except (SQLAlchemyError, sqlite3.Error) as error:
+            raise StorageError(f"数据库访问失败：{error}") from error
 
     @contextmanager
     def unit_of_work(self) -> Iterator[SqlUnitOfWork]:
@@ -258,6 +286,14 @@ class Database:
         finally:
             if uow is not None:
                 uow.close()
+
+    def wal_checkpoint(self) -> None:
+        """空闲时执行 WAL 截断检查点，防止长期运行 WAL 文件持续增长。"""
+        try:
+            with self.engine.connect() as connection:
+                connection.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+        except (SQLAlchemyError, sqlite3.Error):
+            _log.debug("WAL 检查点执行跳过", exc_info=True)
 
     def close(self) -> None:
         """关闭全部连接。"""

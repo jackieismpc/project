@@ -51,15 +51,7 @@
 <context>
     <name>Alert</name>
     <message>
-        <source>设备故障</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>翻转复位失败，该排可能仍处于翻转状态，需要人工检查</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>退出滑台失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -71,15 +63,35 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>实验启动失败，当前仍为就绪状态，请检查设备与磁盘空间后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>启动前检查已取消，实验仍为就绪状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验已结束，停止请求未改变状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>设备连接异常或上报故障，请检查仪器状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>退出滑台失败，请人工检查滑台位置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>视频断流，正在尝试重连</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>视频质量告警</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>录制段异常</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>读数失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -95,10 +107,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>恢复请求被拒绝</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>检测未能完成，该排请进行人工复核</source>
         <translation type="unfinished"></translation>
     </message>
@@ -111,15 +119,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>写入数据库失败</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>数据库被其他操作占用，正在等待写入</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>程序内部错误</source>
+        <source>读数失败，请检查该排后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前暂不满足恢复条件，请检查仪器状态后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>数据保存失败，请检查磁盘空间后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>磁盘可用空间偏低（低于 500 MB），请尽快清理磁盘空间</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>运行过程中发生异常，已记录日志，请尝试恢复或联系管理员</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -128,6 +148,10 @@
     </message>
     <message>
         <source>舱门已关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>系统产生一条运行提醒，请留意设备状态</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -167,11 +191,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>视频处理出错</source>
+        <source>视频处理异常，已记录日志</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>视频回调出错</source>
+        <source>视频画面刷新异常，已记录日志</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>视频流已结束</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>视频采集状态异常，请检查相机连接</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -529,10 +561,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>操作失败：{reason}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>序号</source>
         <translation type="unfinished"></translation>
     </message>
@@ -699,11 +727,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>已取消签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>没有这条记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>有 {n} 份没有导出：</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出异常</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1056,11 +1092,7 @@
 <context>
     <name>ErrorDialog</name>
     <message>
-        <source>技术细节</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>日志文件：</source>
+        <source>详细诊断信息已记录到系统日志，如需排查请联系管理员。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1554,10 +1586,6 @@
     </message>
     <message>
         <source>已导出 {rows} 行：{name}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出失败：{reason}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2124,10 +2152,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>实验异常：{reason}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>回放第 {n} 排</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2253,6 +2277,10 @@
     </message>
     <message>
         <source>已发送到打印机（{pages} 页）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中断，请检查设备与相机连接后点击“恢复实验”或“停止实验”。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2844,6 +2872,10 @@
     <message>
         <source>现有试验未能放弃，无法返回修改试剂。</source>
         <translation>现有试验未能放弃，无法返回修改试剂。</translation>
+    </message>
+    <message>
+        <source>实验启动异常，请检查设备状态后重试</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>这个模板需要鲎试剂的标示灵敏度 λ</source>
@@ -4034,6 +4066,46 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>签署未能完成，没有生成报告，实验状态未改变，请稍后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告文件丢失或无法访问，请联系管理员核查</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出未能完成，请检查目标目录权限与磁盘空间后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>设置未能保存，请检查磁盘空间或权限后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>无法读取视频输入，请检查相机连接或输入路径后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>数据访问失败，请稍后重试；如持续出现请联系管理员</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>没有访问该文件或目录的权限，请检查后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>目标文件不存在或已被移动，请重新选择</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>文件读写失败，请检查磁盘空间与权限后重试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>操作未能完成，请稍后重试；如问题持续请联系管理员</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>实验不存在：{id}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4086,10 +4158,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>签署失败，没有生成报告，实验状态没有改变：{reason}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>请先配置个人电子签名图片后再签署</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4098,19 +4166,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>报告文件不存在：{path}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>报告文件与入库的 SHA-256 不符，可能已被改动：{name}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>没有可导出的报告</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出失败：{reason}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4162,19 +4222,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>设置没有保存：{reason}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>无法读取视频输入：{reason}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>“{field}”必须是大于 0 的数字</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>起始时间必须早于结束时间</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>磁盘可用空间不足（低于 100 MB），请先清理磁盘空间后再继续操作</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4300,10 +4356,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>启动配置无法保存：{reason}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>正在读取……</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4325,10 +4377,6 @@
     </message>
     <message>
         <source>无法预览</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>操作失败：{reason}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4795,7 +4843,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>无法读取文件：{reason}</source>
+        <source>签名图片文件过大（上限 5 MB），请重新选择</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4954,11 +5002,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>程序遇到未处理的错误</source>
+        <source>操作遇到意外错误</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>程序遇到了意外错误，已写入日志。当前操作可能没有完成；建议保存工作后重新启动。</source>
+        <source>当前操作未能完成，系统已自动记录诊断日志。您可以关闭此提示继续操作；若问题持续，请保存工作后重启软件并联系技术支持。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

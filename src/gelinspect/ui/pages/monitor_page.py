@@ -205,6 +205,7 @@ class MonitorPage(QWidget):
         self.retry_button.clicked.connect(self.request_retry)
         self.replay_button.clicked.connect(self.open_replay)
         self.replay_rows.currentIndexChanged.connect(self._on_replay_row)
+        self._bridge = bridge
         bridge.wellUpdated.connect(self._on_well)
         bridge.rowCountdown.connect(self._on_countdown)
         bridge.stateChanged.connect(self._on_state)
@@ -681,6 +682,8 @@ class MonitorPage(QWidget):
             self.alerts.clear_key(f"engine:{resolved.value}")
             return
         if alert.code in (AlertCode.STOP_IGNORED,):
+            self._reload_pending = True
+            self._request_flush()
             return
         text = describe_alert(
             alert.code,
@@ -897,7 +900,7 @@ class MonitorPage(QWidget):
                 rows=join_items(view.failed_rows)
             )
         elif view.can_resume:
-            hint = self.tr("实验异常：{reason}").format(reason=view.fault_reason or "–")
+            hint = self.tr("实验运行中断，请检查设备与相机连接后点击“恢复实验”或“停止实验”。")
         self.recovery_hint.setText(hint)
         self.recovery_hint.setVisible(bool(hint))
 
@@ -1289,11 +1292,24 @@ class MonitorPage(QWidget):
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()
 
+    def showEvent(self, event: object) -> None:  # noqa: N802
+        """监控页显示时启用实时预览投递。"""
+        super().showEvent(event)  # type: ignore[arg-type]
+        if not self._closed:
+            self._bridge.set_preview_enabled(True)
+
+    def hideEvent(self, event: object) -> None:  # noqa: N802
+        """监控页隐藏时暂停实时预览拷贝以节省 CPU。"""
+        self._bridge.set_preview_enabled(False)
+        super().hideEvent(event)  # type: ignore[arg-type]
+
     def shutdown(self) -> None:
-        """页面销毁前释放回放，之后不再响应引擎事件。"""
+        """页面销毁前释放回放和后台缩略图线程，之后不再响应引擎事件。"""
         self._closed = True
+        self._bridge.set_preview_enabled(False)
         self._view = None
         self._timer.stop()
+        self.images_tab.shutdown()
         self.report_preview.set_active(False)
         self.report_preview.set_context(None, None, None)
         self.replay_player.unload()

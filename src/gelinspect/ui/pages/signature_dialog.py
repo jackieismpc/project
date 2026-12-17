@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from gelinspect.interfaces.storage import StorageBusyError
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
-from gelinspect.services.errors import ServiceError, ServiceErrorCode
+from gelinspect.services.errors import ServiceError
 from gelinspect.services.signature_image import MAX_SIGNATURE_BYTES, normalize_signature_image
 from gelinspect.ui.labels import describe_auth_error, describe_service_error, describe_storage_busy
 from gelinspect.ui.widgets.button import Button, ButtonVariant
@@ -199,14 +199,14 @@ class SignatureDialog(QDialog):
         try:
             chosen_path = Path(chosen)
             if chosen_path.stat().st_size > MAX_SIGNATURE_BYTES:
-                raise ServiceError("签名图片文件过大（上限 5 MB）", ServiceErrorCode.INVALID_INPUT)
+                self._show_error(self.tr("签名图片文件过大（上限 5 MB），请重新选择"))
+                return
             raw = chosen_path.read_bytes()
             normalized, _ = normalize_signature_image(raw)
-        except OSError as exc:
-            self._show_error(self.tr("无法读取文件：{reason}").format(reason=exc))
-            return
-        except ServiceError as error:
-            self._show_error(describe_service_error(error))
+        except Exception as error:
+            from gelinspect.ui.labels import describe_error
+
+            self._show_error(describe_error(error))
             return
         self.error_label.setVisible(False)
         self._uploaded_bytes = normalized

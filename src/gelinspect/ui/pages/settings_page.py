@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import shutil
 import time
@@ -55,10 +56,7 @@ from gelinspect.services.user_settings import (
 )
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.labels import (
-    describe_auth_error,
-    describe_service_error,
     describe_settings_problem,
-    describe_storage_busy,
     setting_label,
 )
 from gelinspect.ui.pages.page_frame import build_page_column
@@ -996,8 +994,7 @@ class SettingsPage(QWidget):
                 data_dir=data_dir,
             )
         except (AuthError, ServiceError, StorageBusyError) as error:
-            detail = str(error) if isinstance(error, ServiceError) else self._error_text(error)
-            self._runtime_error(self.tr("启动配置无法保存：{reason}").format(reason=detail))
+            self._runtime_error(self._error_text(error))
             return False
         saved = self._services.settings.runtime_selection()
         self._loading_settings = True
@@ -1091,13 +1088,9 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------ 提示
 
     def _error_text(self, error: Exception) -> str:
-        if isinstance(error, ServiceError):
-            return describe_service_error(error)
-        if isinstance(error, AuthError):
-            return describe_auth_error(error)
-        if isinstance(error, StorageBusyError):
-            return describe_storage_busy()
-        return self.tr("操作失败：{reason}").format(reason=str(error))
+        from gelinspect.ui.labels import describe_error
+
+        return describe_error(error)
 
     def _update_diagnostic_dates(self, retention_days: int | None) -> None:
         if self._session is None or not self._session.can(Permission.DIAGNOSTICS_EXPORT):
@@ -1151,13 +1144,18 @@ class SettingsPage(QWidget):
         dialog.canceled.connect(self._diagnostic_cancel.set)
         self._diagnostic_progress = dialog
         dialog.show()
+
+        def emit_diag_progress(done: int, total: int) -> None:
+            with contextlib.suppress(RuntimeError):
+                self._diagnostic_relay.updated.emit(done, total)
+
         self._diagnostic_token = self._runner.submit(
             lambda: self._services.diagnostics.create_package(
                 session,
                 Path(chosen),
                 start_date=start_date,
                 end_date=end_date,
-                progress=lambda done, total: self._diagnostic_relay.updated.emit(done, total),
+                progress=emit_diag_progress,
                 cancel=self._diagnostic_cancel,
             ),
             self._diagnostics_done,

@@ -157,6 +157,35 @@ class SqlReagentCheckRepository(ReagentCheckRepository):
             )
             return latest_id is not None and latest_id <= marker.through_id
 
+    def dismissed_batch_keys(self) -> set[tuple[ReagentKind, str]]:
+        """批量返回当前最新校验提醒已关闭的 ``(kind, batch_no)`` 集合。"""
+        latest = (
+            select(
+                ReagentCheckRow.kind.label("kind"),
+                ReagentCheckRow.batch_no.label("batch_no"),
+                func.max(ReagentCheckRow.id).label("latest_id"),
+            )
+            .group_by(ReagentCheckRow.kind, ReagentCheckRow.batch_no)
+            .subquery()
+        )
+        statement = select(
+            ReagentAttentionDismissalRow.kind,
+            ReagentAttentionDismissalRow.batch_no,
+        ).join(
+            latest,
+            (latest.c.kind == ReagentAttentionDismissalRow.kind)
+            & (latest.c.batch_no == ReagentAttentionDismissalRow.batch_no)
+            & (latest.c.latest_id <= ReagentAttentionDismissalRow.through_id),
+        )
+        result: set[tuple[ReagentKind, str]] = set()
+        with self._sessions() as session:
+            for kind_str, batch_no in session.execute(statement).all():
+                try:
+                    result.add((ReagentKind(kind_str), str(batch_no)))
+                except ValueError:
+                    continue
+        return result
+
     def query(self, page: PageRequest) -> Page[ReagentCheckRecord]:
         """分页查询校验记录，最新在前。
 

@@ -247,14 +247,11 @@ class UserService:
         self._auth.authorize(session, Permission.USER_MANAGE)
         repo = self._storage.users
         records: list[UserRecord] = []
-        for user in repo.list_all():
+        for credentials in repo.list_all_credentials():
             # 内部维护账号不出现在普通账号管理服务的任何返回结果中。
-            if user.role is Role.DEVELOPER:
+            if credentials.user.role is Role.DEVELOPER:
                 continue
-            credentials = repo.get_credentials(user.username)
-            records.append(
-                UserRecord(user, credentials is not None and credentials.must_change_password)
-            )
+            records.append(UserRecord(credentials.user, credentials.must_change_password))
         return records
 
     # ------------------------------------------------------------------ 新建

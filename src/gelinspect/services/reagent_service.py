@@ -920,6 +920,11 @@ class ReagentService:
         self._auth.authorize(session, Permission.REAGENT_VIEW)
         return self._storage.reagent_checks.attention_dismissed(kind, batch_no)
 
+    def dismissed_batch_keys(self, session: Session | None) -> set[tuple[ReagentKind, str]]:
+        """批量返回当前最新校验提醒已关闭的 ``(kind, batch_no)`` 集合。"""
+        self._auth.authorize(session, Permission.REAGENT_VIEW)
+        return self._storage.reagent_checks.dismissed_batch_keys()
+
     def recent_checks(self, session: Session | None, limit: int = 100) -> Page[ReagentCheckRecord]:
         """最近的校验记录。
 

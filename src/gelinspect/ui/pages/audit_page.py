@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Callable
 from dataclasses import replace
@@ -40,14 +41,11 @@ from gelinspect.services.app_services import AppServices
 from gelinspect.services.audit_format import format_audit_detail
 from gelinspect.services.audit_service import AuditFilter
 from gelinspect.services.auth import AuthError, Session
-from gelinspect.services.errors import ServiceError
 from gelinspect.services.export_service import ExportSummary, suggested_filename
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.export_labels import export_labels
 from gelinspect.ui.labels import (
     audit_action_label,
-    describe_auth_error,
-    describe_service_error,
     role_label,
 )
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
@@ -527,8 +525,12 @@ class AuditPage(QWidget):
         self.progress_card.setVisible(True)
         self._sync_state()
 
+        def emit_progress(done: int, total: int) -> None:
+            with contextlib.suppress(RuntimeError):
+                self._progressed.emit(done, total)
+
         def work() -> ChainVerification:
-            return self._services.audit.verify_chain(session, self._progressed.emit)
+            return self._services.audit.verify_chain(session, emit_progress)
 
         self._runner.submit(work, self._on_verified, self._on_verify_failed)
 
@@ -685,11 +687,9 @@ class AuditPage(QWidget):
         self.exportFinished.emit(text)
 
     def _describe(self, error: Exception) -> str:
-        if isinstance(error, ServiceError):
-            return describe_service_error(error)
-        if isinstance(error, AuthError):
-            return describe_auth_error(error)
-        return self.tr("操作失败：{reason}").format(reason=str(error))
+        from gelinspect.ui.labels import describe_error
+
+        return describe_error(error)
 
     # ------------------------------------------------------------------ 文字
 
@@ -733,3 +733,9 @@ class AuditPage(QWidget):
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()
+
+    def shutdown(self) -> None:
+        """取消在途审计查询/校验/导出并等待线程池退出。"""
+        self._verification_discarded = True
+        self._runner.cancel()
+        self._runner.wait(5000)

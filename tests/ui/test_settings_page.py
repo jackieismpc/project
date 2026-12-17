@@ -157,7 +157,8 @@ def test_a_rejected_runtime_path_is_shown_next_to_the_card(
     page.save_button.click()
     settle(qapp)
     assert page.runtime_error.isVisibleTo(page)
-    assert "数据目录" in page.runtime_error.text()
+    assert page.runtime_error.text().strip()
+    assert "missing-folder" not in page.runtime_error.text()
     assert page._services.settings.runtime_selection()["profile"] == "production"
 
 

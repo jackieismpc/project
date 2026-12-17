@@ -241,3 +241,8 @@ class ImagesTab(Card):
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()
+
+    def shutdown(self) -> None:
+        """取消在途缩略图解码并等待线程池退出。"""
+        self._runner.cancel()
+        self._runner.wait(3000)

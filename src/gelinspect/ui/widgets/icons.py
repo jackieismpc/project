@@ -6,6 +6,7 @@ SVG 使用 ``currentColor``，加载时替换为指定颜色再栅格化，并�
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 
@@ -68,9 +69,10 @@ def _svg_bytes(name: str, color_hex: str) -> bytes:
 
 
 class IconLoader:
-    """图标加载器，缓存已渲染的像素图。"""
+    """图标加载器，使用有界 LRU 缓存已渲染的像素图（上限 256 项）。"""
 
-    _cache: dict[tuple[str, str, int, float], QPixmap] = {}
+    _MAX_CACHE = 256
+    _cache: OrderedDict[tuple[str, str, int, float], QPixmap] = OrderedDict()
 
     @classmethod
     def pixmap(
@@ -97,6 +99,7 @@ class IconLoader:
         key = (name, hex_color, size, dpr)
         cached = cls._cache.get(key)
         if cached is not None:
+            cls._cache.move_to_end(key)
             return cached
         px = max(1, round(size * dpr))
         pixmap = QPixmap(px, px)
@@ -108,6 +111,8 @@ class IconLoader:
         painter.end()
         pixmap.setDevicePixelRatio(dpr)
         cls._cache[key] = pixmap
+        while len(cls._cache) > cls._MAX_CACHE:
+            cls._cache.popitem(last=False)
         return pixmap
 
     @classmethod

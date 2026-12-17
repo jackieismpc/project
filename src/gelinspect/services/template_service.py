@@ -326,8 +326,10 @@ class TemplateService:
             self._auth.authorize(session, Permission.TEMPLATE_MANAGE)
         repo = self._storage.templates
         infos = [
-            TemplateInfo(t, repo.is_builtin(t.template_id), repo.is_hidden(t.template_id))
-            for t in repo.list_all(include_hidden=include_hidden)
+            TemplateInfo(template, builtin, hidden)
+            for template, builtin, hidden in repo.list_all_with_flags(
+                include_hidden=include_hidden
+            )
         ]
         infos.sort(
             key=lambda i: (

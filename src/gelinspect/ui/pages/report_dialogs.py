@@ -123,13 +123,19 @@ class SignDialog(QDialog):
     def _submit(self) -> None:
         password = self.password.text()
         self.ok_button.setEnabled(False)
+        accepted = False
         try:
             self._apply(password)
-        except (AuthError, ServiceError, StorageBusyError) as error:
+            accepted = True
+        except Exception as error:
+            from gelinspect.ui.labels import describe_error
+
             self.password.clear()
-            self._show(partial(_error_text, error))
-            self.ok_button.setEnabled(True)
+            self._show(partial(describe_error, error))
             return
+        finally:
+            if not accepted:
+                self.ok_button.setEnabled(True)
         self.password.clear()
         self.accept()
 
@@ -256,13 +262,19 @@ class UnsignDialog(QDialog):
             return
         self.error_label.setVisible(False)
         self.ok_button.setEnabled(False)
+        accepted = False
         try:
             self._apply(password, reason)
-        except (AuthError, ServiceError, StorageBusyError) as error:
+            accepted = True
+        except Exception as error:
+            from gelinspect.ui.labels import describe_error
+
             self.password.clear()
-            self._show(partial(_error_text, error))
-            self.ok_button.setEnabled(True)
+            self._show(partial(describe_error, error))
             return
+        finally:
+            if not accepted:
+                self.ok_button.setEnabled(True)
         self.password.clear()
         self.accept()
 
@@ -450,12 +462,12 @@ class BatchExportDialog(QDialog):
                 "missing": self.tr("文件不存在"),
                 "hash_mismatch": self.tr("与入库的哈希不符（可能被改动）"),
                 "unsigned": self.tr("没有签名"),
+                "revoked": self.tr("已取消签署"),
                 "not_found": self.tr("没有这条记录"),
             }
             text += "\n" + self.tr("有 {n} 份没有导出：").format(n=len(result.failures))
             text += "；".join(
-                f"{failure.report_id[:8]} {reasons.get(failure.reason, failure.reason)}"
-                for failure in result.failures
+                reasons.get(failure.reason, self.tr("导出异常")) for failure in result.failures
             )
         return text
 

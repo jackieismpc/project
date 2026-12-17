@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QImage, QPainter, QPaintEvent, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from gelinspect.ui.theme.fonts import sans_font
@@ -28,6 +28,7 @@ class VideoView(QWidget):
         """
         super().__init__(parent)
         self._image: QImage | None = None
+        self._scaled_cache: tuple[int, int, int, QPixmap] | None = None
         self._text = ""
         self._frames = 0
         self.setMinimumHeight(min_height)
@@ -101,7 +102,21 @@ class VideoView(QWidget):
         else:
             area = QRectF(self.rect()).adjusted(6, 6, -6, -6)
             scale = min(area.width() / image.width(), area.height() / image.height())
-            w, h = image.width() * scale, image.height() * scale
+            w, h = max(1, round(image.width() * scale)), max(1, round(image.height() * scale))
             target = QRectF(area.center().x() - w / 2, area.center().y() - h / 2, w, h)
-            p.drawImage(target, image)
+            cache_key = image.cacheKey()
+            cached = self._scaled_cache
+            if cached is not None and cached[0] == cache_key and cached[1] == w and cached[2] == h:
+                pixmap = cached[3]
+            else:
+                pixmap = QPixmap.fromImage(
+                    image.scaled(
+                        w,
+                        h,
+                        Qt.AspectRatioMode.IgnoreAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+                self._scaled_cache = (cache_key, w, h, pixmap)
+            p.drawPixmap(target.topLeft(), pixmap)
         p.end()

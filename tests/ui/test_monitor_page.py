@@ -172,7 +172,7 @@ def test_other_alerts_database_busy_and_algorithm_failure_and_video_events(
     keys = monitor.alerts.active_keys()
     assert {"engine:storage_busy", "engine:analysis_failed", "video:frozen_frame"} <= set(keys)
     assert "video:low_fps" not in keys
-    assert monitor.alerts.text_of("engine:analysis_failed") == "Row02 分析失败"
+    assert monitor.alerts.text_of("engine:analysis_failed") == "检测未能完成，该排请进行人工复核"
     # 状况恢复（active=False）撤销横幅；同键只保留最新一条
     post_from_thread(
         bridge.handle_video_event,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -311,6 +312,29 @@ class SqlReportRepository(ReportRepository):
                 .order_by(ReportRow.created_at, ReportRow.report_id)
             ).scalars()
             return [self._to_report(row) for row in rows]
+
+    def latest_signed_for_experiments(
+        self, experiment_ids: Sequence[str]
+    ) -> dict[str, ReportRecord]:
+        """批量查询指定试验最新一份未撤销的已签署报告，避免 N+1。"""
+        ids = list(dict.fromkeys(experiment_ids))
+        if not ids:
+            return {}
+        result: dict[str, ReportRecord] = {}
+        with self._sessions() as session:
+            rows = session.execute(
+                select(ReportRow)
+                .where(
+                    ReportRow.experiment_id.in_(ids),
+                    ReportRow.signed.is_(True),
+                    ReportRow.revoked_at.is_(None),
+                )
+                .order_by(ReportRow.created_at.desc(), ReportRow.report_id.desc())
+            ).scalars()
+            for row in rows:
+                if row.experiment_id and row.experiment_id not in result:
+                    result[row.experiment_id] = self._to_report(row)
+        return result
 
     def list_recent(
         self,

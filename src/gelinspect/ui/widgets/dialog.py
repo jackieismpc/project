@@ -137,19 +137,21 @@ class ErrorDialog(QDialog):
         body.setWordWrap(True)
         layout.addWidget(body)
         self.details_view: QPlainTextEdit | None = None
-        if details:
-            view = QPlainTextEdit(details)
-            view.setReadOnly(True)
-            view.setMinimumHeight(90)
-            view.setMaximumHeight(160)
-            view.setAccessibleName(self.tr("技术细节"))
-            layout.addWidget(view)
-            self.details_view = view
-        if log_path:
-            where = Label(self.tr("日志文件：") + log_path, "meta")
-            where.setWordWrap(True)
-            where.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            layout.addWidget(where)
+        if details or log_path:
+            import logging
+
+            logging.getLogger(__name__).error(
+                "向用户展示错误提示 title=%s details=%s log_path=%s",
+                title,
+                details,
+                log_path,
+            )
+            hint = Label(
+                self.tr("详细诊断信息已记录到系统日志，如需排查请联系管理员。"),
+                "meta",
+            )
+            hint.setWordWrap(True)
+            layout.addWidget(hint)
         layout.addSpacing(10)
         buttons = QHBoxLayout()
         buttons.addStretch(1)

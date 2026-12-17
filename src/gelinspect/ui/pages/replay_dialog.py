@@ -9,10 +9,8 @@ from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QVBoxLayout, QWid
 
 from gelinspect.domain.plate import row_label
 from gelinspect.services.auth import Session
-from gelinspect.services.errors import ServiceError
 from gelinspect.services.media_service import MediaService
 from gelinspect.services.replay import VideoClip
-from gelinspect.ui.labels import describe_service_error
 from gelinspect.ui.widgets.button import Button
 from gelinspect.ui.widgets.label import Label
 from gelinspect.ui.widgets.replay_player import ReplayPlayer
@@ -90,8 +88,10 @@ class ReplayDialog(QDialog):
             return
         try:
             clip: VideoClip = self._media.open_clip(self._session, self._experiment_id, row)
-        except ServiceError as error:
-            self.player.show_message(describe_service_error(error))
+        except Exception as error:
+            from gelinspect.ui.labels import describe_error
+
+            self.player.show_message(describe_error(error))
             return
         self.player.load(clip)
 

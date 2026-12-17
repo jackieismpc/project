@@ -181,6 +181,20 @@ class SqlTemplateRepository(TemplateRepository):
         Returns:
             模板列表。
         """
+        return [template for template, _, _ in self.list_all_with_flags(
+            experiment_type,
+            include_hidden=include_hidden,
+            include_deleted=include_deleted,
+        )]
+
+    def list_all_with_flags(
+        self,
+        experiment_type: ExperimentType | None = None,
+        *,
+        include_hidden: bool = False,
+        include_deleted: bool = False,
+    ) -> list[tuple[ExperimentTemplate, bool, bool]]:
+        """一次查询返回模板及其 ``(builtin, hidden)`` 标记，仅加载匹配模板的管位明细。"""
         statement = select(TemplateRow).order_by(TemplateRow.template_id)
         if not include_hidden:
             statement = statement.where(TemplateRow.hidden.is_(False))
@@ -190,11 +204,19 @@ class SqlTemplateRepository(TemplateRepository):
             statement = statement.where(TemplateRow.experiment_type == experiment_type.value)
         with self._sessions() as session:
             rows = list(session.execute(statement).scalars())
-            items = session.execute(select(TemplateItemRow)).scalars()
+            if not rows:
+                return []
+            ids = [row.template_id for row in rows]
+            items = session.execute(
+                select(TemplateItemRow).where(TemplateItemRow.template_id.in_(ids))
+            ).scalars()
             by_template: dict[str, list[TemplateItemRow]] = {}
             for item in items:
                 by_template.setdefault(item.template_id, []).append(item)
-            return [_to_template(row, by_template.get(row.template_id, [])) for row in rows]
+            return [
+                (_to_template(row, by_template.get(row.template_id, [])), row.builtin, row.hidden)
+                for row in rows
+            ]
 
     def set_visibility(
         self,

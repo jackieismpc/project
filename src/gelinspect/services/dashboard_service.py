@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
-from gelinspect.domain.enums import ExperimentType, Interpretation, ReagentKind
+from gelinspect.domain.enums import ExperimentType, ReagentKind
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import (
@@ -156,21 +156,26 @@ class DashboardService:
         """
         self._auth.authorize(session, Permission.EXPERIMENT_VIEW)
         page = self._storage.experiments.query(ExperimentQuery(), PageRequest(limit=limit))
-        return [self._summarize(item) for item in page.items]
+        counts = self._storage.experiments.tube_result_counts(
+            [item.experiment_id for item in page.items]
+        )
+        return [
+            self._summarize(item, counts.get(item.experiment_id, (0, 0, 0, 0)))
+            for item in page.items
+        ]
 
-    def _summarize(self, item: ExperimentSummary) -> RecentResult:
-        experiment = self._storage.experiments.get(item.experiment_id)
-        results = list(experiment.results.values()) if experiment is not None else []
-        final = [r.final_interpretation for r in results]
+    @staticmethod
+    def _summarize(item: ExperimentSummary, counts: tuple[int, int, int, int]) -> RecentResult:
+        positives, negatives, pending, total = counts
         return RecentResult(
             experiment_id=item.experiment_id,
             experiment_type=item.experiment_type,
             tube_count=item.tube_count,
             state=item.state,
-            positives=final.count(Interpretation.POSITIVE),
-            negatives=final.count(Interpretation.NEGATIVE),
-            pending=sum(1 for r in results if r.needs_review),
-            finished=item.state in _FINISHED and bool(results),
+            positives=positives,
+            negatives=negatives,
+            pending=pending,
+            finished=item.state in _FINISHED and total > 0,
             created_at=item.created_at,
             completed_at=item.completed_at,
         )
@@ -192,22 +197,25 @@ class DashboardService:
         reviewing = self._storage.experiments.query(
             ExperimentQuery(state=ExperimentState.PENDING_REVIEW), PageRequest(limit=10)
         )
+        review_counts = self._storage.experiments.tube_result_counts(
+            [s.experiment_id for s in reviewing.items]
+        )
         for summary in reviewing.items:
-            experiment = self._storage.experiments.get(summary.experiment_id)
-            if experiment is not None:
-                items.append(
-                    AttentionItem(
-                        AttentionKind.REVIEW_PENDING,
-                        summary.experiment_id,
-                        len(experiment.pending_review_tubes),
-                    )
+            _, _, pending, _ = review_counts.get(summary.experiment_id, (0, 0, 0, 0))
+            items.append(
+                AttentionItem(
+                    AttentionKind.REVIEW_PENDING,
+                    summary.experiment_id,
+                    pending,
                 )
+            )
         faulted = self._storage.experiments.query(
             ExperimentQuery(state=ExperimentState.FAULTED), PageRequest(limit=10)
         )
         items += [AttentionItem(AttentionKind.FAULTED, s.experiment_id) for s in faulted.items]
+        dismissed = self._reagents.dismissed_batch_keys(session)
         for batch in self._reagents.list_batches(session):
-            if self._reagents.attention_dismissed(session, batch.kind, batch.batch_no):
+            if (batch.kind, batch.batch_no) in dismissed:
                 continue
             days = self._reagents.days_remaining(batch.expiry_date)
             if days is None or days > EXPIRY_WARN_DAYS:

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -190,17 +191,22 @@ class _CrashRelay(QObject):
         self.crashed.connect(self._show)
 
     def report(self, error: BaseException, log_path: Path) -> None:
-        """异常钩子的回调，可在任意线程调用。
+        """异常钩子的回调，可在任意线程调用（退出阶段对象已销毁时安全忽略）。
 
         Args:
             error: 异常。
             log_path: 日志文件。
         """
+        from shiboken6 import isValid
+
+        if not isValid(self):
+            return
         detail = "".join(traceback.format_exception_only(type(error), error)).strip()
-        self.crashed.emit(detail, str(log_path))
+        with contextlib.suppress(RuntimeError):
+            self.crashed.emit(detail, str(log_path))
 
     @Slot(str, str)
-    def _show(self, detail: str, log_path: str) -> None:
+    def _show(self, _detail: str, _log_path: str) -> None:
         if self._showing:
             return
         self._showing = True
@@ -208,13 +214,11 @@ class _CrashRelay(QObject):
             from gelinspect.ui.widgets.dialog import ErrorDialog
 
             ErrorDialog(
-                QCoreApplication.translate("Startup", "程序遇到未处理的错误"),
+                QCoreApplication.translate("Startup", "操作遇到意外错误"),
                 QCoreApplication.translate(
                     "Startup",
-                    "程序遇到了意外错误，已写入日志。当前操作可能没有完成；建议保存工作后重新启动。",
+                    "当前操作未能完成，系统已自动记录诊断日志。您可以关闭此提示继续操作；若问题持续，请保存工作后重启软件并联系技术支持。",
                 ),
-                details=detail,
-                log_path=log_path,
             ).exec()
         finally:
             self._showing = False
@@ -416,6 +420,10 @@ def run_gui(
             return fail(exc)
         finally:
             shutdown_logging()
+
+    from gelinspect.services.disk_guard import cleanup_orphan_temp_files
+
+    cleanup_orphan_temp_files(config.data_dir)
 
     integrity = check_program_integrity(config)
     if not record_integrity(context, integrity):
@@ -661,7 +669,7 @@ def print_diagnosis(config_path: Path | None = None, data_dir: Path | None = Non
 
 def _install_sigint(app: QApplication) -> None:
     """让终端里的 Ctrl+C 走正常退出路径（关闭窗口前不确认，直接有序退出）。"""
-    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    signal.signal(signal.SIGINT, lambda *_: QTimer.singleShot(0, app.quit))
     timer = QTimer(app)
     timer.start(250)  # 让 Python 有机会处理信号
     timer.timeout.connect(lambda: None)

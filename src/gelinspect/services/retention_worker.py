@@ -150,18 +150,36 @@ class RetentionWorker:
         """启动任务。"""
         self._thread.start()
 
-    def stop(self) -> None:
-        """等待当前任务结束后退出，调用方随后才可关闭数据库。"""
+    def stop(self, timeout_s: float = 10.0) -> None:
+        """通知停止并有限等待后台线程退出，避免关闭程序时无限挂起。"""
         self._stop.set()
-        self._thread.join()
+        if self._thread.is_alive():
+            self._thread.join(timeout=timeout_s)
+            if self._thread.is_alive():
+                _log.warning("后台保留清理线程在 %.1f 秒内未退出，将继续关闭流程", timeout_s)
 
     def _run(self) -> None:
+        from gelinspect.services.disk_guard import check_disk_space
+
         last: tuple[object, int] | None = None
+        last_checkpoint_day: object = None
         while not self._stop.is_set():
             now = datetime.now().astimezone()
+            today = now.date()
+            disk = check_disk_space(self._context.config.data_dir)
+            if disk is not None and disk.warning:
+                _log.warning(
+                    "后台巡检：数据目录所在磁盘可用空间偏低（剩余 %.1f MB）",
+                    disk.free_mb,
+                )
+            if today != last_checkpoint_day and self._context.engine.active_experiment_id is None:
+                wal_cp = getattr(self._context.database, "wal_checkpoint", None)
+                if callable(wal_cp):
+                    wal_cp()
+                last_checkpoint_day = today
             days = self._context.settings.retention_days
             if days and days > 0:
-                key = (now.date(), days)
+                key = (today, days)
                 if key != last:
                     try:
                         run_retention(self._context, days, now)

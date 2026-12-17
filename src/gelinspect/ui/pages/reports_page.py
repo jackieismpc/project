@@ -47,8 +47,6 @@ from gelinspect.services.reporting.texts import ReportLanguage, report_language_
 from gelinspect.services.reporting.verify import SignatureVerification
 from gelinspect.ui.export_labels import export_labels
 from gelinspect.ui.labels import (
-    describe_auth_error,
-    describe_service_error,
     describe_storage_busy,
     experiment_state_label,
     experiment_type_label,
@@ -112,6 +110,7 @@ class ReportsPage(QWidget):
         self._services = services
         self._session: Session | None = None
         self._experiments: list[ExperimentSummary] = []
+        self._current_experiment_id: str | None = None
         self._preview: ReportPreview | None = None
         self._ui_language = ReportLanguage.ZH_CN
         self._record: ReportRecord | None = None
@@ -351,7 +350,9 @@ class ReportsPage(QWidget):
     @property
     def experiment_id(self) -> str | None:
         """当前显示的实验标识；空状态时为 None。"""
-        return self._preview.experiment_id if self._preview is not None else None
+        if self._preview is not None:
+            return self._preview.experiment_id
+        return self._current_experiment_id
 
     @property
     def current_record(self) -> ReportRecord | None:
@@ -382,6 +383,7 @@ class ReportsPage(QWidget):
         finally:
             self._loading = False
         if not self._experiments:
+            self._current_experiment_id = None
             self._preview = None
             self._record = None
             self._show_empty(True)
@@ -411,6 +413,7 @@ class ReportsPage(QWidget):
             self.experiment_box.setCurrentIndex(index)
         finally:
             self._loading = False
+        self._current_experiment_id = experiment_id
         self._show_empty(False)
         return self._load_experiment(experiment_id)
 
@@ -663,9 +666,10 @@ class ReportsPage(QWidget):
             ToastKind.SUCCESS,
         )
         record = outcome[0].record
+        if record.experiment_id is not None:
+            self._current_experiment_id = record.experiment_id
         self.refresh()
         if record.experiment_id is not None:
-            self.open_experiment(record.experiment_id)
             self.signedExperiment.emit(record.experiment_id)
 
     def request_unsign(self) -> None:
@@ -685,8 +689,8 @@ class ReportsPage(QWidget):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self._toast(self.tr("已取消签署，报告退回未签署状态"), ToastKind.SUCCESS)
+        self._current_experiment_id = subject
         self.refresh()
-        self.open_experiment(subject)
         self.signedExperiment.emit(subject)
 
     def _configure_own_signature(self) -> None:
@@ -819,11 +823,9 @@ class ReportsPage(QWidget):
     # ------------------------------------------------------------------ 提示
 
     def _error_text(self, error: Exception) -> str:
-        if isinstance(error, AuthError):
-            return describe_auth_error(error)
-        if isinstance(error, ServiceError):
-            return describe_service_error(error)
-        return str(error)
+        from gelinspect.ui.labels import describe_error
+
+        return describe_error(error)
 
     def _clear_failed_preview(self, message: str) -> None:
         """清除失效预览并在原位置说明原因。"""

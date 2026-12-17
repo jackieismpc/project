@@ -201,7 +201,7 @@ class ConsumableDialog(QDialog):
             self._show_error(describe_auth_error(err))
             return
         except ServiceError as err:
-            self._show_error(str(err))
+            self._show_error(describe_service_error(err))
             return
         if code.kind is not None:
             idx = self.kind_combo.findData(code.kind.value)

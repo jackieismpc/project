@@ -131,9 +131,8 @@ class MainWindow(QMainWindow):
         self.idle.idle.connect(self.lock_screen)
         self._permission_snapshot: object = None
         self._permission_timer = QTimer(self)
-        self._permission_timer.setInterval(500)
+        self._permission_timer.setInterval(5000)
         self._permission_timer.timeout.connect(self._sync_permissions)
-        self._permission_timer.start()
 
         self._stack = QStackedWidget()
         self.setCentralWidget(self._stack)
@@ -275,6 +274,7 @@ class MainWindow(QMainWindow):
         if session.must_change_password and not self._force_password_change(session):
             return
         self.idle.start()
+        self._permission_timer.start()
         self._services.instrument.start()
 
     def _force_password_change(self, session: Session) -> bool:
@@ -379,8 +379,12 @@ class MainWindow(QMainWindow):
             return False
         session = self._session
         if session is not None:
-            self._services.auth.logout(session)
+            try:
+                self._services.auth.logout(session)
+            except Exception:
+                _log.exception("退出登录写库失败，继续清理本地会话")
         self._session = None
+        self._permission_timer.stop()
         self.idle.stop()
         self._drop_pages()
         app = QApplication.instance()
@@ -405,7 +409,10 @@ class MainWindow(QMainWindow):
         modal = QApplication.activeModalWidget()
         if modal is not None:
             modal.close()
-        self._services.auth.lock(session)
+        try:
+            self._services.auth.lock(session)
+        except Exception:
+            _log.exception("锁屏写库失败，继续锁定界面")
         self.idle.stop()
         user = session.user
         self.lock_page.set_mode(
@@ -493,6 +500,7 @@ class MainWindow(QMainWindow):
             _log.info("打开页面 route=%s", key)
             return True
         page = self._pages.get(key)
+        created = page is None
         if page is None:
             page = self._create_page(route)
             self._pages[key] = page
@@ -514,16 +522,16 @@ class MainWindow(QMainWindow):
             | UsersPage
             | SettingsPage
         )
-        if isinstance(page, RecordsPage):
+        if isinstance(page, RecordsPage) and not created:
             page.show_history()
         if isinstance(page, SettingsPage) and key == self._current_route and page.is_dirty():
             pass
-        elif isinstance(page, refreshable):
+        elif isinstance(page, refreshable) and not created:
             page.refresh()
         elif isinstance(page, MonitorPage):
             if page.experiment_id is None:
                 page.open_experiment(None)
-            else:
+            elif not created:
                 page.reload()
         self.setWindowTitle(self._window_title())
         _log.info("打开页面 route=%s", key)
@@ -725,8 +733,9 @@ class MainWindow(QMainWindow):
 
     def _drop_pages(self) -> None:
         for page in self._pages.values():
-            if isinstance(page, MonitorPage | TubeDetailPage | SettingsPage):
-                page.shutdown()
+            shutdown_fn = getattr(page, "shutdown", None)
+            if callable(shutdown_fn):
+                shutdown_fn()
             self.page_stack.removeWidget(page)
             page.deleteLater()
         self._pages.clear()

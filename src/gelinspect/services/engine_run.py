@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, wait
@@ -372,6 +373,7 @@ class EngineRun:
         self._fault_kinds: set[FaultKind] = set()
         self._fault_reason: str | None = None
         self._device_problem: str | None = None
+        self._disconnect_streak = 0
         self._door_open = False
         self._video_down_since: float | None = None
         self._excursion_since: float | None = None
@@ -639,6 +641,15 @@ class EngineRun:
 
     def _prepare(self) -> None:
         self._check_cancelled()
+        from gelinspect.services.disk_guard import ensure_disk_space
+
+        disk = ensure_disk_space(self._pipeline.data_dir)
+        if disk is not None and disk.warning:
+            self._emit_alert(
+                AlertCode.DISK_LOW,
+                AlertLevel.WARNING,
+                "磁盘可用空间偏低（低于 500 MB），请尽快清理磁盘",
+            )
         self._device.connect()
         self._device_connected = True
         status = self._read_status()
@@ -1486,6 +1497,12 @@ class EngineRun:
         self._refresh_snapshot()
 
     def _check_device(self, status: DeviceStatus) -> None:
+        if not status.connected and not status.faults:
+            self._disconnect_streak += 1
+            if self._disconnect_streak < 2:
+                return
+        else:
+            self._disconnect_streak = 0
         problem = self._device_fault_text(status)
         if problem == self._device_problem:
             return
@@ -1734,6 +1751,7 @@ class EngineRun:
         self._fault_kinds.clear()
         self._fault_reason = None
         self._device_problem = None
+        self._disconnect_streak = 0
         self._video_down_since = None
         self._excursion_since = None
         self._temperature_faulted = False
@@ -2066,6 +2084,7 @@ class EngineRun:
                         AlertLevel.WARNING,
                         "数据库被其他操作占用，正在等待写入",
                     )
+                time.sleep(0.05)
 
     def _audit_event(
         self, action: AuditAction, detail: str, *, user: User | None = None

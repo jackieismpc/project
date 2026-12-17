@@ -42,6 +42,11 @@ class ReplayPlayer(QWidget):
         self._clip: VideoClip | None = None
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._advance)
+        self._seek_timer = QTimer(self)
+        self._seek_timer.setSingleShot(True)
+        self._seek_timer.setInterval(50)
+        self._seek_timer.timeout.connect(self._flush_seek)
+        self._pending_seek: int | None = None
         self._updating = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -154,7 +159,11 @@ class ReplayPlayer(QWidget):
         if clip is None:
             return False
         index = clip.position
-        frame = clip.read_next()
+        try:
+            frame = clip.read_next()
+        except Exception:
+            self.pause()
+            return False
         if frame is None:
             return False
         self.view.set_image(bgr_to_qimage(frame))
@@ -168,7 +177,27 @@ class ReplayPlayer(QWidget):
         clip = self._clip
         if self._updating or clip is None:
             return
-        clip.seek(value)
+        if self.slider.isSliderDown():
+            self._pending_seek = value
+            if not self._seek_timer.isActive():
+                self._seek_timer.start()
+            return
+        self._seek_to(value)
+
+    def _flush_seek(self) -> None:
+        value, self._pending_seek = self._pending_seek, None
+        if value is not None:
+            self._seek_to(value)
+
+    def _seek_to(self, value: int) -> None:
+        clip = self._clip
+        if clip is None:
+            return
+        try:
+            clip.seek(value)
+        except Exception:
+            self.pause()
+            return
         self._show_next()
 
     def _sync_controls(self) -> None:
@@ -207,3 +236,8 @@ class ReplayPlayer(QWidget):
         """
         self.pause()
         super().hideEvent(event)  # type: ignore[arg-type]
+
+    def closeEvent(self, event: object) -> None:  # noqa: N802
+        """关闭时释放视频解码句柄。"""
+        self.unload()
+        super().closeEvent(event)  # type: ignore[arg-type]

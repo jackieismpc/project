@@ -147,11 +147,7 @@ def _result_row(
     experiment_id: str, result: TubeResult, paths: MediaPaths | None = None
 ) -> TubeResultRow:
     """领域单管结果转 ORM 行；特征里的媒体路径按数据目录存成相对路径。"""
-    features = (
-        dict(result.features)
-        if paths is None
-        else paths.normalize_features(result.features)
-    )
+    features = dict(result.features) if paths is None else paths.normalize_features(result.features)
     return TubeResultRow(
         experiment_id=experiment_id,
         tube_no=result.tube_no,
@@ -711,3 +707,104 @@ class SqlExperimentRepository(ExperimentRepository):
                 for row, count in rows
             )
         return Page(items=items, total=total, request=page)
+
+    def distinct_batch_options(
+        self,
+    ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+        """轻量返回历史记录筛选用的去重批号集合 ``(样品, 鲎试剂, 缓冲液/水, 内毒素)``。"""
+        with self._sessions() as session:
+            sample_rows = session.execute(
+                select(TubeAssignmentRow.sample_batch_no)
+                .where(
+                    TubeAssignmentRow.sample_batch_no.is_not(None),
+                    TubeAssignmentRow.sample_batch_no != "",
+                )
+                .distinct()
+            ).scalars()
+            reagent_rows = session.execute(
+                select(ReagentBatchRow.kind, ReagentBatchRow.batch_no)
+                .where(ReagentBatchRow.batch_no != "")
+                .distinct()
+            ).all()
+        samples = tuple(sorted(str(v) for v in sample_rows if v))
+        lal: set[str] = set()
+        water: set[str] = set()
+        endotoxin: set[str] = set()
+        for kind_str, batch_no in reagent_rows:
+            if kind_str == ReagentKind.LAL_REAGENT.value:
+                lal.add(str(batch_no))
+            elif kind_str == ReagentKind.WATER.value:
+                water.add(str(batch_no))
+            elif kind_str == ReagentKind.ENDOTOXIN.value:
+                endotoxin.add(str(batch_no))
+        return samples, tuple(sorted(lal)), tuple(sorted(water)), tuple(sorted(endotoxin))
+
+    def report_list_batches(
+        self, experiment_ids: Sequence[str]
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, dict[ReagentKind, str]]]:
+        """批量查询指定试验的样品批号与试剂批号（按种类），避免 N+1。"""
+        ids = list(dict.fromkeys(experiment_ids))
+        if not ids:
+            return {}, {}
+        samples_map: dict[str, set[str]] = {}
+        reagents_map: dict[str, dict[ReagentKind, str]] = {}
+        with self._sessions() as session:
+            for exp_id, batch_no in session.execute(
+                select(TubeAssignmentRow.experiment_id, TubeAssignmentRow.sample_batch_no).where(
+                    TubeAssignmentRow.experiment_id.in_(ids),
+                    TubeAssignmentRow.sample_batch_no.is_not(None),
+                    TubeAssignmentRow.sample_batch_no != "",
+                )
+            ).all():
+                samples_map.setdefault(str(exp_id), set()).add(str(batch_no))
+            for exp_id, kind_str, batch_no in session.execute(
+                select(
+                    ReagentBatchRow.experiment_id,
+                    ReagentBatchRow.kind,
+                    ReagentBatchRow.batch_no,
+                )
+                .where(ReagentBatchRow.experiment_id.in_(ids))
+                .order_by(ReagentBatchRow.position)
+            ).all():
+                try:
+                    kind = ReagentKind(kind_str)
+                except ValueError:
+                    continue
+                reagents_map.setdefault(str(exp_id), {}).setdefault(kind, str(batch_no))
+        return (
+            {exp_id: tuple(sorted(vals)) for exp_id, vals in samples_map.items()},
+            reagents_map,
+        )
+
+    def tube_result_counts(
+        self, experiment_ids: Sequence[str]
+    ) -> dict[str, tuple[int, int, int, int]]:
+        """批量统计指定试验的 ``(阳性数, 阴性数, 待复核数, 总结果数)``，避免 N+1。"""
+        ids = list(dict.fromkeys(experiment_ids))
+        if not ids:
+            return {}
+        counts: dict[str, list[int]] = {exp_id: [0, 0, 0, 0] for exp_id in ids}
+        with self._sessions() as session:
+            rows = session.execute(
+                select(
+                    TubeResultRow.experiment_id,
+                    TubeResultRow.auto_interpretation,
+                    TubeResultRow.reviewed_interpretation,
+                    TubeResultRow.review_status,
+                ).where(TubeResultRow.experiment_id.in_(ids))
+            ).all()
+        pos_val = Interpretation.POSITIVE.value
+        neg_val = Interpretation.NEGATIVE.value
+        pend_interp = Interpretation.PENDING_REVIEW.value
+        pend_status = ReviewStatus.PENDING.value
+        for exp_id, auto_interp, rev_interp, rev_status in rows:
+            bucket = counts[str(exp_id)]
+            final = rev_interp or auto_interp
+            if final == pos_val:
+                bucket[0] += 1
+            elif final == neg_val:
+                bucket[1] += 1
+            if rev_status == pend_status or final == pend_interp:
+                bucket[2] += 1
+            bucket[3] += 1
+        return {exp_id: (b[0], b[1], b[2], b[3]) for exp_id, b in counts.items()}

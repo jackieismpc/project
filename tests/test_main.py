@@ -481,8 +481,9 @@ def test_error_dialog_is_built_with_details_and_log_path(qapp: QApplication) -> 
     from gelinspect.ui.widgets.dialog import ErrorDialog
 
     dialog = ErrorDialog("标题", "说明", details="Traceback…", log_path="/x/gelinspect.log")
-    assert dialog.details_view is not None and "Traceback" in dialog.details_view.toPlainText()
-    assert any("/x/gelinspect.log" in label.text() for label in dialog.findChildren(QLabel))
+    assert dialog.details_view is None
+    assert not any("/x/gelinspect.log" in label.text() for label in dialog.findChildren(QLabel))
+    assert any("系统日志" in label.text() for label in dialog.findChildren(QLabel))
     assert dialog.close_button.text() == "关闭"
 
 

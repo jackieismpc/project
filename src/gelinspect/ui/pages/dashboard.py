@@ -258,7 +258,9 @@ class DashboardPage(QWidget):
             self.navigationRequested.emit("monitor")
 
     def request_running_refresh(self) -> None:
-        """孔和倒计时事件很密：合并成每 250 ms 最多一次的刷新。"""
+        """孔和倒计时事件很密：合并成每 250 ms 最多一次的刷新；不可见时跳过。"""
+        if not self.isVisible():
+            return
         if not self._timer.isActive():
             self._timer.start()
 
@@ -276,11 +278,13 @@ class DashboardPage(QWidget):
 
     @Slot(object)
     def on_state_changed(self, _event: object) -> None:
-        """试验状态变化：整页刷新。
+        """试验状态变化：整页刷新（页面不可见时延后至切回页面时刷新）。
 
         Args:
             _event: 事件，不使用。
         """
+        if not self.isVisible():
+            return
         self.refresh()
 
     def _refresh_running(self) -> None:
@@ -288,10 +292,11 @@ class DashboardPage(QWidget):
             return
         try:
             self._running = self._services.dashboard.running(self._session)
-        except AuthError:
+        except Exception:
             self._running = None
         self._render_running()
 
+    @Slot(object)
     def on_instrument(self, status: InstrumentStatus) -> None:
         """收到仪器状态（空闲时的探测结果）。
 
@@ -303,6 +308,7 @@ class DashboardPage(QWidget):
             self._push(status.temperature_c)
         self._render_temperature()
 
+    @Slot(object)
     def on_temperature(self, event: TemperatureChanged) -> None:
         """收到试验期间的温度读数。
 
@@ -487,3 +493,7 @@ class DashboardPage(QWidget):
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()
+
+    def shutdown(self) -> None:
+        """停止合并刷新定时器。"""
+        self._timer.stop()

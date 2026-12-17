@@ -148,6 +148,20 @@ class SqlUserRepository(UserRepository):
             rows = session.execute(select(UserRow).order_by(UserRow.username)).scalars()
             return [_to_user(row) for row in rows]
 
+    def list_all_credentials(self) -> list[UserCredentials]:
+        """一次查询返回全部用户及其登录校验信息，按登录名排序。"""
+        with self._sessions() as session:
+            rows = session.execute(select(UserRow).order_by(UserRow.username)).scalars()
+            return [
+                UserCredentials(
+                    user=_to_user(row),
+                    password_hash=row.password_hash,
+                    must_change_password=row.must_change_password,
+                    password_changed_at=row.password_changed_at or row.created_at,
+                )
+                for row in rows
+            ]
+
     def update(self, user: User) -> None:
         """更新显示名称、角色和启用状态。
 

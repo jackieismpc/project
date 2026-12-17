@@ -102,3 +102,7 @@ class RecordsPage(QWidget):
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()
+
+    def shutdown(self) -> None:
+        """释放子页面的后台任务。"""
+        self.history_page.shutdown()

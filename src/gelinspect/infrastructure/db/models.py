@@ -184,7 +184,10 @@ class ReagentBatchRow(Base):
     """试剂批次表，记录试验使用的批次快照。``position`` 保留录入顺序。"""
 
     __tablename__ = "reagent_batches"
-    __table_args__ = (Index("ix_reagent_batches_batch_no", "batch_no"),)
+    __table_args__ = (
+        Index("ix_reagent_batches_batch_no", "batch_no"),
+        Index("ix_reagent_batches_kind_batch_no", "kind", "batch_no"),
+    )
 
     experiment_id: Mapped[str] = mapped_column(
         ForeignKey("experiments.experiment_id", ondelete="CASCADE"), primary_key=True
@@ -231,6 +234,7 @@ class ConsumableRow(Base):
     __table_args__ = (
         UniqueConstraint("kind", "batch_no", name="uq_consumables_kind_batch"),
         Index("ix_consumables_kind_updated", "kind", "updated_at"),
+        Index("ix_consumables_updated_at", "updated_at"),
     )
 
     consumable_id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -331,7 +335,10 @@ class ReportRow(Base):
     """报告记录表。"""
 
     __tablename__ = "reports"
-    __table_args__ = (Index("ix_reports_experiment_id", "experiment_id"),)
+    __table_args__ = (
+        Index("ix_reports_experiment_id", "experiment_id"),
+        Index("ix_reports_scope_created_at", "scope", "created_at"),
+    )
 
     report_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     experiment_id: Mapped[str | None] = mapped_column(

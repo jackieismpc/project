@@ -7,6 +7,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import faulthandler
+import io
 import logging
 import os
 import sys
@@ -23,11 +26,17 @@ from PySide6.QtCore import QtMsgType, qInstallMessageHandler
 LOG_FILE_NAME = "gelinspect.log"
 """日志文件名。"""
 
+FAULTHANDLER_LOG_NAME = "faulthandler.log"
+"""原生 C/C++ 崩溃堆栈文件名。"""
+
 MAX_LOG_BYTES = 1_000_000
 """单个日志文件上限。"""
 
 BACKUP_COUNT = 5
-"""兼容标准handler属性；归档不按份数自动删除。"""
+"""兼容标准 handler 属性。"""
+
+MAX_ARCHIVE_FILES = 50
+"""滚动归档日志最大保留份数（约 50 MB 上限，防止长期运行写满磁盘）。"""
 
 _FORMAT = (
     "%(asctime)s %(levelname)-8s run=%(run_id)s thread=%(threadName)s logger=%(name)s: %(message)s"
@@ -43,6 +52,10 @@ _crash_reporter: CrashReporter | None = None
 _log_path: Path | None = None
 _previous_qt_handler: object = None
 _qt_handler_installed = False
+_previous_excepthook: object = None
+_previous_thread_excepthook: object = None
+_hooks_installed = False
+_fault_stream: io.TextIOWrapper | None = None
 _run_id = ""
 
 
@@ -64,7 +77,7 @@ def current_run_id() -> str:
 
 
 class _ArchiveRotatingFileHandler(RotatingFileHandler):
-    """按容量切分日志并永久保留归档文件。"""
+    """按容量切分日志并保留最近 ``MAX_ARCHIVE_FILES`` 份归档文件。"""
 
     def doRollover(self) -> None:  # noqa: N802
         if self.stream is not None:
@@ -79,25 +92,61 @@ class _ArchiveRotatingFileHandler(RotatingFileHandler):
                 destination = source.with_name(f"{source.name}.{stamp}-{suffix}")
                 suffix += 1
             os.replace(source, destination)
+            self._prune_archives(source)
         if not self.delay:
             self.stream = self._open()
 
+    @staticmethod
+    def _prune_archives(source: Path) -> None:
+        archives = sorted(source.parent.glob(f"{source.name}.*"))
+        excess = len(archives) - MAX_ARCHIVE_FILES
+        for old in archives[: max(excess, 0)]:
+            with contextlib.suppress(OSError):
+                old.unlink(missing_ok=True)
+
 
 class _DailyDiagnosticHandler(logging.Handler):
-    """按记录本地日期追加独立诊断日志，不自动删除。"""
+    """按记录本地日期追加独立诊断日志；按日期复用文件句柄，减少频繁开关开销。"""
 
     def __init__(self, directory: Path) -> None:
         super().__init__()
         self.directory = directory
         self.directory.mkdir(parents=True, exist_ok=True)
+        self._current_day: str | None = None
+        self._stream: io.TextIOWrapper | None = None
+
+    def _stream_for(self, day: str) -> io.TextIOWrapper:
+        if self._stream is not None and not self._stream.closed and self._current_day == day:
+            return self._stream
+        self._close_stream()
+        self._stream = (self.directory / f"{day}.log").open("a", encoding="utf-8")
+        self._current_day = day
+        return self._stream
+
+    def _close_stream(self) -> None:
+        if self._stream is not None:
+            with contextlib.suppress(OSError):
+                self._stream.close()
+            self._stream = None
+            self._current_day = None
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
             day = datetime.fromtimestamp(record.created).strftime("%Y-%m-%d")
-            with (self.directory / f"{day}.log").open("a", encoding="utf-8") as stream:
-                stream.write(self.format(record) + "\n")
+            stream = self._stream_for(day)
+            stream.write(self.format(record) + "\n")
+            stream.flush()
         except Exception:
+            self._close_stream()
             self.handleError(record)
+
+    def close(self) -> None:
+        self.acquire()
+        try:
+            self._close_stream()
+            super().close()
+        finally:
+            self.release()
 
 
 def _qt_message(kind: QtMsgType, _context: object, message: str) -> None:
@@ -109,6 +158,10 @@ def _qt_message(kind: QtMsgType, _context: object, message: str) -> None:
         QtMsgType.QtFatalMsg: logging.CRITICAL,
     }
     logging.getLogger("gelinspect.qt").log(levels.get(kind, logging.WARNING), "%s", message)
+    if kind is QtMsgType.QtFatalMsg:
+        for handler in logging.getLogger().handlers:
+            with contextlib.suppress(Exception):
+                handler.flush()
 
 
 def configure_logging(
@@ -155,13 +208,41 @@ def configure_logging(
         _qt_handler_installed = True
     if root.level == logging.NOTSET or root.level > level:
         root.setLevel(level)
+    _enable_faulthandler(log_dir / FAULTHANDLER_LOG_NAME)
     _log_path = path
     return path
 
 
+def _enable_faulthandler(path: Path) -> None:
+    """启用原生 C/C++ 崩溃堆栈记录（PySide6 / OpenCV / ONNX / 相机 SDK）。"""
+    global _fault_stream
+    _disable_faulthandler()
+    try:
+        stream = path.open("a", encoding="utf-8")
+        faulthandler.enable(file=stream, all_threads=True)
+        _fault_stream = stream
+    except (OSError, RuntimeError, ValueError):
+        _fault_stream = None
+
+
+def _disable_faulthandler() -> None:
+    global _fault_stream
+    if _fault_stream is None:
+        return
+    try:
+        if faulthandler.is_enabled():
+            faulthandler.disable()
+    except Exception:
+        pass
+    with contextlib.suppress(OSError):
+        _fault_stream.close()
+    _fault_stream = None
+
+
 def shutdown_logging() -> None:
-    """移除并关闭本模块安装的文件处理器，释放日志文件。"""
+    """移除并关闭本模块安装的文件处理器，恢复全局钩子并释放日志文件。"""
     global _previous_qt_handler, _qt_handler_installed
+    global _crash_reporter, _hooks_installed, _previous_excepthook, _previous_thread_excepthook
     root = logging.getLogger()
     for handler in list(root.handlers):
         if getattr(handler, "name", None) in (_HANDLER_TAG, _DAILY_HANDLER_TAG):
@@ -171,6 +252,16 @@ def shutdown_logging() -> None:
         qInstallMessageHandler(_previous_qt_handler)  # type: ignore[arg-type]
         _previous_qt_handler = None
         _qt_handler_installed = False
+    if _hooks_installed:
+        if _previous_excepthook is not None:
+            sys.excepthook = _previous_excepthook  # type: ignore[assignment]
+        if _previous_thread_excepthook is not None:
+            threading.excepthook = _previous_thread_excepthook  # type: ignore[assignment]
+        _previous_excepthook = None
+        _previous_thread_excepthook = None
+        _hooks_installed = False
+    _crash_reporter = None
+    _disable_faulthandler()
 
 
 def install_exception_hooks(reporter: CrashReporter | None = None) -> None:
@@ -181,8 +272,12 @@ def install_exception_hooks(reporter: CrashReporter | None = None) -> None:
     Args:
         reporter: 提示用户的回调，在抛出异常的线程上调用；回调自己要保证线程安全。
     """
-    global _crash_reporter
+    global _crash_reporter, _hooks_installed, _previous_excepthook, _previous_thread_excepthook
     _crash_reporter = reporter
+    if not _hooks_installed:
+        _previous_excepthook = sys.excepthook
+        _previous_thread_excepthook = threading.excepthook
+        _hooks_installed = True
     sys.excepthook = _handle_exception
     threading.excepthook = _handle_thread_exception
 

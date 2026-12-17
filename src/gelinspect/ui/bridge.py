@@ -77,7 +77,7 @@ class VideoSource(Protocol):
 
 
 def preview_to_image(frame: PreviewFrame) -> QImage:
-    """把预览帧（BGR）转成独立持有数据的 QImage，可在任何线程调用。
+    """把预览帧（BGR）在工作线程转成 32 位 RGB32 QImage，避免 Qt 主线程每帧做 24→32 位转换。
 
     Args:
         frame: 预览帧。
@@ -85,9 +85,11 @@ def preview_to_image(frame: PreviewFrame) -> QImage:
     Returns:
         拷贝了像素的 QImage（不引用 numpy 缓冲）。
     """
-    data = np.ascontiguousarray(frame.image)
-    height, width = data.shape[:2]
-    return QImage(data.data, width, height, width * 3, QImage.Format.Format_BGR888).copy()
+    import cv2
+
+    bgra = np.ascontiguousarray(cv2.cvtColor(frame.image, cv2.COLOR_BGR2BGRA))
+    height, width = bgra.shape[:2]
+    return QImage(bgra.data, width, height, width * 4, QImage.Format.Format_RGB32).copy()
 
 
 class EngineBridge(QObject):
@@ -148,6 +150,7 @@ class EngineBridge(QObject):
         self._instrument = instrument
         self._video = video
         self._closed = False
+        self._preview_enabled = True
         self._preview_lock = threading.Lock()
         self._latest_preview: QImage | None = None
         self._preview_queued = False
@@ -192,6 +195,13 @@ class EngineBridge(QObject):
             except RuntimeError:
                 return
 
+    def set_preview_enabled(self, enabled: bool) -> None:
+        """按画面可见性开关预览帧拷贝与主线程投递，不可见时直接短路节省 CPU。"""
+        self._preview_enabled = enabled
+        if not enabled:
+            with self._preview_lock:
+                self._latest_preview = None
+
     def handle_preview(self, frame: PreviewFrame) -> None:
         """预览帧回调，可在任意线程调用。
 
@@ -201,7 +211,7 @@ class EngineBridge(QObject):
         Args:
             frame: 预览帧。
         """
-        if self._closed:
+        if self._closed or not self._preview_enabled:
             return
         image = preview_to_image(frame)
         with self._preview_lock:

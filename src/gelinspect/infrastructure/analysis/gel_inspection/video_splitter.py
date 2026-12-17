@@ -40,6 +40,7 @@ def read_video_frames(video_path: Path):
         except Exception:
             scratch_link = None
     if not cap.isOpened():
+        cap.release()
         if scratch_link is not None:
             from gelinspect.infrastructure.video._ascii_path import cleanup_ascii_link
 

@@ -410,13 +410,11 @@ class HistoryPage(QWidget):
         if self._session is None or not self._session.can(Permission.REPORT_VIEW):
             return
         try:
-            items = self._services.reports.report_list(self._session)
+            sample_vals, lal_vals, water_vals, endo_vals = (
+                self._services.reports.batch_filter_options(self._session)
+            )
         except (AuthError, ServiceError):
             return
-        sample_vals = sorted({v for item in items for v in item.sample_batch_nos if v})
-        lal_vals = sorted({item.lal_batch_no for item in items if item.lal_batch_no})
-        water_vals = sorted({item.water_batch_no for item in items if item.water_batch_no})
-        endo_vals = sorted({item.endotoxin_batch_no for item in items if item.endotoxin_batch_no})
         for box, values in (
             (self.sample_filter, sample_vals),
             (self.lal_filter, lal_vals),
@@ -532,15 +530,12 @@ class HistoryPage(QWidget):
             return
         try:
             result = self._services.reports.verify_imported_file(self._session, Path(filename))
-        except (AuthError, ServiceError) as error:
+        except Exception as error:
+            from gelinspect.ui.labels import describe_error
+
             self._import_verification = None
-            text = (
-                describe_auth_error(error)
-                if isinstance(error, AuthError)
-                else describe_service_error(error)
-            )
             self.import_result.set_role("danger")
-            self.import_result.setText(text)
+            self.import_result.setText(describe_error(error))
             self.import_open.setVisible(False)
             self.import_card.setVisible(True)
             return
@@ -555,7 +550,7 @@ class HistoryPage(QWidget):
             "external": self.tr("数字签名有效，但不是本系统已知报告。"),
         }.get(status, self.tr("无法确认 PDF 状态，请检查文件权限并联系后台检查。"))
         self.import_result.set_role("ok" if status in ("valid", "external") else "danger")
-        self.import_result.setText(f"{status_text}\n{result.message}")
+        self.import_result.setText(status_text)
         self.import_open.setVisible(bool(result.experiment_id and status == "valid"))
         self.import_card.setVisible(True)
         if status == "valid" and result.experiment_id:
@@ -583,11 +578,11 @@ class HistoryPage(QWidget):
         if not selected:
             Toast.show_message(self.window(), self.tr("请先选择要导出的实验。"), ToastKind.WARNING)
             return
-        selected_ids = {
+        selected_ids = [
             self._items[row].experiment_id for row in selected if 0 <= row < len(self._items)
-        }
+        ]
         try:
-            candidates = self._services.reports.report_list(session)
+            records = self._services.reports.latest_signed_reports(session, selected_ids)
         except (AuthError, ServiceError) as error:
             text = (
                 describe_auth_error(error)
@@ -596,11 +591,6 @@ class HistoryPage(QWidget):
             )
             Toast.show_message(self.window(), text, ToastKind.WARNING)
             return
-        records = [
-            item.latest_report
-            for item in candidates
-            if item.experiment_id in selected_ids and item.latest_report is not None
-        ]
         if not records:
             Toast.show_message(
                 self.window(), self.tr("所选实验没有已签署报告可导出。"), ToastKind.WARNING
@@ -699,13 +689,10 @@ class HistoryPage(QWidget):
         self.exportFinished.emit(text)
 
     def _export_failed(self, error: Exception) -> None:
+        from gelinspect.ui.labels import describe_error
+
         self._export_busy = False
-        if isinstance(error, ServiceError):
-            text = describe_service_error(error)
-        elif isinstance(error, AuthError):
-            text = describe_auth_error(error)
-        else:
-            text = self.tr("导出失败：{reason}").format(reason=str(error))
+        text = describe_error(error)
         Toast.show_message(self.window(), text, ToastKind.WARNING)
         self._update_buttons()
         self.exportFinished.emit(text)
@@ -791,3 +778,8 @@ class HistoryPage(QWidget):
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()
+
+    def shutdown(self) -> None:
+        """取消在途后台导出/查询并等待线程池退出。"""
+        self._runner.cancel()
+        self._runner.wait(5000)

@@ -69,6 +69,7 @@ class ServiceErrorCode(StrEnum):
     SETTINGS_PREVIEW_FAILED = "settings_preview_failed"
     LIMITS_INVALID = "limits_invalid"
     AUDIT_QUERY_INVALID = "audit_query_invalid"
+    DISK_SPACE_LOW = "disk_space_low"
     INVALID_INPUT = "invalid_input"
 
 

@@ -90,15 +90,15 @@ def _copy_bgr(
         raise VideoDisconnectedError("海康相机返回空图像缓冲")
 
     if pixel_type == PIXEL_TYPE_BGR8_PACKED:
-        raw = ctypes.string_at(buf_addr, width * height * 3)
-        return np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 3)).copy()
+        view = np.ctypeslib.as_array((ctypes.c_uint8 * (width * height * 3)).from_address(buf_addr))
+        return np.array(view.reshape((height, width, 3)), dtype=np.uint8, copy=True)
     if pixel_type == PIXEL_TYPE_MONO8:
-        raw = ctypes.string_at(buf_addr, width * height)
-        gray = np.frombuffer(raw, dtype=np.uint8).reshape((height, width))
+        view = np.ctypeslib.as_array((ctypes.c_uint8 * (width * height)).from_address(buf_addr))
+        gray = view.reshape((height, width))
         return np.asarray(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), dtype=np.uint8)
     if pixel_type == PIXEL_TYPE_RGB8_PACKED:
-        raw = ctypes.string_at(buf_addr, width * height * 3)
-        rgb = np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 3))
+        view = np.ctypeslib.as_array((ctypes.c_uint8 * (width * height * 3)).from_address(buf_addr))
+        rgb = view.reshape((height, width, 3))
         return np.asarray(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), dtype=np.uint8)
     return np.asarray(lib.convert_to_bgr8(handle, frame_out), dtype=np.uint8)
 

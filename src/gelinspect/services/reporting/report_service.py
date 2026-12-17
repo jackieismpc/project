@@ -360,10 +360,25 @@ class ReportService:
         from gelinspect.services.reporting.keystore import certificate_subject
 
         self._auth.authorize(session, Permission.REPORT_VIEW)
+        cert_path = getattr(self._keystore, "certificate_path", None)
+        mtime = None
+        if isinstance(cert_path, Path):
+            try:
+                mtime = cert_path.stat().st_mtime_ns
+            except OSError:
+                mtime = None
+        cached: tuple[int | None, tuple[str, str] | None] | None = getattr(
+            self, "_cert_info_cache", None
+        )
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
         certificate = self._keystore.trusted_certificate()
         if certificate is None:
+            self._cert_info_cache: tuple[int | None, tuple[str, str] | None] = (mtime, None)
             return None
-        return certificate_subject(certificate), certificate_fingerprint(certificate)
+        info = (certificate_subject(certificate), certificate_fingerprint(certificate))
+        self._cert_info_cache = (mtime, info)
+        return info
 
     def report_experiments(
         self, session: Session | None, limit: int | None = 200
@@ -406,46 +421,48 @@ class ReportService:
     def report_list(
         self, session: Session | None, limit: int | None = None
     ) -> tuple[ReportListItem, ...]:
-        """返回报告中心所需的实验及批号筛选字段。"""
+        """返回报告中心所需的实验及批号筛选字段（批量查询，O(1) SQL）。"""
         self._auth.authorize(session, Permission.REPORT_VIEW)
+        summaries = self.report_experiments(session, limit)
+        if not summaries:
+            return ()
+        exp_ids = [s.experiment_id for s in summaries]
+        samples_map, reagents_map = self._storage.experiments.report_list_batches(exp_ids)
+        signed_map = self._storage.reports.latest_signed_for_experiments(exp_ids)
         items: list[ReportListItem] = []
-        for summary in self.report_experiments(session, limit):
-            experiment = self._load(summary.experiment_id)
+        for summary in summaries:
+            reagents = reagents_map.get(summary.experiment_id, {})
             items.append(
                 ReportListItem(
-                    experiment_id=experiment.experiment_id,
-                    experiment_type=experiment.experiment_type.value,
-                    created_at=experiment.created_at,
-                    state=experiment.state,
-                    sample_batch_nos=tuple(
-                        sorted(
-                            {a.sample.batch_no for a in experiment.assignments if a.sample.batch_no}
-                        )
-                    ),
-                    lal_batch_no=next(
-                        (
-                            r.batch_no
-                            for r in experiment.reagents
-                            if r.kind is ReagentKind.LAL_REAGENT
-                        ),
-                        None,
-                    ),
-                    endotoxin_batch_no=next(
-                        (
-                            r.batch_no
-                            for r in experiment.reagents
-                            if r.kind is ReagentKind.ENDOTOXIN
-                        ),
-                        None,
-                    ),
-                    water_batch_no=next(
-                        (r.batch_no for r in experiment.reagents if r.kind is ReagentKind.WATER),
-                        None,
-                    ),
-                    latest_report=self._latest_signed(experiment.experiment_id),
+                    experiment_id=summary.experiment_id,
+                    experiment_type=summary.experiment_type.value,
+                    created_at=summary.created_at,
+                    state=summary.state,
+                    sample_batch_nos=samples_map.get(summary.experiment_id, ()),
+                    lal_batch_no=reagents.get(ReagentKind.LAL_REAGENT),
+                    endotoxin_batch_no=reagents.get(ReagentKind.ENDOTOXIN),
+                    water_batch_no=reagents.get(ReagentKind.WATER),
+                    latest_report=signed_map.get(summary.experiment_id),
                 )
             )
         return tuple(items)
+
+    def batch_filter_options(
+        self, session: Session | None
+    ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+        """轻量返回历史记录筛选用的去重批号选项 ``(样品, 鲎试剂, 缓冲液/水, 内毒素)``。"""
+        self._auth.authorize(session, Permission.REPORT_VIEW)
+        return self._storage.experiments.distinct_batch_options()
+
+    def latest_signed_reports(
+        self, session: Session | None, experiment_ids: Sequence[str]
+    ) -> list[ReportRecord]:
+        """按给定实验标识批量查询最新一份未撤销的已签署报告。"""
+        self._auth.authorize(session, Permission.REPORT_VIEW)
+        if not experiment_ids:
+            return []
+        signed_map = self._storage.reports.latest_signed_for_experiments(experiment_ids)
+        return [signed_map[eid] for eid in experiment_ids if eid in signed_map]
 
     # ------------------------------------------------------------------ 预览
 

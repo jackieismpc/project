@@ -1966,26 +1966,35 @@ class NewExperimentPage(QWidget):
 
     @Slot(object)
     def _on_state_changed(self, event: StateChanged) -> None:
-        if (
-            self._starting
-            and event.experiment_id == self._created_id
-            and event.current is ExperimentState.INCUBATING
-        ):
+        if not self._starting or event.experiment_id != self._created_id:
+            return
+        if event.current is ExperimentState.INCUBATING:
             experiment_id = event.experiment_id
             self._starting = False
             self._created_id = None
             self.reset()
             self.started.emit(experiment_id)
+        elif event.current in (ExperimentState.FAULTED, ExperimentState.STOPPED):
+            self._starting = False
+            self._start_error = self.tr("实验启动异常，请检查设备状态后重试")
+            self._render()
 
     @Slot(object)
     def _on_alert(self, alert: EngineAlert) -> None:
-        if (
-            self._starting
-            and alert.experiment_id == self._created_id
-            and alert.code in (AlertCode.START_FAILED, AlertCode.START_CANCELLED)
+        if not self._starting or alert.experiment_id != self._created_id:
+            return
+        if alert.code in (AlertCode.START_FAILED, AlertCode.START_CANCELLED) or (
+            alert.level.value == "error"
         ):
+            from gelinspect.ui.labels import describe_alert
+
             self._starting = False
-            self._start_error = alert.message
+            self._start_error = describe_alert(
+                alert.code,
+                alert.message,
+                alert.row_index,
+                closed=alert.level.value == "info",
+            )
             self._render()
 
     # ================================================================== 步骤切换
