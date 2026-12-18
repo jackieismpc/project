@@ -640,6 +640,10 @@
         <translation>Too many failed attempts. Locked, try again in {minutes} min.</translation>
     </message>
     <message>
+        <source>失败次数过多，账号已永久锁定，请联系管理员解除锁定</source>
+        <translation>Too many failed attempts. Account is permanently locked; contact an administrator to unlock it.</translation>
+    </message>
+    <message>
         <source>账号已停用，请联系管理员</source>
         <translation>This account is disabled. Contact an administrator.</translation>
     </message>
@@ -2243,6 +2247,10 @@
         <translation>Recording flip</translation>
     </message>
     <message>
+        <source>返回实时视频</source>
+        <translation>Back to Live Video</translation>
+    </message>
+    <message>
         <source>查看完整报告</source>
         <translation>View Full Report</translation>
     </message>
@@ -2703,6 +2711,14 @@
     <message>
         <source>请选择有效模板后再保存。</source>
         <translation>Choose a valid template before saving.</translation>
+    </message>
+    <message>
+        <source>保存模板失败</source>
+        <translation>Failed to Save Template</translation>
+    </message>
+    <message>
+        <source>复制模板失败</source>
+        <translation>Failed to Copy Template</translation>
     </message>
     <message>
         <source>孵育时间（0.1–1440 分钟）</source>
@@ -3878,6 +3894,14 @@
     <message>
         <source>查看实验数据</source>
         <translation>View Experiment Data</translation>
+    </message>
+    <message>
+        <source>上一页</source>
+        <translation>Previous</translation>
+    </message>
+    <message>
+        <source>下一页</source>
+        <translation>Next</translation>
     </message>
     <message>
         <source>签署并生成 PDF</source>
@@ -5730,6 +5754,14 @@ Correct the configuration file and restart the application.</translation>
         <translation>Disabled</translation>
     </message>
     <message>
+        <source>已锁定</source>
+        <translation>Locked</translation>
+    </message>
+    <message>
+        <source>暂时锁定</source>
+        <translation>Temporarily locked</translation>
+    </message>
+    <message>
         <source>使用中</source>
         <translation>Active</translation>
     </message>
@@ -5754,8 +5786,28 @@ Correct the configuration file and restart the application.</translation>
         <translation>Use Change password in the user menu for your own password</translation>
     </message>
     <message>
+        <source>仅对已锁定的账号可用</source>
+        <translation>Available only for locked accounts</translation>
+    </message>
+    <message>
         <source>仅可编辑本人的电子签名，不能修改他人签名</source>
         <translation>You can only edit your own electronic signature</translation>
+    </message>
+    <message>
+        <source>解除锁定？</source>
+        <translation>Unlock account?</translation>
+    </message>
+    <message>
+        <source>解除 {name} 的账号锁定？解除后该用户可重新登录。</source>
+        <translation>Unlock {name}? The user will be able to sign in again.</translation>
+    </message>
+    <message>
+        <source>解除锁定</source>
+        <translation>Unlock</translation>
+    </message>
+    <message>
+        <source>已解除 {name} 的锁定</source>
+        <translation>Unlocked {name}</translation>
     </message>
     <message>
         <source>已更新 {name} 的电子签名</source>
@@ -5970,6 +6022,10 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>没有这张图</source>
         <translation>No image</translation>
+    </message>
+    <message>
+        <source>图像读取失败</source>
+        <translation>Failed to load images</translation>
     </message>
     <message>
         <source>翻转前</source>

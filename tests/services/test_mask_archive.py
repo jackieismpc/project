@@ -222,3 +222,10 @@ def test_archive_cleans_up_and_reports_when_the_directory_is_unknown_or_unwritab
     with pytest.raises(MaskArchiveError, match="写盘失败"):
         archive_masks(_request(missing), _result(), now)
     assert not missing.exists()
+
+
+def test_read_mask_rejects_empty_file(tmp_path: Path) -> None:
+    empty = tmp_path / "empty.png"
+    empty.write_bytes(b"")
+    with pytest.raises(MaskArchiveError, match="无法解码掩码"):
+        read_mask(empty)

@@ -611,7 +611,11 @@ class HistoryPage(QWidget):
                 session, ids, Path(directory), password=password
             )
 
-        BatchExportDialog(records, export, parent=self).exec()
+        dialog = BatchExportDialog(records, export, parent=self)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     # ------------------------------------------------------------------ Excel 导出
 

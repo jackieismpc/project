@@ -28,7 +28,14 @@ def test_worker_stays_idle_when_disabled_and_retries_failure_then_tracks_changes
     calls: list[int] = []
     done = threading.Event()
 
-    def run(_context: AppContext, days: int, _now: object) -> None:
+    def run(
+        _context: AppContext,
+        days: int,
+        _now: object,
+        *,
+        stop_event: threading.Event | None = None,
+    ) -> None:
+        assert stop_event is not None
         calls.append(days)
         if len(calls) == 1:
             raise RuntimeError("temporary audit failure")
@@ -37,6 +44,7 @@ def test_worker_stays_idle_when_disabled_and_retries_failure_then_tracks_changes
 
     monkeypatch.setattr(retention_worker, "run_retention", run)
     worker = retention_worker.RetentionWorker(context, interval_s=0.02)
+    assert worker._thread.daemon is True
     worker.start()
     try:
         time.sleep(0.05)
@@ -46,7 +54,12 @@ def test_worker_stays_idle_when_disabled_and_retries_failure_then_tracks_changes
         while len(calls) < 2 and time.monotonic() < deadline:
             time.sleep(0.01)
         assert calls == [2, 2]
+        # 有试验在运行时必须跳过清理，试验结束后补跑
+        context.engine.active_experiment_id = "EXP-RUNNING"
         settings.retention_days = 3
+        time.sleep(0.06)
+        assert calls == [2, 2]
+        context.engine.active_experiment_id = None
         assert done.wait(3)
         assert calls == [2, 2, 3]
     finally:

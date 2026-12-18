@@ -81,9 +81,11 @@ class _RowThumb(QWidget):
         grid.addWidget(self.after_caption, 1, 1)
         layout.addLayout(grid)
         self.loaded = False
+        self._failed = False
 
     def show_thumbnails(self, thumbs: RowThumbnails) -> None:
         self.loaded = True
+        self._failed = False
         for view, image in ((self.before, thumbs.before), (self.after, thumbs.after)):
             view.set_image(None if image is None else bgr_to_qimage(image))
             view.set_text(self.tr("没有这张图"))
@@ -91,10 +93,22 @@ class _RowThumb(QWidget):
         self.warning.setText(text)
         self.warning.setVisible(bool(text))
 
+    def show_error(self, message: str) -> None:
+        self.loaded = True
+        self._failed = True
+        for view in (self.before, self.after):
+            view.set_image(None)
+            view.set_text(self.tr("图像读取失败"))
+        self.warning.setText(message)
+        self.warning.setVisible(bool(message))
+
     def retranslate(self) -> None:
         self.before_caption.setText(self.tr("翻转前"))
         self.after_caption.setText(self.tr("翻转后"))
-        if not self.loaded:
+        if self._failed:
+            self.before.set_text(self.tr("图像读取失败"))
+            self.after.set_text(self.tr("图像读取失败"))
+        elif not self.loaded:
             self.before.set_text(self.tr("正在读取图像…"))
             self.after.set_text(self.tr("正在读取图像…"))
 
@@ -220,8 +234,17 @@ class ImagesTab(Card):
             if widget is not None:
                 widget.show_thumbnails(thumbs)
 
+        def failed(error: Exception) -> None:
+            from gelinspect.ui.labels import describe_error
+
+            widget = self._rows.get(row)
+            if widget is not None:
+                widget.show_error(describe_error(error))
+
         self._tokens[row] = self._runner.submit(
-            lambda: self._media.row_thumbnails(session, experiment_id, row), done
+            lambda: self._media.row_thumbnails(session, experiment_id, row),
+            done,
+            failed,
         )
 
     def retranslate(self) -> None:

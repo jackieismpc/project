@@ -560,7 +560,9 @@ class QuickToolbar(QFrame):
             if spec.id == "current_experiment":
                 allowed = allowed and self._experiment_active
                 self._actions[spec.id].setVisible(self._experiment_active)
-                self._buttons[spec.id].setProperty("accent", self._experiment_active)
+                button = self._buttons[spec.id]
+                button.setProperty("accent", self._experiment_active)
+                repolish(button)
             action = self._actions[spec.id]
             name = self.tr(spec.text)
             effective = allowed and not blocked_by_run

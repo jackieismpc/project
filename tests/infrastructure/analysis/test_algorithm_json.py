@@ -711,3 +711,11 @@ def test_convert_instance_populates_three_feature_score_terms(tmp_path: Path) ->
     assert tube.score_terms["fill_ratio_t0"].weight == pytest.approx(0.2)
     assert tube.score_terms["height_norm_t2"].weight == pytest.approx(0.4)
     assert tube.score_terms["curvature_t2"].weight == pytest.approx(0.4)
+
+
+def test_read_binary_mask_returns_none_for_empty_file(tmp_path: Path) -> None:
+    from gelinspect.infrastructure.analysis.algorithm_json import read_binary_mask
+
+    empty = tmp_path / "empty.png"
+    empty.write_bytes(b"")
+    assert read_binary_mask(empty) is None

@@ -640,6 +640,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>失败次数过多，账号已永久锁定，请联系管理员解除锁定</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>账号已停用，请联系管理员</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2243,6 +2247,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>返回实时视频</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>查看完整报告</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2703,6 +2711,14 @@
     <message>
         <source>请选择有效模板后再保存。</source>
         <translation>请选择有效模板后再保存。</translation>
+    </message>
+    <message>
+        <source>保存模板失败</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>复制模板失败</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>孵育时间（0.1–1440 分钟）</source>
@@ -3877,6 +3893,14 @@
     </message>
     <message>
         <source>查看实验数据</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>上一页</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>下一页</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5728,6 +5752,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>已锁定</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>暂时锁定</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>使用中</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5752,7 +5784,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>仅对已锁定的账号可用</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>仅可编辑本人的电子签名，不能修改他人签名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>解除锁定？</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>解除 {name} 的账号锁定？解除后该用户可重新登录。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>解除锁定</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已解除 {name} 的锁定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5967,6 +6019,10 @@
     <name>_RowThumb</name>
     <message>
         <source>没有这张图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>图像读取失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

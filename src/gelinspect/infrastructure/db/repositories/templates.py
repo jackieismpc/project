@@ -226,7 +226,7 @@ class SqlTemplateRepository(TemplateRepository):
         template_id: str,
         *,
         hidden: bool | None = None,
-        deleted: bool = False,
+        deleted: bool | None = None,
         deleted_at: datetime | None = None,
         deleted_by: str | None = None,
     ) -> None:
@@ -237,10 +237,10 @@ class SqlTemplateRepository(TemplateRepository):
                 return
             if hidden is not None:
                 row.hidden = hidden
-            if deleted:
+            if deleted is True:
                 row.deleted_at = deleted_at
                 row.deleted_by = deleted_by
-            elif deleted_at is None:
+            elif deleted is False:
                 row.deleted_at = None
                 row.deleted_by = None
 

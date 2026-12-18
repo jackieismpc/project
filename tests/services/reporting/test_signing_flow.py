@@ -798,3 +798,43 @@ def test_tampered_disk_signature_is_rejected_at_sign_time(
     with pytest.raises(SigningNotAllowedError) as caught:
         service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
     assert any(b.blocker is SigningBlocker.SIGNATURE_MISSING for b in caught.value.blocks)
+
+
+def test_corrupt_keystore_does_not_crash_info_or_verification_and_archived_cert_verifies(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    from gelinspect.services.reporting.keystore import LocalKeyStore
+
+    stack = signing_stack
+    make_completed(stack, experiment_id="EXP-OLD")
+    ecdsa_store = LocalKeyStore(
+        tmp_path / "data" / "keys",
+        common_name="GelInspect Test Signing",
+        organization="GelInspect",
+        algorithm="ecdsa",
+    )
+    old_service, _ = make_service(stack, tmp_path, keystore=ecdsa_store)
+    analyst = stack.login("analyst")
+    old_signed = old_service.sign(analyst, "EXP-OLD", PASSWORDS["analyst"])
+
+    # 切换为 RSA 后，旧报告依然能通过 verify_report / verify_file / verify_imported_file
+    rsa_service, keystore = make_service(stack, tmp_path)
+    assert rsa_service.verify_report(analyst, old_signed.record.report_id).ok
+    assert rsa_service.verify_file(analyst, old_signed.path).ok
+    assert rsa_service.verify_imported_file(analyst, old_signed.path).signature_status == "valid"
+
+    # L-1: _read_signature_bytes 拒绝绝对路径和相对越界路径
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(b"secret")
+    assert rsa_service._read_signature_bytes(str(outside)) is None
+    assert rsa_service._read_signature_bytes("../outside.png") is None
+
+    # M-8: 证书损坏时不抛 KeyStoreError 崩溃
+    keystore.certificate_path.write_bytes(b"corrupt-pem")
+    assert rsa_service.certificate_info(analyst) is None
+    rep_res = rsa_service.verify_report(analyst, old_signed.record.report_id)
+    assert not rep_res.ok and VerifyFailure.NO_LOCAL_CERTIFICATE in rep_res.failures
+    file_res = rsa_service.verify_file(analyst, old_signed.path)
+    assert not file_res.ok and VerifyFailure.NO_LOCAL_CERTIFICATE in file_res.failures
+    imp_res = rsa_service.verify_imported_file(analyst, old_signed.path)
+    assert imp_res.signature_status == "invalid"

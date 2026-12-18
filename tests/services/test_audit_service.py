@@ -254,3 +254,21 @@ def test_format_audit_detail_hides_raw_input_and_internal_fields() -> None:
         detail="draft → ready（试剂校验通过）",
     )
     assert format_audit_detail(transition) == "草稿 → 就绪（试剂校验通过）"
+
+
+def test_verify_chain_still_returns_result_when_audit_append_fails(
+    stack: Stack, audit: AuditService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from gelinspect.interfaces.storage import StorageError
+
+    seed(stack, 5)
+    admin = stack.login("admin")
+    raw(stack, "UPDATE audit_events SET detail = '篡改' WHERE seq = 2")
+
+    def fail_append(_event: AuditEvent) -> object:
+        raise StorageError("audit key unavailable")
+
+    monkeypatch.setattr(stack.database.audit, "append", fail_append)
+    result = audit.verify_chain(admin)
+    assert not result.ok and result.first_bad_seq == 2
+    assert result.failure is ChainFailure.HASH_MISMATCH

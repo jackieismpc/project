@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import stat
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -75,6 +76,21 @@ def _safe_media(data_dir: Path, path: Path, experiment_id: str) -> bool:
         return False
 
 
+def _hash_media_file(
+    path: Path, stop_event: threading.Event | None = None
+) -> tuple[tuple[int, int, int], str] | None:
+    """在数据库写锁之外读取文件元信息并流式计算 SHA-256；收到停止信号时返回 None。"""
+    st = path.stat()
+    file_sig = (st.st_ino, st.st_size, st.st_mtime_ns)
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            if stop_event is not None and stop_event.is_set():
+                return None
+            digest.update(chunk)
+    return file_sig, digest.hexdigest()
+
+
 def purge_managed_media(
     storage: MediaRetentionStorage,
     data_dir: Path,
@@ -82,6 +98,8 @@ def purge_managed_media(
     now: datetime,
     active_id: str | None = None,
     source_path: Path | None = None,
+    *,
+    stop_event: threading.Event | None = None,
 ) -> int:
     """清理受控媒体并返回失败数；登记和哈希保留。"""
     if not days or days < 0:
@@ -90,8 +108,12 @@ def purge_managed_media(
     cutoff = now.astimezone().date() - timedelta(days=days - 1)
     offset = 0
     while True:
+        if stop_event is not None and stop_event.is_set():
+            return failures
         page = storage.experiments.query(ExperimentQuery(), PageRequest(offset, 500))
         for summary in page.items:
+            if stop_event is not None and stop_event.is_set():
+                return failures
             if (
                 summary.experiment_id == active_id
                 or summary.created_at.astimezone().date() >= cutoff
@@ -107,6 +129,8 @@ def purge_managed_media(
             ):
                 continue
             for media in storage.media.list_for_experiment(summary.experiment_id):
+                if stop_event is not None and stop_event.is_set():
+                    return failures
                 path = Path(media.path)
                 if storage.media.purge_state(media.file_id) == "intent" and not path.exists():
                     try:
@@ -139,6 +163,12 @@ def purge_managed_media(
                 if storage.media.purge_state(media.file_id) == "purged":
                     continue
                 try:
+                    hashed = _hash_media_file(path, stop_event)
+                    if hashed is None:
+                        return failures
+                    file_sig, actual_sha256 = hashed
+                    if actual_sha256 != media.sha256:
+                        raise ValueError("媒体哈希不匹配")
                     with storage.unit_of_work() as uow:
                         uow.media.set_purge_state(media, "intent", now)
                         uow.audit.append(
@@ -151,6 +181,9 @@ def purge_managed_media(
                                 media.experiment_id,
                             )
                         )
+                    if stop_event is not None and stop_event.is_set():
+                        return failures
+                    stat_changed = False
                     with storage.unit_of_work() as uow:
                         experiment = uow.experiments.get(media.experiment_id)
                         reports = uow.reports.list_for_experiment(media.experiment_id)
@@ -160,27 +193,34 @@ def purge_managed_media(
                             or experiment.signed_at is not None
                             or any(report.signed for report in reports)
                         ):
+                            uow.media.clear_purge_state(media.file_id, only_state="intent")
                             continue
                         if not _safe_media(data_dir, path, media.experiment_id):
+                            uow.media.clear_purge_state(media.file_id, only_state="intent")
                             continue
-                        digest = hashlib.sha256()
-                        with path.open("rb") as source:
-                            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                                digest.update(chunk)
-                        if digest.hexdigest() != media.sha256:
-                            raise ValueError("媒体哈希不匹配")
-                        path.unlink()
-                        uow.media.set_purge_state(media, "purged", now)
-                        uow.audit.append(
-                            AuditEvent(
-                                now,
-                                "system",
-                                None,
-                                AuditAction.DATA_EXPORTED,
-                                f"保留策略已清理：{media.file_id} SHA-256={media.sha256}",
-                                media.experiment_id,
+                        current_stat = path.stat()
+                        if (
+                            current_stat.st_ino,
+                            current_stat.st_size,
+                            current_stat.st_mtime_ns,
+                        ) != file_sig:
+                            uow.media.clear_purge_state(media.file_id, only_state="intent")
+                            stat_changed = True
+                        else:
+                            path.unlink()
+                            uow.media.set_purge_state(media, "purged", now)
+                            uow.audit.append(
+                                AuditEvent(
+                                    now,
+                                    "system",
+                                    None,
+                                    AuditAction.DATA_EXPORTED,
+                                    f"保留策略已清理：{media.file_id} SHA-256={media.sha256}",
+                                    media.experiment_id,
+                                )
                             )
-                        )
+                    if stat_changed:
+                        raise ValueError("媒体文件在校验后发生变化，跳过删除")
                 except Exception:
                     failures += 1
                     logger.exception("保留策略清理媒体 %s 失败", media.file_id)

@@ -4,7 +4,8 @@
 :meth:`AuthService.authorize`，所以界面被绕过（直接调用服务）时同样会被拒绝，
 并写一条审计事件。
 
-失败次数限制与锁定保存在内存里，重启进程后清零；每一次失败都写审计，可事后追查。
+失败次数限制、临时锁定与多次锁定后的永久锁定均持久化保存在数据库（重启进程后仍生效）；
+不存在的用户名仅在内存中限量跟踪以防枚举与内存膨胀。每一次失败都写审计，可事后追查。
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from gelinspect.interfaces.storage import (
     AuditRepository,
     StateConflictError,
     StorageBusyError,
+    UserCredentials,
     UserRepository,
 )
 
@@ -69,6 +71,7 @@ class AuthErrorCode(StrEnum):
 
     INVALID_CREDENTIALS = "invalid_credentials"
     LOCKED = "locked"
+    PERMANENTLY_LOCKED = "permanently_locked"
     DISABLED = "disabled"
     USERNAME_INVALID = "username_invalid"
     PASSWORD_TOO_SHORT = "password_too_short"
@@ -145,6 +148,16 @@ class AccountLockedError(AuthError):
         """
         super().__init__("登录失败次数过多，账号已暂时锁定", retry_after_s=retry_after_s)
         self.retry_after_s = retry_after_s
+
+
+class AccountPermanentlyLockedError(AuthError):
+    """多次触发锁定，账号已永久锁定，需管理员解除。"""
+
+    code = AuthErrorCode.PERMANENTLY_LOCKED
+
+    def __init__(self) -> None:
+        """创建异常。"""
+        super().__init__("登录失败次数过多，账号已永久锁定，请联系管理员解除锁定")
 
 
 class AccountDisabledError(AuthError):
@@ -224,12 +237,14 @@ class LoginPolicy:
         lockout_s: 锁定时长，秒。
         min_password_length: 密码最短长度。
         password_expiry_days: 密码有效期（天），0 表示永不过期。
+        max_lockouts: 累计触发多少次锁定后转为永久锁定（默认 3 次）。
     """
 
     max_attempts: int = 5
     lockout_s: float = 300.0
     min_password_length: int = 8
     password_expiry_days: int = 0
+    max_lockouts: int = 3
 
 
 @dataclass(eq=False, slots=True)
@@ -334,6 +349,7 @@ class AuthService:
                     if password_expiry_days is None
                     else password_expiry_days
                 ),
+                max_lockouts=self._policy.max_lockouts,
             )
 
     # ------------------------------------------------------------------ 登录与退出
@@ -446,6 +462,7 @@ class AuthService:
         if (
             credentials is None
             or not credentials.user.active
+            or credentials.permanently_locked
             or credentials.user.auth_version != session.user.auth_version
         ):
             raise PermissionDeniedError("会话已失效，请重新登录", AuthErrorCode.SESSION_INVALID)
@@ -525,6 +542,8 @@ class AuthService:
         if not known or session.locked:
             raise PermissionDeniedError("会话已失效或已锁屏", AuthErrorCode.SESSION_INVALID)
         user, _ = self._verify(session.user.username, password, purpose=purpose)
+        with self._lock:
+            session.user = user
         return user
 
     # ------------------------------------------------------------------ 用户管理的配合
@@ -539,6 +558,7 @@ class AuthService:
         if (
             credentials is None
             or not credentials.user.active
+            or credentials.permanently_locked
             or credentials.user.auth_version != session.user.auth_version
         ):
             self.revoke_sessions(session.user.user_id)
@@ -557,6 +577,11 @@ class AuthService:
             for session in self._sessions.values():
                 if session.user.user_id == user.user_id:
                     session.user = user
+
+    def clear_lockout_cache(self, username: str) -> None:
+        """清除某用户名在内存中的失败记录缓存（管理员解除锁定后调用）。"""
+        with self._lock:
+            self._attempts.pop(username, None)
 
     def revoke_sessions(self, user_id: str) -> int:
         """让某账号的全部会话失效（账号被停用或重置密码时），之后的操作都要重新登录。
@@ -697,29 +722,60 @@ class AuthService:
         self._enforce_password_policy(new, username)
 
     def _verify(self, name: str, password: str, *, purpose: str) -> tuple[User, bool]:
-        """校验用户名和密码，处理失败计数与锁定。成功时清除计数。"""
+        """校验用户名和密码，处理持久化失败计数与锁定。成功时清除计数。"""
         now = self._clock()
-        with self._lock:
-            state = self._attempts.get(name)
-            if state is not None and state.locked_until is not None:
-                if state.locked_until > now:
-                    remaining = (state.locked_until - now).total_seconds()
-                    self._audit_name_best_effort(
-                        name, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号锁定中"
-                    )
-                    raise AccountLockedError(remaining)
-                state.failures = 0
-                state.locked_until = None
         credentials = self._storage.users.get_credentials(name) if name else None
         if credentials is None:
+            with self._lock:
+                state = self._attempts.get(name)
+                if state is not None and state.locked_until is not None:
+                    if state.locked_until > now:
+                        remaining = (state.locked_until - now).total_seconds()
+                        self._audit_name_best_effort(
+                            name, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号锁定中"
+                        )
+                        raise AccountLockedError(remaining)
+                    state.failures = 0
+                    state.locked_until = None
             if self._dummy_hash is None:
                 self._dummy_hash = self._hasher.hash("gelinspect-dummy")
             self._hasher.verify(self._dummy_hash, password)  # 抹平响应时间，不泄露用户是否存在
-            self._fail(name, None, purpose, "用户不存在")
+            self._fail_unknown(name, purpose, "用户不存在")
+
+        if credentials.permanently_locked:
+            self.revoke_sessions(credentials.user.user_id)
+            self._audit_best_effort(
+                credentials.user, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号已永久锁定"
+            )
+            raise AccountPermanentlyLockedError()
+
+        expired_lockout = False
+        if credentials.locked_until is not None:
+            if credentials.locked_until > now:
+                remaining = (credentials.locked_until - now).total_seconds()
+                self._audit_best_effort(
+                    credentials.user, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号锁定中"
+                )
+                raise AccountLockedError(remaining)
+            expired_lockout = True
+
         if not self._hasher.verify(credentials.password_hash, password):
-            self._fail(name, credentials.user, purpose, "密码错误")
+            self._fail_user(credentials, purpose, now, expired_lockout=expired_lockout)
+
         with self._lock:
             self._attempts.pop(name, None)
+        if (
+            credentials.failed_login_attempts > 0
+            or credentials.lockout_count > 0
+            or credentials.locked_until is not None
+        ):
+            self._persist_lockout(
+                credentials.user.user_id,
+                failed_login_attempts=0,
+                lockout_count=0,
+                locked_until=None,
+                permanently_locked=False,
+            )
         if not credentials.user.active:
             self._audit_best_effort(
                 credentials.user, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号已停用"
@@ -734,6 +790,8 @@ class AuthService:
                     upgraded,
                     must_change_password=credentials.must_change_password,
                     expected_version=credentials.user.auth_version,
+                    changed_at=credentials.password_changed_at,
+                    bump_version=False,
                 )
                 expected_hash = upgraded
             except StateConflictError as error:
@@ -753,8 +811,91 @@ class AuthService:
         )
         return latest.user, (latest.must_change_password or expired)
 
-    def _fail(self, name: str, user: User | None, purpose: str, why: str) -> NoReturn:
-        """记一次失败；达到上限则锁定。总是抛出异常。"""
+    def _persist_lockout(
+        self,
+        user_id: str,
+        *,
+        failed_login_attempts: int,
+        lockout_count: int,
+        locked_until: datetime | None,
+        permanently_locked: bool,
+    ) -> None:
+        """持久化写入账号锁定状态；数据库忙时记日志不掩盖认证结果。"""
+        try:
+            self._storage.users.set_lockout_state(
+                user_id,
+                failed_login_attempts=failed_login_attempts,
+                lockout_count=lockout_count,
+                locked_until=locked_until,
+                permanently_locked=permanently_locked,
+            )
+        except StorageBusyError:
+            _log.warning("数据库正忙，无法更新用户 %s 的锁定状态", user_id)
+
+    def _fail_user(
+        self,
+        credentials: UserCredentials,
+        purpose: str,
+        now: datetime,
+        *,
+        expired_lockout: bool,
+    ) -> NoReturn:
+        """记录已存在用户的密码失败；达到上限触发临时锁定，多次锁定后永久锁定。"""
+        with self._lock:
+            max_attempts = self._policy.max_attempts
+            lockout_s = self._policy.lockout_s
+            max_lockouts = self._policy.max_lockouts
+        user = credentials.user
+        base_failures = 0 if expired_lockout else credentials.failed_login_attempts
+        count = base_failures + 1
+        lockout_count = credentials.lockout_count
+        if count >= max_attempts:
+            lockout_count += 1
+            if lockout_count >= max_lockouts:
+                self._persist_lockout(
+                    user.user_id,
+                    failed_login_attempts=0,
+                    lockout_count=lockout_count,
+                    locked_until=None,
+                    permanently_locked=True,
+                )
+                self.revoke_sessions(user.user_id)
+                self._audit_best_effort(
+                    user,
+                    AuditAction.LOGIN_FAILED,
+                    f"{purpose}失败：密码错误（第 {count} 次），"
+                    f"已累计锁定 {lockout_count} 次，账号已永久锁定",
+                )
+                raise AccountPermanentlyLockedError()
+            locked_until = now + timedelta(seconds=lockout_s)
+            self._persist_lockout(
+                user.user_id,
+                failed_login_attempts=0,
+                lockout_count=lockout_count,
+                locked_until=locked_until,
+                permanently_locked=False,
+            )
+            self._audit_best_effort(
+                user,
+                AuditAction.LOGIN_FAILED,
+                f"{purpose}失败：密码错误（第 {count} 次），"
+                f"账号锁定 {lockout_s:g} 秒（第 {lockout_count}/{max_lockouts} 次）",
+            )
+            raise AccountLockedError(lockout_s)
+        self._persist_lockout(
+            user.user_id,
+            failed_login_attempts=count,
+            lockout_count=lockout_count,
+            locked_until=None,
+            permanently_locked=False,
+        )
+        self._audit_best_effort(
+            user, AuditAction.LOGIN_FAILED, f"{purpose}失败：密码错误（第 {count} 次）"
+        )
+        raise InvalidCredentialsError(max_attempts - count)
+
+    def _fail_unknown(self, name: str, purpose: str, why: str) -> NoReturn:
+        """记一次未知用户名的失败（仅内存限流）；达到上限则暂时锁定。总是抛出异常。"""
         now = self._clock()
         with self._lock:
             state = self._attempts.setdefault(name, _Attempts())
@@ -769,11 +910,7 @@ class AuthService:
         detail = f"{purpose}失败：{why}（第 {count} 次）"
         if locked:
             detail += f"，账号锁定 {self._policy.lockout_s:g} 秒"
-        # 失败的结果已经确定，审计写不进去（数据库忙）时不改变结果，只记日志。
-        if user is not None:
-            self._audit_best_effort(user, AuditAction.LOGIN_FAILED, detail)
-        else:
-            self._audit_name_best_effort(name or "(空)", AuditAction.LOGIN_FAILED, detail)
+        self._audit_name_best_effort(name or "(空)", AuditAction.LOGIN_FAILED, detail)
         if locked:
             raise AccountLockedError(self._policy.lockout_s)
         raise InvalidCredentialsError(self._policy.max_attempts - count)

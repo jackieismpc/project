@@ -555,6 +555,7 @@ class VideoPipeline:
         experiment_id: str,
         timeout_s: float | None = None,
         image_format: Literal["png", "jpg"] | None = None,
+        since: datetime | None = None,
         cancel_event: threading.Event | None = None,
     ) -> Future[SnapshotResult]:
         """基于逐帧中值滤波自动检测翻转并抓帧（异步返回 ``Future``）。"""
@@ -569,6 +570,7 @@ class VideoPipeline:
             fps=fps or 15.0,
             timeout_s=timeout_s,
             image_format=image_format,
+            since=since,
             cancel_event=cancel_event,
         )
 

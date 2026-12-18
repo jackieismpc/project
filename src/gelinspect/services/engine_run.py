@@ -342,6 +342,8 @@ class EngineRun:
 
         self._inbox = _Inbox()
         self._stop_event = threading.Event()
+        self._shutdown_event = threading.Event()
+        self._cancel_event = threading.Event()
         self._stop_lock = threading.Lock()
         self._stop_request: tuple[User, str] | None = None
         self._ended = threading.Event()
@@ -452,6 +454,7 @@ class EngineRun:
             if self._stop_request is None:
                 self._stop_request = (user, reason)
         self._stop_event.set()
+        self._cancel_event.set()
         self._inbox.post(None)
         return True
 
@@ -472,7 +475,13 @@ class EngineRun:
 
     def request_shutdown(self) -> None:
         """请求结束运行。试验还在进行时转异常，不继续也不算停止。"""
+        self._shutdown_event.set()
+        self._cancel_event.set()
+        self._pipeline.buffer.cancel_waits()
         self._inbox.post(_SHUTDOWN)
+
+    def _is_aborting(self) -> bool:
+        return self._stop_event.is_set() or self._shutdown_event.is_set()
 
     def _on_video_event(self, event: VideoEvent) -> None:
         self._inbox.post(event)
@@ -551,6 +560,9 @@ class EngineRun:
         if self._stop_event.is_set():
             self._perform_stop()
             return
+        if self._shutdown_event.is_set():
+            self._perform_shutdown()
+            return
         self._check_analysis_timeouts()
         state = self._exp.state
         if state in _FINISHED_STATES or (state is ExperimentState.FAULTED and not self._pending):
@@ -567,6 +579,9 @@ class EngineRun:
             return
         if self._stop_event.is_set():
             self._perform_stop()
+            return
+        if self._shutdown_event.is_set():
+            self._perform_shutdown()
             return
         self._poll_status()
         self._check_analysis_timeouts()
@@ -605,6 +620,8 @@ class EngineRun:
         try:
             self._prepare()
         except _CancelledError:
+            if self._shutdown_event.is_set() and not self._stop_event.is_set():
+                return False
             user, reason = self._stop_request or (self._user, "")
             self._alert(
                 AlertCode.START_CANCELLED,
@@ -688,7 +705,7 @@ class EngineRun:
         self._check_cancelled()
 
     def _check_cancelled(self) -> None:
-        if self._stop_event.is_set():
+        if self._is_aborting():
             raise _CancelledError
 
     def _await(self, future: Future[T]) -> T:
@@ -799,7 +816,7 @@ class EngineRun:
         if (
             buffer_s > 0
             and next_row is not None
-            and not self._stop_event.is_set()
+            and not self._is_aborting()
             and self._exp.state in (ExperimentState.INCUBATING, ExperimentState.ANALYZING)
         ):
             self._wait_stage_window(
@@ -836,6 +853,7 @@ class EngineRun:
         try:
             self._check_cancelled()
             self._device.select_row(index)
+            since = self._clock.now()
             self._check_cancelled()
             if not self._wait_fresh_frames(self._cfg.preflip_frame_timeout_s):
                 capture.failure = f"{row.label} 翻转前等不到画面，未翻转"
@@ -878,6 +896,7 @@ class EngineRun:
                         index,
                         self._cfg.frames_per_side,
                         experiment_id=experiment_id,
+                        since=since,
                         cancel_event=grab_cancel,
                     )
                 else:
@@ -898,9 +917,9 @@ class EngineRun:
                 else:
                     capture.snapshot = self._grab(row, capture.flip)
         except _CancelledError:
-            logger.info("%s 的读数被停止请求中断", row.label)
+            logger.info("%s 的读数被停止或退出请求中断", row.label)
         except InsufficientFramesError as exc:
-            if not self._stop_event.is_set():
+            if not self._is_aborting():
                 capture.failure = f"{row.label} 抓帧失败：{exc}"
                 capture.failure_kind = FaultKind.VIDEO
         except VideoError as exc:
@@ -926,7 +945,7 @@ class EngineRun:
                     live_source
                     and rec_cfg.min_duration_s > 0
                     and capture.failure is None
-                    and not self._stop_event.is_set()
+                    and not self._is_aborting()
                     and self._pipeline.recorder.active
                     and self._pipeline.state not in (PipelineState.FAILED, PipelineState.ENDED)
                 ):
@@ -941,7 +960,7 @@ class EngineRun:
                 and live_source
                 and rec_cfg.min_duration_s > 0
                 and capture.failure is None
-                and not self._stop_event.is_set()
+                and not self._is_aborting()
                 and self._pipeline.recorder.active
                 and self._pipeline.state not in (PipelineState.FAILED, PipelineState.ENDED)
             ):
@@ -951,7 +970,7 @@ class EngineRun:
         return capture
 
     def _wait_recording_window(self, deadline_mono: float) -> None:
-        while not self._stop_event.is_set():
+        while not self._is_aborting():
             if self._pipeline.state in (PipelineState.FAILED, PipelineState.ENDED):
                 return
             if not self._pipeline.recorder.active:
@@ -959,7 +978,7 @@ class EngineRun:
             remaining = deadline_mono - self._clock.monotonic()
             if remaining <= 0:
                 return
-            self._stop_event.wait(min(remaining, 0.05))
+            self._cancel_event.wait(min(remaining, 0.05))
 
     def _wait_stage_window(
         self,
@@ -971,7 +990,7 @@ class EngineRun:
         check_recorder: bool = False,
     ) -> None:
         last_emit = -1.0
-        while not self._stop_event.is_set():
+        while not self._is_aborting():
             if check_recorder:
                 if self._pipeline.state in (PipelineState.FAILED, PipelineState.ENDED):
                     return
@@ -986,7 +1005,7 @@ class EngineRun:
                     row_index, stage, remaining_s=remaining, next_row_index=next_row_index
                 )
                 last_emit = now
-            self._stop_event.wait(min(remaining, 0.05))
+            self._cancel_event.wait(min(remaining, 0.05))
 
     def _grab(self, row: _Row, flip: FlipResult) -> SnapshotResult:
         """抓翻转前后各 n 帧。用异步接口，等待期间能响应停止请求和视频源失败。"""
@@ -1007,7 +1026,7 @@ class EngineRun:
         while not future.done():
             wait([future], _FUTURE_POLL_S)
             hopeless = self._pipeline.state in (PipelineState.FAILED, PipelineState.ENDED)
-            if self._stop_event.is_set() or hopeless:
+            if self._is_aborting() or hopeless:
                 if cancel_event is not None:
                     cancel_event.set()
                 # 取消是一次性的，必须重复调用：等待方可能还没进入等待。
@@ -1038,14 +1057,19 @@ class EngineRun:
 
     def _finish_capture(self, row: _Row, capture: _Capture) -> None:
         now = self._clock.now()
+        flip_angle_deg = None if capture.flip is None else capture.flip.actual_angle_deg
         if capture.record is not None:
-            self._pending_media.append(segment_to_media_file(capture.record, created_at=now))
+            self._pending_media.append(
+                segment_to_media_file(
+                    capture.record, created_at=now, flip_angle_deg=flip_angle_deg
+                )
+            )
         if capture.snapshot is not None:
             self._pending_media.extend(
                 snapshot_to_media_files(
                     capture.snapshot,
                     created_at=now,
-                    flip_angle_deg=None if capture.flip is None else capture.flip.actual_angle_deg,
+                    flip_angle_deg=flip_angle_deg,
                 )
             )
         if capture.segment_failure is not None:
@@ -1055,8 +1079,8 @@ class EngineRun:
                 f"{row.label} 录制段异常：{capture.segment_failure}",
                 row_index=row.row_index,
             )
-        if self._stop_event.is_set():
-            # 已产生的文件随 STOP 事务入库，不再分析。
+        if self._is_aborting():
+            # 已产生的文件随 STOP / SHUTDOWN 收尾，不再分析。
             if capture.snapshot is None and capture.record is None:
                 row.phase = RowPhase.READ_FAILED
             self._alert_restore(row, capture)
@@ -1767,8 +1791,12 @@ class EngineRun:
         for row in retry:
             self._retry_analysis(row)
         deferred, self._deferred = self._deferred, []
-        for outcome in deferred:
-            self._apply_outcome(outcome)
+        for idx, outcome in enumerate(deferred):
+            try:
+                self._apply_outcome(outcome)
+            except Exception:
+                self._deferred = [*deferred[idx + 1 :], *self._deferred]
+                raise
         self._refresh_snapshot()
 
     def _resume_blocker(self) -> str | None:
@@ -1895,6 +1923,8 @@ class EngineRun:
                     "算法线程未在时限内退出，它会在算法返回后自行结束",
                 )
             )
+        self._deferred.clear()
+        self._inbox.take_all()
         if self._owns_pipeline:
             self._guard(self._pipeline.stop)
         if self._listening_video:

@@ -26,6 +26,7 @@ from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import tube_to_position
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import (
+    MAX_PAGE_SIZE,
     AuditQuery,
     AuditRepository,
     ExperimentQuery,
@@ -106,6 +107,7 @@ class _TelemetryLookup(Protocol):
         start: datetime | None = None,
         end: datetime | None = None,
         page: PageRequest,
+        descending: bool = False,
     ) -> _SamplePage: ...
 
 
@@ -620,10 +622,14 @@ class MonitorService:
             PermissionDeniedError: 没有权限。
         """
         self._auth.authorize(session, Permission.EXPERIMENT_VIEW)
+        if limit <= 0:
+            return []
         page = self._storage.telemetry.query_temperatures(
-            experiment_id=experiment_id, page=PageRequest(limit=1000)
+            experiment_id=experiment_id,
+            page=PageRequest(limit=min(limit, MAX_PAGE_SIZE)),
+            descending=True,
         )
-        return [s.celsius for s in page.items][-limit:]
+        return [s.celsius for s in reversed(page.items)]
 
     # ------------------------------------------------------------------ 停止
 

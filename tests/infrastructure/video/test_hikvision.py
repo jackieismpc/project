@@ -368,3 +368,113 @@ def test_hikvision_source_clamps_fps_when_exceeding_exposure_limit() -> None:
     fps_idx = next(i for i, (k, _) in enumerate(lib.set_calls) if k == "AcquisitionFrameRate")
     assert exp_idx < fps_idx
     source.close()
+
+
+def test_load_mvs_library_caches_by_resolved_path_and_dedups_dll_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试 H-7：按解析后路径缓存 MvsLibrary，DLL 目录与 MV_CC_Initialize 只执行一次。"""
+    sdk_dir = tmp_path / "sdk"
+    sdk_dir.mkdir()
+    dll_path = sdk_dir / "MvCameraControl.dll"
+    dll_path.write_bytes(b"stub")
+
+    init_calls = 0
+    cdll_calls = 0
+    added_dirs: list[str] = []
+
+    class _FakeDll:
+        def __init__(self) -> None:
+            for name in (
+                "MV_CC_GetSDKVersion",
+                "MV_CC_EnumDevices",
+                "MV_CC_CreateHandle",
+                "MV_CC_DestroyHandle",
+                "MV_CC_OpenDevice",
+                "MV_CC_CloseDevice",
+                "MV_CC_IsDeviceConnected",
+                "MV_CC_StartGrabbing",
+                "MV_CC_StopGrabbing",
+                "MV_CC_GetImageBuffer",
+                "MV_CC_FreeImageBuffer",
+                "MV_CC_GetIntValueEx",
+                "MV_CC_SetIntValueEx",
+                "MV_CC_GetFloatValue",
+                "MV_CC_SetFloatValue",
+                "MV_CC_SetEnumValueByString",
+            ):
+                setattr(self, name, type("Fn", (), {})())
+
+        @staticmethod
+        def MV_CC_Initialize() -> int:  # noqa: N802
+            nonlocal init_calls
+            init_calls += 1
+            return MV_OK
+
+        @staticmethod
+        def MV_CC_Finalize() -> int:  # noqa: N802
+            return MV_OK
+
+    def fake_cdll(_path: str) -> _FakeDll:
+        nonlocal cdll_calls
+        cdll_calls += 1
+        return _FakeDll()
+
+    def fake_add_dll_directory(directory: str) -> object:
+        added_dirs.append(directory)
+        return object()
+
+    import os
+
+    monkeypatch.setattr(hikvision_sdk, "_LOADED_LIBS", {})
+    monkeypatch.setattr(hikvision_sdk, "_INITIALIZED_PATHS", {})
+    monkeypatch.setattr(hikvision_sdk, "_ADDED_DLL_DIRS", set())
+    monkeypatch.setattr(hikvision_sdk, "_DLL_DIR_HANDLES", [])
+    monkeypatch.setattr(
+        hikvision_sdk,
+        "find_sdk_library",
+        lambda p=None: HikvisionSdkLocation(Path(p or dll_path), "test", sys.platform),
+    )
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "add_dll_directory", fake_add_dll_directory, raising=False)
+    monkeypatch.setattr(ctypes, "WinDLL", fake_cdll, raising=False)
+    monkeypatch.setattr(ctypes, "CDLL", fake_cdll)
+
+    lib1, loc1 = hikvision_sdk.load_mvs_library(dll_path)
+    lib2, loc2 = hikvision_sdk.load_mvs_library(sdk_dir / "." / "MvCameraControl.dll")
+    assert lib1 is lib2
+    assert loc1.path == loc2.path == dll_path.resolve()
+    assert cdll_calls == 1
+    assert init_calls == 1
+    assert added_dirs == [str(dll_path.resolve().parent)]
+
+
+def test_hikvision_source_sequence_uses_hw_frame_num_wraparound_and_fallback() -> None:
+    """回归测试 M-11：sequence 跟踪硬件 nFrameNum（含丢帧、uint32 回绕及不递增回退）。"""
+
+    class _SeqLib(_FakeMvsLibrary):
+        def __init__(self, frame_nums: list[int]) -> None:
+            super().__init__()
+            self._frame_nums = list(frame_nums)
+
+        def get_image_buffer(self, handle: Any, frame_out: Any, timeout_ms: int) -> int:
+            code = super().get_image_buffer(handle, frame_out, timeout_ms)
+            if code == MV_OK and self._frame_nums:
+                frame_out.stFrameInfo.nFrameNum = self._frame_nums.pop(0)
+            return code
+
+    # 1) 起始偏移 + 丢帧 + uint32 回绕
+    lib = _SeqLib([0xFFFFFFFE, 0xFFFFFFFF, 0x00000000, 0x00000003])
+    source = HikvisionCameraSource(sdk_loader=_loader_for(lib))
+    source.open(VideoConfig(device="auto"))
+    seqs = [source.read().sequence for _ in range(4)]  # type: ignore[union-attr]
+    assert seqs == [0, 1, 2, 5]
+    source.close()
+
+    # 2) nFrameNum 不递增时安全回退到自增 _sequence
+    lib_static = _SeqLib([0, 0, 0])
+    source2 = HikvisionCameraSource(sdk_loader=_loader_for(lib_static))
+    source2.open(VideoConfig(device="auto"))
+    seqs2 = [source2.read().sequence for _ in range(3)]  # type: ignore[union-attr]
+    assert seqs2 == [0, 1, 2]
+    source2.close()

@@ -17,6 +17,7 @@ import io
 import logging
 import os
 import re
+import tempfile
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -24,7 +25,7 @@ from contextlib import AbstractContextManager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Protocol
 
 import numpy as np
@@ -70,6 +71,7 @@ from gelinspect.services.reporting.document import (
 )
 from gelinspect.services.reporting.keystore import (
     KeyStore,
+    KeyStoreError,
     SigningIdentity,
     certificate_fingerprint,
 )
@@ -372,7 +374,11 @@ class ReportService:
         )
         if cached is not None and cached[0] == mtime:
             return cached[1]
-        certificate = self._keystore.trusted_certificate()
+        try:
+            certificate = self._keystore.trusted_certificate()
+        except KeyStoreError as exc:
+            _log.warning("读取签名证书信息失败：%s", exc)
+            return None
         if certificate is None:
             self._cert_info_cache: tuple[int | None, tuple[str, str] | None] = (mtime, None)
             return None
@@ -959,32 +965,39 @@ class ReportService:
                     status = "invalid"
                     reason = "签名标识、报告内容摘要或证书指纹与报告记录不一致"
                 else:
-                    trusted = self._keystore.trusted_certificate()
-                    local = verify_pdf_bytes(pdf, trusted)
-                    if local.ok and record.revoked_at is not None:
+                    try:
+                        trusted_certs = self._keystore.trusted_certificates()
+                    except KeyStoreError as exc:
+                        _log.warning("读取受信任签名证书失败：%s", exc)
                         status = "invalid"
-                        reason = (
-                            f"PDF数字签名完整，但对应报告（第 {record.revision} 版）已于 "
-                            f"{record.revoked_at.astimezone().strftime('%Y-%m-%d %H:%M')} "
-                            f"由 {record.revoked_by or '-'} 取消签署"
-                            f"（原因：{record.revocation_reason or '-'}）"
-                        )
-                    elif local.ok:
-                        status = "valid"
-                        reason = (
-                            f"数字签名有效，对应实验 {record.experiment_id} 的报告"
-                            f"第 {record.revision} 版"
-                        )
-                    elif (
-                        local.signature_intact
-                        and trusted is not None
-                        and local.certificate_sha256 != certificate_fingerprint(trusted)
-                    ):
-                        status = "external"
-                        reason = "数字签名有效，但签署证书不属于本系统"
+                        reason = f"无法读取本机签名证书：{exc}"
                     else:
-                        status = "invalid"
-                        reason = "数字签名没有通过本机报告证书验证"
+                        local = verify_pdf_bytes(pdf, trusted_certs)
+                        trusted_fps = {certificate_fingerprint(c) for c in trusted_certs}
+                        if local.ok and record.revoked_at is not None:
+                            status = "invalid"
+                            reason = (
+                                f"PDF数字签名完整，但对应报告（第 {record.revision} 版）已于 "
+                                f"{record.revoked_at.astimezone().strftime('%Y-%m-%d %H:%M')} "
+                                f"由 {record.revoked_by or '-'} 取消签署"
+                                f"（原因：{record.revocation_reason or '-'}）"
+                            )
+                        elif local.ok:
+                            status = "valid"
+                            reason = (
+                                f"数字签名有效，对应实验 {record.experiment_id} 的报告"
+                                f"第 {record.revision} 版"
+                            )
+                        elif (
+                            local.signature_intact
+                            and trusted_certs
+                            and local.certificate_sha256 not in trusted_fps
+                        ):
+                            status = "external"
+                            reason = "数字签名有效，但签署证书不属于本系统"
+                        else:
+                            status = "invalid"
+                            reason = "数字签名没有通过本机报告证书验证"
 
         matched = self._storage.reports.get(report_id) if report_id else None
         result = ImportedReportVerification(
@@ -1041,9 +1054,13 @@ class ReportService:
                 file_sha256="",
             )
         else:
-            result = verify_pdf_bytes(
-                data, self._keystore.trusted_certificate(), expected_sha256=record.sha256
-            )
+            try:
+                trusted_certs = self._keystore.trusted_certificates()
+            except KeyStoreError as exc:
+                _log.warning("读取受信任签名证书失败：%s", exc)
+                result = verify_pdf_bytes(data, None, expected_sha256=record.sha256)
+            else:
+                result = verify_pdf_bytes(data, trusted_certs, expected_sha256=record.sha256)
             if record.revoked_at is not None and VerifyFailure.REVOKED not in result.failures:
                 result = replace(
                     result,
@@ -1077,7 +1094,13 @@ class ReportService:
                 file_sha256="",
             )
         else:
-            result = verify_pdf_bytes(data, self._keystore.trusted_certificate())
+            try:
+                trusted_certs = self._keystore.trusted_certificates()
+            except KeyStoreError as exc:
+                _log.warning("读取受信任签名证书失败：%s", exc)
+                result = verify_pdf_bytes(data, None)
+            else:
+                result = verify_pdf_bytes(data, trusted_certs)
         self._audit_verification(user, None, path.name, result)
         return result
 
@@ -1107,8 +1130,7 @@ class ReportService:
                 f"报告不存在或已取消签署：{report_id}", ServiceErrorCode.REPORT_NOT_FOUND
             )
         data = self._read_checked(record)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(data)
+        self._write_file_atomically(destination, data)
         self._audit_best_effort(
             AuditEvent(
                 occurred_at=self._clock(),
@@ -1152,8 +1174,7 @@ class ReportService:
             return self.export_report_file(session, record.report_id, destination)
         preview = self.preview(session, experiment_id, language)
         pdf_bytes, pages = self._renderer.render_pdf(preview.document, preview.texts)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(pdf_bytes)
+        self._write_file_atomically(destination, pdf_bytes)
         self._audit_best_effort(
             AuditEvent(
                 occurred_at=self._clock(),
@@ -1302,7 +1323,17 @@ class ReportService:
             绝对路径。
         """
         path = Path(record.path)
-        return path if path.is_absolute() else self._data_dir / path
+        if path.is_absolute():
+            return path
+        base = self._data_dir.resolve()
+        resolved = (base / path).resolve()
+        if not resolved.is_relative_to(base):
+            raise ServiceError(
+                f"报告路径超出数据目录：{record.path}",
+                ServiceErrorCode.REPORT_FILE_MISSING,
+                path=record.path,
+            )
+        return resolved
 
     # ------------------------------------------------------------------ 内部
 
@@ -1346,8 +1377,12 @@ class ReportService:
         if not rel_path:
             return None
         path = Path(rel_path)
-        resolved = path if path.is_absolute() else self._data_dir / path
-        if not resolved.is_file():
+        if path.is_absolute() or PureWindowsPath(rel_path).is_absolute():
+            _log.warning("拒绝读取绝对路径的电子签名文件：%s", rel_path)
+            return None
+        base = self._data_dir.resolve()
+        resolved = (base / path).resolve()
+        if not resolved.is_relative_to(base) or not resolved.is_file():
             return None
         try:
             data = resolved.read_bytes()
@@ -1426,6 +1461,34 @@ class ReportService:
                 "刚生成的签名没有通过自检：" + "、".join(f.value for f in check.failures)
             )
         return signed, pages, identity
+
+    @staticmethod
+    def _write_file_atomically(destination: Path, data: bytes) -> Path:
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(
+                dir=destination.parent,
+                prefix=f".{destination.name}.",
+                suffix=".part",
+            )
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(data)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(tmp_path, destination)
+            except BaseException:
+                with suppress(OSError):
+                    tmp_path.unlink(missing_ok=True)
+                raise
+        except OSError as exc:
+            raise ServiceError(
+                f"写入导出文件失败：{exc}",
+                ServiceErrorCode.EXPORT_FAILED,
+                reason=str(exc),
+            ) from exc
+        return destination
 
     @staticmethod
     def _stage(directory: Path, name: str, data: bytes) -> Path:

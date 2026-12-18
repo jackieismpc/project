@@ -44,6 +44,7 @@ from PySide6.QtGui import (
     QShowEvent,
 )
 from PySide6.QtWidgets import QApplication, QWidget
+from shiboken6 import isValid
 
 from gelinspect.ui.theme.tokens import current_tokens
 from gelinspect.ui.widgets.quick_toolbar import QuickAction, QuickToolbar, native_shortcut_text
@@ -402,11 +403,13 @@ class AppShell(QWidget):
     def close_nav(self) -> None:
         """收起覆盖层并归还焦点。固定模式或已收起时无操作。"""
         if self._mode is NavMode.PINNED or self._state is NavState.CLOSED:
+            self._restore_focus = None
             return
         self.leave_timer.stop()
         self._state = NavState.CLOSED
         self._escape_shortcut.setEnabled(False)
         self._return_focus()
+        self._restore_focus = None
         self._slide(open_=False)
         self.navOpenChanged.emit(False)
         self._update_menu_hint()
@@ -563,14 +566,14 @@ class AppShell(QWidget):
 
     def _return_focus(self) -> None:
         """收起前，若焦点在侧栏内，则归还给展开前的控件或菜单按钮。"""
+        back = self._restore_focus
+        self._restore_focus = None
         focused = QApplication.focusWidget()
         if focused is None or not (focused is self.nav or self.nav.isAncestorOf(focused)):
             return
-        back = self._restore_focus
-        if back is None or not back.isVisible() or self.nav.isAncestorOf(back):
+        if back is None or not isValid(back) or not back.isVisible() or self.nav.isAncestorOf(back):
             back = self.toolbar.menu_button
         back.setFocus(Qt.FocusReason.OtherFocusReason)
-        self._restore_focus = None
 
     # ------------------------------------------------------------------ 事件
 
@@ -693,6 +696,7 @@ class AppShell(QWidget):
         Args:
             event: 隐藏事件。
         """
+        self._restore_focus = None
         app = QApplication.instance()
         if app is not None:
             app.removeEventFilter(self)

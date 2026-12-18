@@ -525,7 +525,7 @@ class TemplateService:
         *,
         detail: str,
         hidden: bool | None = None,
-        deleted: bool = False,
+        deleted: bool | None = None,
     ) -> None:
         event = AuditEvent(
             occurred_at=self._now(),

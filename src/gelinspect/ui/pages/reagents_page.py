@@ -213,8 +213,11 @@ class ReagentsPage(QWidget):
             consumable=consumable,
             parent=self,
         )
-        if dialog.exec() == ConsumableDialog.DialogCode.Accepted:
-            self.refresh()
+        try:
+            if dialog.exec() == ConsumableDialog.DialogCode.Accepted:
+                self.refresh()
+        finally:
+            dialog.deleteLater()
 
     def create_consumable(self) -> None:
         """打开新建/扫码录入耗材对话框。"""
@@ -384,6 +387,7 @@ class ReagentsPage(QWidget):
             if check_idx is not None:
                 self.check_table.view.selectRow(check_idx)
                 self.check_table.view.scrollTo(self.check_table.model.index(check_idx, 0))
+            self._focused_batch = None
         self.check_table.set_empty_text(self.tr("还没有校验记录"))
 
     def retranslate(self) -> None:

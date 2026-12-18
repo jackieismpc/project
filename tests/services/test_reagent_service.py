@@ -370,3 +370,44 @@ def test_consumables_library_crud_permissions_and_verification_fallback(stack: S
     stack.reagents.delete_consumable(manager, expired.consumable_id)
     assert len(stack.reagents.list_consumables(viewer)) == 1
     assert len(stack.audit(AuditAction.CONSUMABLE_CHANGED)) >= 4
+
+
+def test_update_and_delete_consumable_recheck_existence_inside_uow(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = stack.login("admin")
+    created = stack.reagents.create_consumable(
+        manager,
+        kind=ReagentKind.WATER,
+        product_code="GL-BET-W",
+        batch_no="WATCONC01",
+        expiry_date=date(2028, 1, 1),
+    )
+    before_audits = len(stack.audit(AuditAction.CONSUMABLE_CHANGED))
+    real_uow = stack.database.unit_of_work
+    deleted_in_race = False
+
+    def racing_uow() -> object:
+        nonlocal deleted_in_race
+        if not deleted_in_race:
+            deleted_in_race = True
+            stack.database.consumables.delete(created.consumable_id)
+        return real_uow()
+
+    monkeypatch.setattr(stack.database, "unit_of_work", racing_uow)
+    with pytest.raises(ServiceError) as upd_err:
+        stack.reagents.update_consumable(
+            manager,
+            created.consumable_id,
+            kind=ReagentKind.WATER,
+            product_code="GL-BET-W",
+            batch_no="WATCONC01",
+            expiry_date=date(2028, 1, 1),
+        )
+    assert upd_err.value.code is ServiceErrorCode.CONSUMABLE_NOT_FOUND
+    assert len(stack.audit(AuditAction.CONSUMABLE_CHANGED)) == before_audits
+
+    with pytest.raises(ServiceError) as del_err:
+        stack.reagents.delete_consumable(manager, created.consumable_id)
+    assert del_err.value.code is ServiceErrorCode.CONSUMABLE_NOT_FOUND
+    assert len(stack.audit(AuditAction.CONSUMABLE_CHANGED)) == before_audits

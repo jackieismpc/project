@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Protocol
 
 import cv2
@@ -29,6 +29,7 @@ from gelinspect.domain.entities import AuditEvent, User
 from gelinspect.domain.enums import AuditAction
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import HOLES_PER_ROW, tube_to_position
+from gelinspect.interfaces.media_paths import MediaPaths
 from gelinspect.interfaces.storage import AuditRepository, MediaFile, MediaKind, MediaRepository
 from gelinspect.services.auth import AuthError, AuthService, Session
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
@@ -172,17 +173,27 @@ class _Reader:
         if warning not in self.warnings:
             self.warnings.append(warning)
 
+    def _decode(self, data: NDArray[np.uint8], flags: int) -> Image | None:
+        if data.size == 0:
+            self.warn(ImageWarning.FILE_MISSING)
+            return None
+        try:
+            decoded = cv2.imdecode(data, flags)
+        except cv2.error:
+            self.warn(ImageWarning.FILE_MISSING)
+            return None
+        if decoded is None:
+            self.warn(ImageWarning.FILE_MISSING)
+            return None
+        return np.asarray(decoded, dtype=np.uint8)
+
     def read_path(self, path: Path, flags: int) -> Image | None:
         try:
             data = np.fromfile(path, dtype=np.uint8)
         except OSError:
             self.warn(ImageWarning.FILE_MISSING)
             return None
-        decoded = cv2.imdecode(data, flags)
-        if decoded is None:
-            self.warn(ImageWarning.FILE_MISSING)
-            return None
-        return np.asarray(decoded, dtype=np.uint8)
+        return self._decode(data, flags)
 
     def read(self, item: MediaFile, flags: int) -> Image | None:
         try:
@@ -192,11 +203,7 @@ class _Reader:
             return None
         if hashlib.sha256(data.tobytes()).hexdigest() != item.sha256:
             self.warn(ImageWarning.HASH_MISMATCH)
-        decoded = cv2.imdecode(data, flags)
-        if decoded is None:
-            self.warn(ImageWarning.FILE_MISSING)
-            return None
-        return np.asarray(decoded, dtype=np.uint8)
+        return self._decode(data, flags)
 
 
 def _bounding_box(mask: Image, margin: float = 0.18) -> tuple[int, int, int, int] | None:
@@ -657,17 +664,17 @@ class MediaService:
             except OSError:
                 continue
 
+        media_paths = MediaPaths(self._media_root)
+
         def _resolve_media(raw_path: str | None) -> tuple[Path, MediaFile | None] | None:
             """把记录的路径还原成本机文件；找不到就返回 None，绝不按文件名猜测。"""
             if not raw_path:
                 return None
-            pure = PurePosixPath(str(raw_path).replace("\\", "/"))
-            if pure.is_absolute():
-                candidate = Path(str(raw_path))
-            elif self._media_root is not None:
-                candidate = self._media_root.joinpath(*pure.parts).resolve()
-            else:
-                candidate = Path(str(raw_path))
+            try:
+                resolved_str = media_paths.load(str(raw_path))
+            except ValueError:
+                return None
+            candidate = Path(resolved_str)
             if not candidate.is_file():
                 return None
             try:

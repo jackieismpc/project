@@ -155,6 +155,16 @@ class SqlMediaRepository(MediaRepository):
             else:
                 row.state, row.updated_at = state, at
 
+    def clear_purge_state(self, file_id: str, *, only_state: str | None = None) -> None:
+        """清除保留策略清理状态（可选仅当状态匹配时清除）。"""
+        with translate_lock_errors(), self._sessions() as session:
+            row = session.get(MediaPurgeRow, file_id)
+            if row is None:
+                return
+            if only_state is not None and row.state != only_state:
+                return
+            session.delete(row)
+
     def purge_record_matches(self, media: MediaFile) -> bool:
         """核对清理记录和原始登记的路径、哈希。"""
         with self._sessions() as session:

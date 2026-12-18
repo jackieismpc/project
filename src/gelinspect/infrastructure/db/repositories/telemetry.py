@@ -94,14 +94,16 @@ class SqlTelemetryRepository(TelemetryRepository):
         start: datetime | None = None,
         end: datetime | None = None,
         page: PageRequest,
+        descending: bool = False,
     ) -> Page[TemperatureSample]:
-        """分页查询温度采样，按时间正序。
+        """分页查询温度采样，默认按时间正序；``descending=True`` 时按时间倒序。
 
         Args:
             experiment_id: 试验过滤。
             start: 起始时间（含）。
             end: 结束时间（不含）。
             page: 分页请求。
+            descending: 是否按时间倒序。
 
         Returns:
             一页采样。
@@ -113,10 +115,13 @@ class SqlTelemetryRepository(TelemetryRepository):
             filters.append(TemperatureLogRow.recorded_at >= start)
         if end is not None:
             filters.append(TemperatureLogRow.recorded_at < end)
+        order = (
+            (TemperatureLogRow.recorded_at.desc(), TemperatureLogRow.id.desc())
+            if descending
+            else (TemperatureLogRow.recorded_at, TemperatureLogRow.id)
+        )
         statement = page_of(
-            select(TemperatureLogRow)
-            .where(*filters)
-            .order_by(TemperatureLogRow.recorded_at, TemperatureLogRow.id),
+            select(TemperatureLogRow).where(*filters).order_by(*order),
             page,
         )
         with self._sessions() as session:

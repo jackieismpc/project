@@ -76,3 +76,12 @@ def test_libarchive_can_extract_it(tmp_path: Path) -> None:
         check=False,
     )
     assert wrong.returncode != 0
+
+
+def test_zip32_bounds_raise_encrypted_zip_error(tmp_path: Path) -> None:
+    too_many = [(f"f{i}.txt", b"") for i in range(0x10000)]
+    with pytest.raises(EncryptedZipError, match="ZIP32"):
+        write_encrypted_zip(tmp_path / "too_many.zip", too_many, PASSWORD)
+    long_name = "a" * 0x10000
+    with pytest.raises(EncryptedZipError, match="ZIP32"):
+        write_encrypted_zip(tmp_path / "long_name.zip", [(long_name, b"x")], PASSWORD)

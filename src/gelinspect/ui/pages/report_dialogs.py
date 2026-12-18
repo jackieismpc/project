@@ -7,6 +7,7 @@ from functools import partial
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -440,11 +441,21 @@ class BatchExportDialog(QDialog):
         if not directory:
             self._show(lambda: self.tr("请先选择导出目录。"), error=True)
             return
+        self.export_button.setEnabled(False)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             self._result = self._export(ids, directory)
         except (AuthError, ServiceError, StorageBusyError) as error:
             self._show(partial(_error_text, error), error=True)
             return
+        except OSError as error:
+            from gelinspect.ui.labels import describe_error
+
+            self._show(partial(describe_error, error), error=True)
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.export_button.setEnabled(True)
         self._show(self._summary, error=bool(self._result.failures))
 
     def _summary(self) -> str:

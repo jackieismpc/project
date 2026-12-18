@@ -410,3 +410,66 @@ def test_preflight_failure_leaves_experiment_ready(harness: HarnessFactory, prob
     h.incubating()
     h.engine.stop(OPERATOR)
     h.finished()
+
+
+def test_auto_flip_passes_since_recorded_after_select_row(
+    tmp_path: Path, thread_baseline: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试 H-4：_capture_row 在 select_row 之后记录 since 并传给 grab_auto_flip_async。"""
+    from datetime import datetime
+
+    from gelinspect.services.video.config import SnapshotConfig
+
+    h = make_harness(tmp_path)
+    try:
+        h.pipeline.reconfigure(
+            h.source,
+            h.pipeline.config.model_copy(
+                update={"snapshot": SnapshotConfig(trigger_mode="auto_flip")}
+            ),
+        )
+        seen_since: list[datetime | None] = []
+        select_times: list[datetime] = []
+        real_select = h.device.select_row
+
+        def spy_select(row_index: int) -> None:
+            real_select(row_index)
+            select_times.append(h.engine._clock.now())  # noqa: SLF001
+
+        real_grab = h.pipeline.grab_auto_flip_async
+
+        def spy_grab(
+            row_index: int,
+            n: int | None = None,
+            *,
+            experiment_id: str,
+            timeout_s: float | None = None,
+            image_format: object = None,
+            since: datetime | None = None,
+            cancel_event: object = None,
+        ) -> object:
+            seen_since.append(since)
+            if cancel_event is not None:
+                cancel_event.set()  # type: ignore[attr-defined]
+            return real_grab(
+                row_index,
+                n,
+                experiment_id=experiment_id,
+                timeout_s=0.05,
+                since=since,
+                cancel_event=cancel_event,  # type: ignore[arg-type]
+            )
+
+        monkeypatch.setattr(h.device, "select_row", spy_select)
+        monkeypatch.setattr(h.pipeline, "grab_auto_flip_async", spy_grab)
+
+        h.save_and_start()
+        h.incubating()
+        h.fire_rows()
+        h.wait_state(S.FAULTED)
+        assert select_times and seen_since
+        assert seen_since[0] is not None and seen_since[0] >= select_times[0]
+        h.engine.stop(OPERATOR)
+        h.finished()
+    finally:
+        h.close()

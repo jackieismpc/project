@@ -22,7 +22,14 @@ def start_run(app: QApplication, window: MainWindow, context: AppContext, name: 
     assert session is not None
     context.database.experiments.save(ready_experiment(range(1, 9), name))
     context.engine.start(name, session.user)
-    assert eventually(lambda: context.engine.active_experiment_id == name)
+    assert eventually(
+        lambda: (
+            context.engine.active_experiment_id == name
+            and (exp := context.database.experiments.get(name)) is not None
+            and exp.state is ExperimentState.INCUBATING
+        ),
+        15.0,
+    )
 
 
 def test_closing_an_idle_window_needs_no_confirmation(

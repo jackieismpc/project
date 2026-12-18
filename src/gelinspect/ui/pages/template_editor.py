@@ -89,6 +89,7 @@ class TemplateEditorDialog(QDialog):
         )
         if len(self._tube_numbers) != len(draft.items):
             self._tube_numbers = list(range(1, len(draft.items) + 1))
+        self._sample_batches = [item.sample_batch_no for item in draft.items]
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
@@ -222,6 +223,7 @@ class TemplateEditorDialog(QDialog):
             else next(number for number in range(1, TUBE_COUNT + 1) if number not in used)
         )
         self._tube_numbers.append(tube_no)
+        self._sample_batches.append("")
         self._append(tube_no, TemplateItemInput(""))
         self.table.scrollToBottom()
         self._refresh_count()
@@ -235,6 +237,7 @@ class TemplateEditorDialog(QDialog):
         for row in rows[:removable]:
             self.table.removeRow(row)
             self._tube_numbers.pop(row)
+            self._sample_batches.pop(row)
         self._refresh_count()
 
     def _refresh_count(self) -> None:
@@ -252,23 +255,10 @@ class TemplateEditorDialog(QDialog):
             模板输入，保留每行对应的物理管号。
         """
         self.table.commit_editor()
-        if self._initial is not None:
-            init_tubes = (
-                self._initial.tube_numbers
-                if self._initial.tube_numbers is not None
-                and len(self._initial.tube_numbers) == len(self._initial.items)
-                else tuple(range(1, len(self._initial.items) + 1))
-            )
-            initial_batches = {
-                tube_no: item.sample_batch_no
-                for tube_no, item in zip(init_tubes, self._initial.items, strict=True)
-            }
-        else:
-            initial_batches = {}
         items = [
             TemplateItemInput(
                 sample_name=self.table.cell_text(r, COL_SAMPLE),
-                sample_batch_no=initial_batches.get(self._tube_numbers[r], ""),
+                sample_batch_no=self._sample_batches[r],
                 role=TubeRole(self.table.cell_choice(r, COL_ROLE) or TubeRole.TEST.value),
                 dilution_factor=_number(self.table.cell_text(r, COL_DILUTION)),
                 spiked_endotoxin=_number(self.table.cell_text(r, COL_SPIKE)),

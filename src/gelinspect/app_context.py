@@ -10,7 +10,7 @@ import logging
 import os
 import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -239,6 +239,11 @@ class AppContext:
         except Exception as exc:
             failed("视频管线", exc)
 
+        try:
+            self.video_source.close()
+        except Exception as exc:
+            failed("视频源", exc)
+
         # 仪器监视器直接调用设备控制器；探测超时后可能仍在驱动中，因此不在其下方关闭控制器。
         if monitor_stopped:
             try:
@@ -322,15 +327,21 @@ class _RuntimeApplier:
         engine_changed = old.engine_config() != new.engine_config()
         video_changed = old.video != new.video or old.pipeline_config() != new.pipeline_config()
         source = _create_video_source(new) if video_changed else None
-        if engine_changed:
-            self._engine.update_config(new.engine_config())
-        if source is not None:
-            try:
+        engine_updated = False
+        try:
+            if engine_changed:
+                self._engine.update_config(new.engine_config())
+                engine_updated = True
+            if source is not None:
                 self._pipeline.reconfigure(source, new.pipeline_config())
-            except BaseException:
-                if engine_changed:
+        except BaseException:
+            if engine_updated:
+                with suppress(Exception):
                     self._engine.update_config(old.engine_config())
-                raise
+            if source is not None:
+                with suppress(Exception):
+                    source.close()
+            raise
         self._experiments.set_instrument_no(new.instrument_no)
         self._reports.set_copyright_holder(new.reports.copyright_holder)
         self._export_policy.set_encrypt(new.exports.encrypt)
@@ -507,6 +518,7 @@ def _assemble_app_context(
         policy=LoginPolicy(
             max_attempts=security.max_login_attempts,
             lockout_s=security.lockout_minutes * 60.0,
+            max_lockouts=security.max_lockouts,
             password_expiry_days=security.password_expiry_days,
         ),
         seeder=DatabaseFirstAdminSeeder(database),

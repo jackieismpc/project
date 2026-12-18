@@ -383,3 +383,22 @@ def test_process_crash_during_row_commit(tmp_path: Path, point: str, analyzed_ro
         assert verify_audit_chain(database).ok
     finally:
         database.close()
+
+
+def test_event_dispatcher_concurrent_stop_and_start_never_loses_thread(
+    thread_baseline: None,
+) -> None:
+    """回归测试 H-1：EventDispatcher._run 退出前清除 _thread，并发 start/stop 不丢事件。"""
+    from gelinspect.services.engine_workers import EventDispatcher
+
+    dispatcher = EventDispatcher()
+    received: list[object] = []
+    dispatcher.subscribe(received.append)
+    try:
+        for idx in range(50):
+            dispatcher.start()
+            dispatcher.emit(idx)  # type: ignore[arg-type]
+            assert dispatcher.stop(5.0)
+        assert received == list(range(50))
+    finally:
+        assert dispatcher.stop(5.0)

@@ -175,6 +175,7 @@ class PermissionDialog(QDialog):
         self._submit = submit
         self._allow_permissions = allow_permissions
         self._submit_password = submit_password
+        self.changed = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(10)
@@ -234,10 +235,12 @@ class PermissionDialog(QDialog):
             self.error.show()
             return
         try:
-            if self._allow_permissions:
-                self._submit(self.picker.groups())
             if new_password and self._submit_password is not None:
                 self._submit_password(new_password)
+                self.changed = True
+            if self._allow_permissions:
+                self._submit(self.picker.groups())
+                self.changed = True
         except (AuthError, ServiceError, StorageBusyError) as error:
             self.error.setText(_problem_text(error))
             self.error.show()

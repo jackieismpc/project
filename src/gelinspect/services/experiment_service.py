@@ -16,6 +16,7 @@ import logging
 import math
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Protocol
 
@@ -28,7 +29,7 @@ from gelinspect.domain.entities import (
     User,
     check_reagents,
 )
-from gelinspect.domain.enums import AuditAction, ReagentKind
+from gelinspect.domain.enums import AuditAction, ExperimentType, ReagentKind
 from gelinspect.domain.errors import InvalidPlatePositionError
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import TUBE_COUNT, tube_to_position
@@ -278,7 +279,6 @@ class ExperimentService:
             else self._reagents.evaluate_all(request.reagent_codes)
         )
         now = self._clock()
-        experiment_id = self._new_id(now)
         if any(not scan.valid for scan in scans.values()):
             self._audit_lock(user, scans, experiment_id=None, why="创建试验被拒绝")
             raise ReagentLockedError(scans)
@@ -292,16 +292,21 @@ class ExperimentService:
         labeled = next(
             (b.labeled_sensitivity for b in batches if b.kind is ReagentKind.LAL_REAGENT), None
         )
-        if template.requires_lambda and (labeled is None or labeled <= 0):
+        needs_lambda = template.experiment_type is ExperimentType.SENSITIVITY_CONFIRMATION or any(
+            (a.lambda_multiple if a.lambda_multiple_overridden else item.lambda_multiple)
+            is not None
+            for a, item in zip(assignments, ordered_items, strict=True)
+        )
+        if needs_lambda and (labeled is None or labeled <= 0):
             raise ServiceError(
                 "这个模板按鲎试剂的标示灵敏度 λ 计算外加内毒素，但试剂没有标示灵敏度",
                 ServiceErrorCode.LAMBDA_REQUIRED,
             )
-        tube_assignments = tuple(
+        draft_assignments = tuple(
             TubeAssignment(
                 tube_no=a.tube_no,
                 sample=Sample(
-                    sample_id=f"{experiment_id}-{a.tube_no:02d}",
+                    sample_id="",
                     name=a.name.strip(),
                     batch_no=a.batch_no.strip() or None,
                 ),
@@ -325,7 +330,7 @@ class ExperimentService:
         )
         snapshot_items: list[TemplateTubeItem] = []
         for persisted_assignment, user_assignment, template_item in zip(
-            tube_assignments, assignments, ordered_items, strict=True
+            draft_assignments, assignments, ordered_items, strict=True
         ):
             effective_multiple = (
                 user_assignment.lambda_multiple
@@ -388,14 +393,14 @@ class ExperimentService:
             incubation_minutes=incubation_minutes,
             temperature_target_c=temperature_target_c,
         )
-        experiment = Experiment(
-            experiment_id=experiment_id,
+        draft_experiment = Experiment(
+            experiment_id="DRAFT",
             experiment_type=template.experiment_type,
             template_id=template.template_id,
             instrument_no=self._instrument_no,
             operator=user.username,
             created_at=now,
-            assignments=tube_assignments,
+            assignments=draft_assignments,
             reagents=tuple(batches),
             mvd=mvd,
             endotoxin_limit=endotoxin_limit,
@@ -404,14 +409,14 @@ class ExperimentService:
             layout_confirmed=True,
             template_snapshot=snapshot,
         )
-        experiment.apply(ExperimentEvent.SUBMIT_FOR_REAGENT_CHECK)
+        draft_experiment.apply(ExperimentEvent.SUBMIT_FOR_REAGENT_CHECK)
         if not report.passed:  # 领域规则复核：理论上不会发生，发生就是不放行
             self._audit_lock(user, scans, experiment_id=None, why="领域规则复核未通过")
             raise ReagentLockedError(scans)
-        experiment.apply(report.event)
+        draft_experiment.apply(report.event)
 
         names = "、".join(f"{KIND_NAMES[b.kind]} {b.batch_no}" for b in batches)
-        events = [
+        draft_events = [
             AuditEvent(
                 occurred_at=now,
                 actor=user.username,
@@ -422,7 +427,6 @@ class ExperimentService:
                     f"仪器 {self._instrument_no}"
                     + (f"，{text}" if (text := _limits_text(mvd, endotoxin_limit)) else "")
                 ),
-                experiment_id=experiment_id,
             ),
             AuditEvent(
                 occurred_at=now,
@@ -430,19 +434,37 @@ class ExperimentService:
                 actor_role=user.role,
                 action=AuditAction.REAGENT_CHECKED,
                 detail=f"试剂校验通过：{names}",
-                experiment_id=experiment_id,
             ),
             AuditEvent(
                 occurred_at=now,
                 actor=user.username,
                 actor_role=user.role,
                 action=AuditAction.EXPERIMENT_STATE_CHANGED,
-                detail=f"{ExperimentState.DRAFT.value} → {experiment.state.value}（试剂校验通过）",
-                experiment_id=experiment_id,
+                detail=(
+                    f"{ExperimentState.DRAFT.value} → {draft_experiment.state.value}"
+                    "（试剂校验通过）"
+                ),
             ),
         ]
         with self._storage.unit_of_work() as uow:
-            uow.experiments.save(experiment)
+            experiment_id = self._new_id(now, uow.experiments)
+            tube_assignments = tuple(
+                replace(
+                    assignment,
+                    sample=replace(
+                        assignment.sample,
+                        sample_id=f"{experiment_id}-{assignment.tube_no:02d}",
+                    ),
+                )
+                for assignment in draft_assignments
+            )
+            experiment = replace(
+                draft_experiment,
+                experiment_id=experiment_id,
+                assignments=tube_assignments,
+            )
+            events = [replace(event, experiment_id=experiment_id) for event in draft_events]
+            uow.experiments.create(experiment)
             self._reagents.record_checks(user, scans.values(), experiment_id, uow)
             uow.audit.append_many(events)
         _log.info("创建实验 id=%s", experiment_id)
@@ -606,10 +628,11 @@ class ExperimentService:
             return False
         return True
 
-    def _new_id(self, now: datetime) -> str:
+    def _new_id(self, now: datetime, repo: ExperimentRepository | None = None) -> str:
+        target_repo = repo or self._storage.experiments
         base = f"EXP-{now.astimezone().strftime('%Y%m%d-%H%M%S')}"
         candidate, index = base, 1
-        while self._storage.experiments.get(candidate) is not None:
+        while target_repo.get(candidate) is not None:
             index += 1
             candidate = f"{base}-{index}"
         return candidate

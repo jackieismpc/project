@@ -539,3 +539,121 @@ def test_grab_auto_flip_timeout_raises_insufficient_frames(
             )
     finally:
         pipeline.stop()
+
+
+def test_grab_auto_flip_survives_reconnect_sequence_reset_and_respects_since(
+    tmp_path: Path, no_thread_leak: None
+) -> None:
+    """回归测试 H-3 & H-4：相机重连后 sequence 归零不卡死 auto_flip，且 since 过滤旧帧。"""
+    from datetime import UTC, datetime
+
+    from gelinspect.interfaces.video import VideoConfig, VideoFrame, VideoInfo
+    from gelinspect.services.video.config import FlipDetectConfig
+
+    base = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    since = base + timedelta(seconds=10 / 15.0)
+
+    class _ReconnectFlipSource:
+        def __init__(self) -> None:
+            self._idx = 0
+            self._closed = False
+
+        def open(self, config: VideoConfig) -> VideoInfo:
+            self._closed = False
+            return VideoInfo(width=160, height=120, fps=15.0, is_live=True, description="reconn")
+
+        def read(self) -> VideoFrame | None:
+            if self._closed:
+                return None
+            import time as _time
+
+            _time.sleep(0.005)
+            idx = self._idx
+            self._idx += 1
+            img = np.full((120, 160, 3), 25, dtype=np.uint8)
+            img[20:100, 20:140] = 200
+            if idx < 10:
+                # 切排前/旧排的强烈运动画面，captured_at < since，必须被过滤掉
+                img[20:100, 20:140] = 40 if idx % 2 == 0 else 230
+            elif 25 <= idx < 38:
+                img[20:100, 20:140] = 35 if idx % 2 == 0 else 220
+            elif idx >= 38:
+                img[30:90, 40:120] = 100
+            # idx==20 时模拟相机重连导致硬件 sequence 归零
+            seq = idx if idx < 20 else idx - 20
+            return VideoFrame(
+                image=img,
+                captured_at=base + timedelta(seconds=idx / 15.0),
+                monotonic_s=idx / 15.0,
+                sequence=seq,
+            )
+
+        def close(self) -> None:
+            self._closed = True
+
+    cfg = make_config(tmp_path).model_copy(
+        update={
+            "snapshot": SnapshotConfig(
+                frames_per_side=3,
+                settle_s=0.0,
+                after_span_s=0.5,
+                wait_timeout_s=5.0,
+                io_workers=2,
+                trigger_mode="auto_flip",
+                flip_detect=FlipDetectConfig(
+                    median_window_sec=0.4,
+                    baseline_sec=0.4,
+                    min_peak_delta=2.0,
+                    min_motion_sec=0.2,
+                    detect_timeout_s=5.0,
+                ),
+            )
+        }
+    )
+    pipeline = VideoPipeline(_ReconnectFlipSource(), cfg)
+    pipeline.start()
+    try:
+        wait_for_sequence(pipeline, 14)
+        snap = pipeline.grab_auto_flip_async(
+            1, 3, experiment_id="EXP-RECONN", since=since
+        ).result(timeout=5.0)
+        assert snap.frames_before[0].captured_at >= since
+        assert snap.frames_before[-1].captured_at < snap.frames_after[0].captured_at
+    finally:
+        pipeline.stop()
+
+
+def test_stop_cancels_auto_flip_grab_without_waiting_detect_timeout(
+    tmp_path: Path, no_thread_leak: None
+) -> None:
+    """回归测试 H-5：VideoPipeline.stop() 与 SnapshotGrabber.close() 立即唤醒 auto_flip 等待。"""
+    import time
+
+    from gelinspect.services.video.config import FlipDetectConfig
+
+    cfg = make_config(tmp_path).model_copy(
+        update={
+            "snapshot": SnapshotConfig(
+                frames_per_side=3,
+                settle_s=0.0,
+                after_span_s=0.5,
+                trigger_mode="auto_flip",
+                flip_detect=FlipDetectConfig(
+                    median_window_sec=0.3,
+                    baseline_sec=0.3,
+                    min_peak_delta=2.0,
+                    detect_timeout_s=30.0,
+                ),
+            )
+        }
+    )
+    pipeline = VideoPipeline(FakeSource(interval_s=0.005), cfg)
+    pipeline.start()
+    future = pipeline.grab_auto_flip_async(1, 3, experiment_id="EXP-STOP-AUTO")
+    threading.Event().wait(0.05)
+    started = time.monotonic()
+    pipeline.stop()
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.0
+    with pytest.raises(InsufficientFramesError, match="停止"):
+        future.result(timeout=1.0)

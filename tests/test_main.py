@@ -208,6 +208,28 @@ def test_missing_saved_data_directory_falls_back_to_packaged_default(
     assert "当前机器不存在的已保存数据目录" in caplog.text
 
 
+def test_cli_data_dir_not_validated_as_existing_in_resolve_runtime_paths(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    selector = tmp_path / "runtime-selection.json"
+    saved_config = tmp_path / "custom.yaml"
+    saved_config.write_text(
+        (ROOT / "simulation" / "config.example.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    selector.write_text(
+        json.dumps({"profile": "custom", "config_path": str(saved_config)}),
+        encoding="utf-8",
+    )
+    cli_new_data = tmp_path / "will-be-created-on-boot"
+    selected_config, selected_data = resolve_runtime_paths(
+        None, cli_new_data, selection_file=selector
+    )
+    assert selected_config == saved_config
+    assert selected_data == cli_new_data
+    assert "忽略无效的界面启动路径设置" not in caplog.text
+
+
 def test_missing_optional_runtime_selection_is_silent(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

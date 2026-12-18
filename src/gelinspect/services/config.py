@@ -185,6 +185,7 @@ class SecuritySection(_Section):
     max_login_attempts: int = Field(default=5, ge=1, le=20)
     password_expiry_days: int = Field(default=0, ge=0, le=3650)
     lockout_minutes: float = Field(default=5.0, gt=0)
+    max_lockouts: int = Field(default=3, ge=1, le=20)
     key_protection: Literal["auto", "os", "file"] = "auto"
     integrity_check: bool = True
 

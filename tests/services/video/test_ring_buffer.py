@@ -216,3 +216,25 @@ def test_concurrent_producer_and_readers() -> None:
     assert stats.total_put == 3000
     assert stats.bytes_used <= FRAME_BYTES * 30
     assert stats.frames == stats.bytes_used // FRAME_BYTES
+
+
+def test_wait_for_entries_after_handles_sequence_reset_and_cancel_check() -> None:
+    """回归测试 H-3 & H-5：重连 sequence 归零时 entry_id 仍推进，并响应电平取消。"""
+    buffer = FrameRingBuffer(FRAME_BYTES * 100)
+    buffer.put(make_frame(5))
+    buffer.put(make_frame(6))
+    recent = buffer.recent_entries(2)
+    assert [eid for eid, _ in recent] == [0, 1]
+
+    # 模拟重连：新帧 sequence 重置为 0、1
+    buffer.put(make_frame(0))
+    buffer.put(make_frame(1))
+    entries, cancelled = buffer.wait_for_entries_after(recent[-1][0], 0.1)
+    assert not cancelled
+    assert [(eid, f.sequence) for eid, f in entries] == [(2, 0), (3, 1)]
+
+    # 电平取消立即返回
+    flag = threading.Event()
+    flag.set()
+    entries2, cancelled2 = buffer.wait_for_entries_after(3, 5.0, cancel_check=flag.is_set)
+    assert entries2 == [] and cancelled2 is True

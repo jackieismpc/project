@@ -178,7 +178,7 @@ class TubeImageView(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         p.setPen(Qt.PenStyle.NoPen)
         image = self._image
-        if image is None:
+        if image is None or image.isNull():
             p.setBrush(QColor(c.video_bg))
             p.drawRoundedRect(QRectF(self.rect()), 3, 3)
             p.setFont(sans_font(13))
@@ -191,7 +191,10 @@ class TubeImageView(QWidget):
             p.end()
             return
         area = QRectF(self.rect())
-        scale = min(area.width() / image.width(), area.height() / image.height())
+        scale = min(area.width() / max(1, image.width()), area.height() / max(1, image.height()))
+        if scale <= 0:
+            p.end()
+            return
         w, h = image.width() * scale, image.height() * scale
         target = QRectF(area.center().x() - w / 2, area.center().y() - h / 2, w, h)
         p.drawImage(target, image)

@@ -111,6 +111,7 @@ class ExperimentEngine:
         """
         self._config = config or EngineConfig()
         real_clock: Clock = clock or SystemClock()
+        self._custom_schedule_clock = schedule_clock is not None
         self._events = EventDispatcher()
         if on_event is not None:
             self._events.subscribe(on_event)
@@ -156,7 +157,12 @@ class ExperimentEngine:
                     f"试验 {self._run.experiment_id} 正在运行，现在不能改引擎设置"
                 )
             self._config = config
-            self._deps = replace(self._deps, config=config)
+            schedule_clock = (
+                self._deps.schedule_clock
+                if self._custom_schedule_clock
+                else ScaledClock(self._clock, config.time_scale)
+            )
+            self._deps = replace(self._deps, config=config, schedule_clock=schedule_clock)
 
     def add_listener(self, listener: EngineEventListener) -> None:
         """添加事件监听者。
@@ -416,8 +422,8 @@ class ExperimentEngine:
             recovered: list[RecoveredExperiment] = []
             for state in sorted(ACTIVE_STATES):
                 recovered.extend(self._recover_state(state))
-        if recovered:
-            self._events.stop(5.0)
+            if recovered and (self._run is None or not self._run.alive):
+                self._events.stop(5.0)
         return recovered
 
     def _recover_state(self, state: ExperimentState) -> list[RecoveredExperiment]:
@@ -513,7 +519,9 @@ class ExperimentEngine:
                 reason=reason,
             )
         )
-        self._events.stop(5.0)
+        with self._lock:
+            if self._run is None or not self._run.alive:
+                self._events.stop(5.0)
 
     # ------------------------------------------------------------------ 内部
 

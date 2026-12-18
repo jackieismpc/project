@@ -108,6 +108,12 @@ def classify_score(score):
     return "positive" if score > SCORE_THRESHOLD else "negative"
 
 
+def _masks_overlap(gel_mask, tube_mask) -> bool:
+    return bool(
+        gel_mask.shape == tube_mask.shape and np.any(np.logical_and(gel_mask, tube_mask))
+    )
+
+
 def run_judge(mask_dir, output_csv, sample_stems):
     """根据同一样本的 t0/t2 掩码判定，写入 CSV 并返回行列表"""
     mask_dir = Path(mask_dir)
@@ -123,17 +129,21 @@ def run_judge(mask_dir, output_csv, sample_stems):
         used_t2 = set()
         tubes_with_gel = set()
         gel_tube_matches = {}
-        tube_gel_distances = sorted(
+        tube_gel_candidates = sorted(
             (
-                abs(tube["x"] - gel["x"]),
-                gel_index,
-                tube_index,
-            )
-            for gel_index, gel in enumerate(gels_t0)
-            for tube_index, tube in enumerate(tubes_t0)
+                (
+                    0 if _masks_overlap(gel["mask"], tube["mask"]) else 1,
+                    abs(tube["x"] - gel["x"]),
+                    gel_index,
+                    tube_index,
+                )
+                for gel_index, gel in enumerate(gels_t0)
+                for tube_index, tube in enumerate(tubes_t0)
+                if abs(tube["x"] - gel["x"]) < MAX_X_DIST
+            ),
         )
         matched_gels, matched_tubes = set(), set()
-        for _, gel_index, tube_index in tube_gel_distances:
+        for _, _, gel_index, tube_index in tube_gel_candidates:
             if gel_index not in matched_gels and tube_index not in matched_tubes:
                 gel_tube_matches[gel_index] = tube_index
                 matched_gels.add(gel_index)
@@ -161,11 +171,25 @@ def run_judge(mask_dir, output_csv, sample_stems):
             if gel_t2 is not None:
                 used_t2.add(best_j)
 
-            tube_t2 = (
-                min(tubes_t2, key=lambda tube: abs(tube["x"] - gel_t2["x"]))
-                if tubes_t2 and gel_t2 is not None
-                else None
-            )
+            if gel_t2 is not None and tubes_t2:
+                gel_t2_mask = gel_t2["mask"]
+                gel_t2_x = gel_t2["x"]
+                tube_t2_candidates = [
+                    tube for tube in tubes_t2 if abs(tube["x"] - gel_t2_x) < MAX_X_DIST
+                ]
+                tube_t2 = (
+                    min(
+                        tube_t2_candidates,
+                        key=lambda tube: (
+                            0 if _masks_overlap(gel_t2_mask, tube["mask"]) else 1,
+                            abs(tube["x"] - gel_t2_x),
+                        ),
+                    )
+                    if tube_t2_candidates
+                    else None
+                )
+            else:
+                tube_t2 = None
 
             fill_t0 = height_norm = curvature = None
             fill_score = height_score = flatness_score = total_score = None

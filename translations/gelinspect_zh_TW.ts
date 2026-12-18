@@ -640,6 +640,10 @@
         <translation>失敗次數過多，已暫時鎖定，請 {minutes} 分鐘後再試</translation>
     </message>
     <message>
+        <source>失败次数过多，账号已永久锁定，请联系管理员解除锁定</source>
+        <translation>失敗次數過多，帳號已永久鎖定，請聯絡管理員解除鎖定</translation>
+    </message>
+    <message>
         <source>账号已停用，请联系管理员</source>
         <translation>帳號已停用，請聯絡管理員</translation>
     </message>
@@ -2387,6 +2391,10 @@
         <translation>按排回放</translation>
     </message>
     <message>
+        <source>返回实时视频</source>
+        <translation>返回即時影片</translation>
+    </message>
+    <message>
         <source>没有试管</source>
         <translation>沒有試管</translation>
     </message>
@@ -2703,6 +2711,14 @@
     <message>
         <source>请选择有效模板后再保存。</source>
         <translation>請先選擇有效範本再儲存。</translation>
+    </message>
+    <message>
+        <source>保存模板失败</source>
+        <translation>儲存範本失敗</translation>
+    </message>
+    <message>
+        <source>复制模板失败</source>
+        <translation>複製範本失敗</translation>
     </message>
     <message>
         <source>孵育时间（0.1–1440 分钟）</source>
@@ -3878,6 +3894,14 @@
     <message>
         <source>查看实验数据</source>
         <translation>檢視實驗資料</translation>
+    </message>
+    <message>
+        <source>上一页</source>
+        <translation>上一頁</translation>
+    </message>
+    <message>
+        <source>下一页</source>
+        <translation>下一頁</translation>
     </message>
     <message>
         <source>签署并生成 PDF</source>
@@ -5734,6 +5758,14 @@
         <translation>已停用</translation>
     </message>
     <message>
+        <source>已锁定</source>
+        <translation>已鎖定</translation>
+    </message>
+    <message>
+        <source>暂时锁定</source>
+        <translation>暫時鎖定</translation>
+    </message>
+    <message>
         <source>须改密</source>
         <translation>須改密碼</translation>
     </message>
@@ -5754,8 +5786,28 @@
         <translation>自己的密碼請用使用者選單裡的“修改密碼”</translation>
     </message>
     <message>
+        <source>仅对已锁定的账号可用</source>
+        <translation>僅對已鎖定的帳號可用</translation>
+    </message>
+    <message>
         <source>仅可编辑本人的电子签名，不能修改他人签名</source>
         <translation>僅可編輯本人的電子簽章，不能修改他人簽章</translation>
+    </message>
+    <message>
+        <source>解除锁定？</source>
+        <translation>解除鎖定？</translation>
+    </message>
+    <message>
+        <source>解除 {name} 的账号锁定？解除后该用户可重新登录。</source>
+        <translation>解除 {name} 的帳號鎖定？解除後該使用者可重新登入。</translation>
+    </message>
+    <message>
+        <source>解除锁定</source>
+        <translation>解除鎖定</translation>
+    </message>
+    <message>
+        <source>已解除 {name} 的锁定</source>
+        <translation>已解除 {name} 的鎖定</translation>
     </message>
     <message>
         <source>已更新 {name} 的电子签名</source>
@@ -5970,6 +6022,10 @@
     <message>
         <source>没有这张图</source>
         <translation>沒有這張圖</translation>
+    </message>
+    <message>
+        <source>图像读取失败</source>
+        <translation>影像讀取失敗</translation>
     </message>
     <message>
         <source>翻转前</source>

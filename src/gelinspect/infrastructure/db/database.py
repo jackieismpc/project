@@ -33,7 +33,7 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 BUSY_TIMEOUT_MS = 5000
 """写锁等待时间。"""
 
-HEAD_REVISION = "0020"
+HEAD_REVISION = "0021"
 """当前代码对应的最新数据库迁移版本号，用于冷启动快速路径检查。"""
 
 

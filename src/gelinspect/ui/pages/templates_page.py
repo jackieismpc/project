@@ -281,9 +281,12 @@ class TemplatesPage(QWidget):
         return describe_storage_busy()
 
     def _finish(self, dialog: TemplateEditorDialog, message: str) -> None:
-        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.saved is not None:
-            self.refresh(select=dialog.saved.template_id)
-            self._toast(message, ToastKind.SUCCESS)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.saved is not None:
+                self.refresh(select=dialog.saved.template_id)
+                self._toast(message, ToastKind.SUCCESS)
+        finally:
+            dialog.deleteLater()
 
     def _toast(self, message: str, kind: ToastKind) -> None:
         Toast.show_message(self.window(), message, kind)

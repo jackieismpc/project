@@ -265,3 +265,11 @@ def test_legacy_ecdsa_key_is_auto_upgraded_to_rsa_and_signs_single_revision_pkcs
     sig = reader.embedded_regular_signatures[0]
     assert str(sig.sig_object.get("/SubFilter")) == "/adbe.pkcs7.detached"
     assert verify_pdf_bytes(signed, rsa_identity.certificate).ok
+
+    # H-19: 旧 ECDSA 证书必须归档到 trusted-certs/，新旧证书签名的 PDF 都能验签通过
+    ecdsa_signed = sign_pdf_bytes(pdf, ecdsa_identity, signer_name="Legacy", reason="old")
+    trusted = rsa_store.trusted_certificates()
+    assert len(trusted) == 2
+    assert (keys_dir / "trusted-certs" / f"{ecdsa_identity.fingerprint}.pem").is_file()
+    assert verify_pdf_bytes(ecdsa_signed, trusted).ok
+    assert verify_pdf_bytes(signed, trusted).ok

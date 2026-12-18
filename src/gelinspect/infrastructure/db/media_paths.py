@@ -1,94 +1,15 @@
-"""数据库媒体路径：相对数据目录保存，读取时恢复为本机路径。
-
-入库路径一律优先存成**相对数据目录的 POSIX 路径**：软件连同 ``data/`` 整体搬走
-（换机器、换盘符、换用户目录）后仍然可用。只有数据目录之外的文件（例如用户自己指定
-的外部录像）才保留原样的绝对路径。历史版本写进的绝对路径不再在读取时重定位。
-"""
+"""数据库媒体路径：从接口层重导出 :class:`MediaPaths`，保持原有导入路径兼容。"""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping
-from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any
+from gelinspect.interfaces.media_paths import (
+    FEATURE_MAPPING_KEYS,
+    FEATURE_PATH_KEYS,
+    MediaPaths,
+)
 
-FEATURE_PATH_KEYS = ("mask_path", "vis_path", "result_json_path")
-"""单管特征里直接存路径的键。"""
-
-FEATURE_MAPPING_KEYS = ("crop_paths", "tube_mask_paths")
-"""单管特征里存“帧 → 路径”映射的键，值是 JSON 文本或字典。"""
-
-
-class MediaPaths:
-    """在存储路径和运行时路径之间转换。"""
-
-    def __init__(self, root: Path | None) -> None:
-        """设置数据根目录；None 保持原始路径行为。"""
-        self.root = root.resolve() if root is not None else None
-
-    def store(self, value: str) -> str:
-        """仅将数据目录内的文件改为相对路径，保留外部文件地址。"""
-        if self.root is None:
-            return value
-        path = Path(value)
-        if not path.is_absolute():
-            return value.replace("\\", "/")
-        try:
-            return path.resolve().relative_to(self.root).as_posix()
-        except ValueError:
-            return value
-
-    def load(self, value: str) -> str:
-        """把相对路径还原为数据目录下的本机路径；绝对路径原样返回。"""
-        if self.root is None:
-            return value
-        normalized = value.replace("\\", "/")
-        path = PurePosixPath(normalized)
-        if path.is_absolute() or PureWindowsPath(value).is_absolute():
-            return value
-        candidate = (self.root / normalized).resolve()
-        if not candidate.is_relative_to(self.root):
-            raise ValueError("媒体相对路径超出数据目录")
-        return str(candidate)
-
-    def normalize_features(self, features: Mapping[str, Any]) -> dict[str, Any]:
-        """把单管特征里的媒体路径改成本机数据目录下的相对路径（幂等）。
-
-        Args:
-            features: 单管特征字典，``extra`` 里可能还有一份同样的路径。
-
-        Returns:
-            新的特征字典，路径已是相对路径；数据目录之外的文件保持原样。
-        """
-        normalized: dict[str, Any] = dict(features)
-        if self.root is None:
-            return normalized
-        extra = normalized.get("extra")
-        if isinstance(extra, dict):
-            extra = dict(extra)
-            normalized["extra"] = extra
-        for holder in (normalized, extra):
-            if not isinstance(holder, dict):
-                continue
-            for key in FEATURE_PATH_KEYS:
-                value = holder.get(key)
-                if isinstance(value, str) and value:
-                    holder[key] = self.store(value)
-            for key in FEATURE_MAPPING_KEYS:
-                value = holder.get(key)
-                mapping = value
-                if isinstance(value, str) and value:
-                    try:
-                        mapping = json.loads(value)
-                    except json.JSONDecodeError:
-                        continue
-                if not isinstance(mapping, dict):
-                    continue
-                holder[key] = json.dumps(
-                    {
-                        name: self.store(item) if isinstance(item, str) and item else item
-                        for name, item in mapping.items()
-                    },
-                    ensure_ascii=False,
-                )
-        return normalized
+__all__ = [
+    "FEATURE_MAPPING_KEYS",
+    "FEATURE_PATH_KEYS",
+    "MediaPaths",
+]

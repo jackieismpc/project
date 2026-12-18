@@ -64,6 +64,16 @@ class UserRow(Base):
     signature_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
     signature_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     signature_updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    failed_login_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=sql_text("0")
+    )
+    lockout_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=sql_text("0")
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    permanently_locked: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sql_text("0")
+    )
 
 
 class TemplateRow(Base):

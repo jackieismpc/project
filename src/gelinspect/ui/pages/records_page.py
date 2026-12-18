@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Signal
+from PySide6.QtCore import QEvent, QMetaMethod, Signal
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
 from gelinspect.domain.permissions import Permission
@@ -20,6 +20,7 @@ class RecordsPage(QWidget):
     navigationRequested = Signal(str)  # noqa: N815
     signedExperiment = Signal(str)  # noqa: N815
     experimentDataRequested = Signal(str)  # noqa: N815
+    backRequested = Signal()  # noqa: N815
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         """创建实验记录页。
@@ -47,7 +48,7 @@ class RecordsPage(QWidget):
         self.reports_page.navigationRequested.connect(self.navigationRequested)
         self.reports_page.signedExperiment.connect(self.signedExperiment)
         self.reports_page.experimentDataRequested.connect(self.experimentDataRequested)
-        self.reports_page.backRequested.connect(self.show_history)
+        self.reports_page.backRequested.connect(self._on_back_requested)
 
         self.retranslate()
 
@@ -71,11 +72,17 @@ class RecordsPage(QWidget):
         """同步报告详情页的界面语言。"""
         self.reports_page.set_ui_language(code)
 
+    def _on_back_requested(self) -> None:
+        if self.isSignalConnected(QMetaMethod.fromSignal(self.backRequested)):
+            self.backRequested.emit()
+        else:
+            self.show_history()
+
     def show_history(self) -> None:
         """回到统一的实验记录列表页。"""
         if self.stack.currentIndex() != 0:
             self.stack.setCurrentIndex(0)
-            self.history_page.refresh()
+        self.history_page.refresh()
 
     def show_reports(self, experiment_id: str | None = None) -> None:
         """打开指定实验的完整报告详情页；未指定实验时停留在实验记录列表。"""

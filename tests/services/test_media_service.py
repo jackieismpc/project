@@ -135,7 +135,8 @@ def test_recordings_play_and_a_changed_recording_is_refused(harness: HarnessFact
     try:
         assert isinstance(clip, VideoClip) and clip.frame_count > 0 and clip.fps > 0
         first = clip.read_next()
-        assert first is not None and first.dtype == np.uint8 and max(first.shape[:2]) <= 960
+        assert first is not None and first.dtype == np.uint8 and max(first.shape[:2]) <= 640
+        assert clip._long_side == 640  # noqa: SLF001
         clip.seek(clip.frame_count - 1)
         assert clip.read_next() is not None and clip.read_next() is None  # 末尾
         clip.seek(0)
@@ -503,3 +504,54 @@ def test_relative_crop_path_resolves_against_the_data_root(tmp_path: Path) -> No
     assert ImageWarning.CROP_UNRESOLVED not in images.warnings
     assert images.before is not None and images.before.source_name == "t_pre.jpg"
     assert images.after is not None and images.after.source_name == "t2.jpg"
+
+
+def test_empty_and_corrupt_images_and_traversal_or_windows_paths_do_not_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from gelinspect.services.media_service import _Reader
+
+    data = tmp_path / "data"
+    row_dir = data / "images" / EXP_ID / "row_01"
+    row_frame = _write_png(row_dir / "frames" / "row_01_act1" / "t2.jpg", (200, 400, 3), 140)
+    full_pre = _write_png(row_dir / "frames" / "row_01_act1" / "t_pre.jpg", (200, 400, 3), 90)
+    media = MediaService(
+        _Auth(),  # type: ignore[arg-type]
+        _StorageWith(data, [full_pre, row_frame]),  # type: ignore[arg-type]
+        media_root=data,
+    )
+    # H-20: Windows 绝对路径或相对越界路径不会当成 data_dir 子路径或崩溃
+    images = media.tube_images(
+        SESSION,  # type: ignore[arg-type]
+        EXP_ID,
+        1,
+        crop_paths={"t_pre": "../../outside.jpg", "t2": r"C:\missing\t2.jpg"},
+    )
+    assert ImageWarning.CROP_UNRESOLVED in images.warnings
+
+    # M-5: 空文件（0 字节）与 cv2.imdecode 抛出 cv2.error 时均发出 FILE_MISSING 并返回 None
+    empty_file = tmp_path / "empty.png"
+    empty_file.write_bytes(b"")
+    reader = _Reader()
+    assert reader.read_path(empty_file, cv2.IMREAD_COLOR) is None
+    assert ImageWarning.FILE_MISSING in reader.warnings
+
+    item = MediaFile(
+        file_id="empty",
+        experiment_id=EXP_ID,
+        kind=MediaKind.IMAGE,
+        path=str(empty_file),
+        sha256="0" * 64,
+        created_at=NOW,
+    )
+    reader2 = _Reader()
+    assert reader2.read(item, cv2.IMREAD_COLOR) is None
+    assert ImageWarning.FILE_MISSING in reader2.warnings
+    assert ImageWarning.HASH_MISMATCH in reader2.warnings
+
+    monkeypatch.setattr(
+        cv2, "imdecode", lambda *_args, **_kwargs: (_ for _ in ()).throw(cv2.error("bad"))
+    )
+    reader3 = _Reader()
+    assert reader3.read_path(row_frame, cv2.IMREAD_COLOR) is None
+    assert ImageWarning.FILE_MISSING in reader3.warnings

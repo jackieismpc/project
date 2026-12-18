@@ -598,3 +598,25 @@ def test_abandon_stops_a_ready_experiment_that_was_never_started(stack: Stack) -
     )
     with pytest.raises(PermissionDeniedError):
         stack.experiments.abandon_experiment(stack.login("analyst"), experiment_id)
+
+
+def test_concurrent_create_in_same_second_allocates_unique_id_inside_uow(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = stack.login("experimenter")
+    original_uow = stack.database.unit_of_work
+    injected = False
+
+    def racing_uow() -> object:
+        nonlocal injected
+        if not injected:
+            injected = True
+            stack.experiments.create_experiment(session, request_for(LIMIT))
+        return original_uow()
+
+    monkeypatch.setattr(stack.database, "unit_of_work", racing_uow)
+    second_id = stack.experiments.create_experiment(session, request_for(LIMIT))
+    assert second_id.endswith("-2")
+    assert experiments_in(stack) == 2
+    assert stack.database.experiments.get(second_id.removesuffix("-2")) is not None
+    assert stack.database.experiments.get(second_id) is not None

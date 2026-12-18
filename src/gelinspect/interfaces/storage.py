@@ -116,6 +116,10 @@ class UserCredentials:
     password_hash: str
     must_change_password: bool
     password_changed_at: datetime | None = None
+    failed_login_attempts: int = 0
+    lockout_count: int = 0
+    locked_until: datetime | None = None
+    permanently_locked: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -552,6 +556,7 @@ class UserRepository(Protocol):
         must_change_password: bool,
         expected_version: int | None = None,
         changed_at: datetime | None = None,
+        bump_version: bool = True,
     ) -> None:
         """更新密码哈希和改密标记。
 
@@ -562,6 +567,18 @@ class UserRepository(Protocol):
 
     def list_all_credentials(self) -> list[UserCredentials]:
         """一次查询返回全部用户及其登录校验信息，按登录名排序。"""
+        ...
+
+    def set_lockout_state(
+        self,
+        user_id: str,
+        *,
+        failed_login_attempts: int,
+        lockout_count: int,
+        locked_until: datetime | None,
+        permanently_locked: bool,
+    ) -> None:
+        """持久化更新用户的登录失败计数与锁定状态。"""
         ...
 
 
@@ -606,7 +623,7 @@ class TemplateRepository(Protocol):
         template_id: str,
         *,
         hidden: bool | None = None,
-        deleted: bool = False,
+        deleted: bool | None = None,
         deleted_at: datetime | None = None,
         deleted_by: str | None = None,
     ) -> None:
@@ -692,6 +709,10 @@ class ExperimentRepository(Protocol):
 
     def save(self, experiment: Experiment) -> None:
         """新增或整体覆盖试验（含管位安排、试剂批次和单管结果）。"""
+        ...
+
+    def create(self, experiment: Experiment) -> None:
+        """仅新增试验（含管位安排、试剂批次和单管结果）；标识已存在时抛出 DuplicateError。"""
         ...
 
     def save_results(self, experiment_id: str, results: Sequence[TubeResult]) -> None:
@@ -856,6 +877,10 @@ class MediaRepository(Protocol):
         """记录清理意图或结果。"""
         ...
 
+    def clear_purge_state(self, file_id: str, *, only_state: str | None = None) -> None:
+        """清除保留策略清理状态（可选仅当状态匹配时清除）。"""
+        ...
+
     def list_for_experiment(
         self,
         experiment_id: str,
@@ -929,8 +954,9 @@ class TelemetryRepository(Protocol):
         start: datetime | None = None,
         end: datetime | None = None,
         page: PageRequest,
+        descending: bool = False,
     ) -> Page[TemperatureSample]:
-        """分页查询温度采样，按时间正序。"""
+        """分页查询温度采样，默认按时间正序；``descending=True`` 时按时间倒序。"""
         ...
 
     def temperature_range(self, experiment_id: str) -> tuple[float, float] | None:

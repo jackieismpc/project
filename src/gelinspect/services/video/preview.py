@@ -173,12 +173,14 @@ class PreviewWorker:
         return self._worker.stop(timeout_s)
 
     def offer(self, frame: VideoFrame) -> None:
-        """提交一帧，由采集线程调用。非阻塞，超过帧率上限时直接跳过。
+        """提交一帧，由采集线程调用。非阻塞，无回调或超过帧率上限时直接跳过。
 
         Args:
             frame: 视频帧。
         """
         self._offered += 1
+        if self._callback is None:
+            return
         now = self._clock.monotonic()
         if self._last_accept is not None and now - self._last_accept < self._interval:
             self._skipped += 1
@@ -187,6 +189,9 @@ class PreviewWorker:
         self._worker.submit(frame)
 
     def _process(self, frame: VideoFrame) -> None:
+        callback = self._callback
+        if callback is None:
+            return
         image = resize_to_long_side(frame.image, self._config.long_side)
         if image is not frame.image:
             image.flags.writeable = False
@@ -198,9 +203,7 @@ class PreviewWorker:
             source_width=width,
             source_height=height,
         )
-        callback = self._callback
-        if callback is not None:
-            callback(preview)
+        callback(preview)
         self._delivered += 1
 
     def _on_error(self, exc: Exception) -> None:

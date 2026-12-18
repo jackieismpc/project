@@ -235,7 +235,12 @@ def read_binary_mask(path: Path) -> Uint8Array | None:
         data = np.fromfile(path, dtype=np.uint8)
     except OSError:
         return None
-    decoded = cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
+    if data.size == 0:
+        return None
+    try:
+        decoded = cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
+    except cv2.error:
+        return None
     if decoded is None:
         return None
     return np.where(decoded > 127, np.uint8(255), np.uint8(0))

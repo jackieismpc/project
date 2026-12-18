@@ -352,32 +352,40 @@ class LanguageManager(QObject):
         if target not in self.available():
             _log.warning("语言 %s 的翻译不可用", target.value)
             return False
+        new_translator: QTranslator | None = None
+        if target is not SOURCE_LANGUAGE:
+            translator = QTranslator(self)
+            if not translator.load(str(self._compiled[target])):
+                _log.warning("无法加载翻译文件 %s", self._compiled[target])
+                translator.deleteLater()
+                return False
+            new_translator = translator
+        new_qt_translator = self._load_qt_translator(target) if target is not Language.EN else None
         if self._translator is not None:
             self._app.removeTranslator(self._translator)
+            self._translator.deleteLater()
             self._translator = None
         if self._qt_translator is not None:
             self._app.removeTranslator(self._qt_translator)
+            self._qt_translator.deleteLater()
             self._qt_translator = None
-        if target is not SOURCE_LANGUAGE:
-            translator = QTranslator(self)
-            if translator.load(str(self._compiled[target])):
-                self._app.installTranslator(translator)
-                self._translator = translator
-            else:
-                _log.warning("无法加载翻译文件 %s", self._compiled[target])
-                return False
-        if target is not Language.EN:
-            self._install_qt_translations(target)
+        if new_translator is not None:
+            self._app.installTranslator(new_translator)
+            self._translator = new_translator
+        if new_qt_translator is not None:
+            self._app.installTranslator(new_qt_translator)
+            self._qt_translator = new_qt_translator
         self._current = target
         if persist:
             self._settings.save_language(target)
         self.languageChanged.emit(target.value)
         return True
 
-    def _install_qt_translations(self, language: Language) -> None:
-        """安装 Qt 自带的翻译（标准对话框、输入框右键菜单等）。"""
+    def _load_qt_translator(self, language: Language) -> QTranslator | None:
+        """加载 Qt 自带的翻译（标准对话框、输入框右键菜单等）。"""
         directory = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
         translator = QTranslator(self)
         if translator.load(f"qtbase_{language.value}", directory):
-            self._app.installTranslator(translator)
-            self._qt_translator = translator
+            return translator
+        translator.deleteLater()
+        return None

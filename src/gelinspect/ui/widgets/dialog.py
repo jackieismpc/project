@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QHBoxLayout,
+    QPlainTextEdit,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.label import Label
@@ -95,7 +102,10 @@ class ConfirmDialog(QDialog):
             danger=danger,
             parent=parent,
         )
-        return dialog.exec() == QDialog.DialogCode.Accepted
+        try:
+            return dialog.exec() == QDialog.DialogCode.Accepted
+        finally:
+            dialog.deleteLater()
 
 
 class ErrorDialog(QDialog):
@@ -151,6 +161,7 @@ class ErrorDialog(QDialog):
                 "meta",
             )
             hint.setWordWrap(True)
+            hint.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding)
             layout.addWidget(hint)
         layout.addSpacing(10)
         buttons = QHBoxLayout()
@@ -161,6 +172,7 @@ class ErrorDialog(QDialog):
         self.close_button.setDefault(True)
         buttons.addWidget(self.close_button)
         layout.addLayout(buttons)
+        self.adjustSize()
 
 
 class NoticeDialog(QDialog):
@@ -207,3 +219,4 @@ class NoticeDialog(QDialog):
         self.close_button.clicked.connect(self.accept)
         buttons.addWidget(self.close_button)
         layout.addLayout(buttons)
+        self.adjustSize()

@@ -107,6 +107,8 @@ class ReplayPlayer(QWidget):
     def unload(self) -> None:
         """停止并释放录像。"""
         self._timer.stop()
+        self._seek_timer.stop()
+        self._pending_seek = None
         if self._clip is not None:
             self._clip.close()
             self._clip = None
@@ -234,6 +236,8 @@ class ReplayPlayer(QWidget):
         Args:
             event: 事件。
         """
+        self._seek_timer.stop()
+        self._pending_seek = None
         self.pause()
         super().hideEvent(event)  # type: ignore[arg-type]
 

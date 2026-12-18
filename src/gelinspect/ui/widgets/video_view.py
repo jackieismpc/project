@@ -56,7 +56,9 @@ class VideoView(QWidget):
             image: 图像。
         """
         self._image = image
-        if image is not None:
+        if image is None:
+            self._scaled_cache = None
+        else:
             self._frames += 1
         self.update()
 

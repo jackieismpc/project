@@ -307,3 +307,76 @@ def test_no_simulation_flag_anywhere(database: Database) -> None:
     for table in inspector.get_table_names():
         names = {column["name"] for column in inspector.get_columns(table)}
         assert not {name for name in names if "simulat" in name.lower()}
+
+
+def test_experiment_create_rejects_duplicate_and_features_preserve_non_pair_lists(
+    database: Database,
+) -> None:
+    from gelinspect.domain.entities import TubeResult
+    from gelinspect.domain.enums import GelState, TubeAnalysisStatus
+    from gelinspect.domain.interpretation import GelStateMapping
+
+    exp = make_experiment("E-DUP")
+    database.experiments.create(exp)
+    with pytest.raises(DuplicateError):
+        database.experiments.create(exp)
+
+    result = TubeResult.from_analysis(
+        tube_no=1,
+        status=TubeAnalysisStatus.OK,
+        state=GelState.FULLY_GELLED,
+        mapping=GelStateMapping(),
+        features={
+            "centroid": (10, 20),
+            "single": [1.0],
+            "triple": [1, 2, 3],
+            "bool_pair": [True, False],
+            "mixed": ["a", 2],
+        },
+    )
+    database.experiments.save_results("E-DUP", [result])
+    loaded = database.experiments.get("E-DUP")
+    assert loaded is not None
+    feats = loaded.results[1].features
+    assert feats["centroid"] == (10.0, 20.0)
+    assert feats["single"] == [1.0]
+    assert feats["triple"] == [1, 2, 3]
+    assert feats["bool_pair"] == [True, False]
+    assert feats["mixed"] == ["a", 2]
+
+
+def test_query_temperatures_descending_and_template_visibility_preserves_deleted(
+    database: Database,
+) -> None:
+    from gelinspect.domain.enums import ExperimentType, TubeRole
+    from gelinspect.domain.templates import ExperimentTemplate, TemplateTubeItem
+
+    database.experiments.save(make_experiment("E-TEMP"))
+    samples = [
+        TemperatureSample(T0 + timedelta(seconds=i), "incubator", 37.0 + i * 0.1, "E-TEMP")
+        for i in range(5)
+    ]
+    database.telemetry.add_temperatures(samples)
+    desc_page = database.telemetry.query_temperatures(
+        experiment_id="E-TEMP", page=PageRequest(limit=3), descending=True
+    )
+    assert [s.celsius for s in desc_page.items] == [37.4, 37.3, 37.2]
+
+    tpl = ExperimentTemplate(
+        "custom.vis",
+        "可见性测试",
+        ExperimentType.LIMIT,
+        (TemplateTubeItem(1, "供试品", TubeRole.TEST),),
+    )
+    database.templates.save(tpl, builtin=False)
+    database.templates.set_visibility(
+        "custom.vis", deleted=True, deleted_at=T0, deleted_by="admin"
+    )
+    assert database.templates.is_deleted("custom.vis")
+    # 默认 deleted=None 仅修改 hidden，不清除 deleted_at/deleted_by
+    database.templates.set_visibility("custom.vis", hidden=True)
+    assert database.templates.is_hidden("custom.vis")
+    assert database.templates.is_deleted("custom.vis")
+    # 显式 deleted=False 才清除软删除标记
+    database.templates.set_visibility("custom.vis", deleted=False)
+    assert not database.templates.is_deleted("custom.vis")

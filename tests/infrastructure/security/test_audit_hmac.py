@@ -276,3 +276,19 @@ def test_changing_the_protection_method_re_encrypts_the_ring(
     assert (keys / AUDIT_KEY_FILE).read_bytes().startswith(b"GIKP1:keychain:")
     legacy.audit.append(make_event(1))
     assert verify_audit_chain(legacy).ok
+
+
+def test_same_second_unreadable_key_backup_avoids_collision(
+    legacy: Database, tmp_path: Path
+) -> None:
+    activate_audit_hmac(legacy, ring_of(tmp_path), clock=lambda: NOW)
+    (tmp_path / "keys" / INSTALL_SECRET_FILE).write_text("00" * 32)
+    first = activate_audit_hmac(legacy, ring_of(tmp_path), clock=lambda: NOW)
+    assert first.switched and any("无法解密" in w for w in first.warnings)
+
+    # 同一秒内再次遇到无法解密的密钥文件，不能因重名抛 FileExistsError
+    (tmp_path / "keys" / INSTALL_SECRET_FILE).write_text("11" * 32)
+    second = activate_audit_hmac(legacy, ring_of(tmp_path), clock=lambda: NOW)
+    assert second.switched and any("无法解密" in w for w in second.warnings)
+    backups = list((tmp_path / "keys").glob(f"{AUDIT_KEY_FILE}.unreadable-*"))
+    assert len(backups) == 2

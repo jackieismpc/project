@@ -908,3 +908,144 @@ def test_restart_recovery_uses_a_fresh_engine_on_the_same_database(tmp_path: Pat
     assert stored.results == {}
     database.close()
     h.close()
+
+
+def test_stop_faulted_does_not_stop_shared_events_while_other_run_is_active(
+    tmp_path: Path, thread_baseline: None
+) -> None:
+    """回归测试 H-1：一个试验运行中，对另一试验调用 stop_faulted 不得停掉共享事件分发器。"""
+    h = make_harness(tmp_path)
+    try:
+        faulted = ready_experiment(h.tubes, "FAULTED-OTHER")
+        faulted.apply(ExperimentEvent.START)
+        faulted.apply(ExperimentEvent.FAULT)
+        h.database.experiments.save(faulted)
+
+        h.save_and_start(EXP_ID)
+        h.incubating()
+        events_before = len(h.log.events)
+        h.engine.stop_faulted("FAULTED-OTHER", OPERATOR, "清理旧异常")
+        assert h.stored("FAULTED-OTHER").state is S.STOPPED
+
+        # 共享分发器依然存活，当前运行继续能收到事件
+        h.fire_rows()
+        h.finished()
+        assert h.stored(EXP_ID).state is S.COMPLETED
+        assert len(h.log.events) > events_before
+    finally:
+        h.close()
+
+
+def test_update_config_rebuilds_scaled_schedule_clock(
+    tmp_path: Path, thread_baseline: None
+) -> None:
+    """回归测试 M-12：update_config 在未注入自定义 schedule_clock 时按新 time_scale 重建时钟。"""
+    from gelinspect.services.experiment_engine import ScaledClock
+
+    h = make_harness(tmp_path)
+    try:
+        assert h.engine.shutdown(30.0)
+        engine = ExperimentEngine(
+            h.device,
+            h.pipeline,
+            h.analyzer,
+            h.database,
+            config=fast_config(time_scale=1.0),
+        )
+        first_clock = engine._deps.schedule_clock  # noqa: SLF001
+        assert isinstance(first_clock, ScaledClock)
+        assert first_clock._scale == 1.0  # noqa: SLF001
+
+        engine.update_config(fast_config(time_scale=600.0))
+        second_clock = engine._deps.schedule_clock  # noqa: SLF001
+        assert isinstance(second_clock, ScaledClock)
+        assert second_clock._scale == 600.0  # noqa: SLF001
+        assert engine.shutdown(5.0)
+    finally:
+        h.close()
+
+
+def test_shutdown_during_preflight_and_capture_row_wakes_immediately(
+    harness: HarnessFactory,
+) -> None:
+    """回归测试 H-2：shutdown 在 preflight 与读数等待阶段立即唤醒，不启动孵育也不转 STOPPED。"""
+    # 1) preflight 阶段等待 fresh frames 时 shutdown -> 试验保持 READY
+    h1 = harness(config=fast_config(video_ready_timeout_s=30.0))
+    h1.source.inject_timeouts(10**6)
+    h1.save_and_start()
+    assert eventually(lambda: h1.pipeline.is_running, 5.0)
+    assert h1.engine.shutdown(5.0)
+    assert h1.stored().state is S.READY
+    h1.assert_clean()
+
+    # 2) _capture_row 抓帧等待期间 shutdown -> 立即唤醒并转 FAULTED（非 STOPPED）
+    h2 = harness()
+    gate = Gate()
+    h2.device.gates["flip_row"] = gate
+    h2.save_and_start()
+    h2.incubating()
+    h2.fire_rows()
+    gate.wait_entered()
+    h2.source.inject_timeouts(10**6)
+    gate.release.set()
+    assert eventually(lambda: h2.pipeline.buffer.stats().pins >= 1, 5.0)
+    assert h2.engine.shutdown(5.0)
+    assert h2.stored().state is S.FAULTED
+    h2.assert_clean()
+
+
+def test_resume_preserves_remaining_deferred_outcomes_on_error(
+    harness: HarnessFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试 H-6 & M-2：_resume 重放 _deferred 异常时保留后续延期结局，且 _teardown 清理内存。"""
+    from gelinspect.services.engine_workers import AnalysisOutcome
+
+    h = harness(tubes_of_rows(1, 2))
+    gate1 = Gate()
+    h.analyzer.gates[1] = gate1
+    h.save_and_start()
+    h.incubating()
+    h.fire_rows()
+    gate1.wait_entered()
+    h.wait_rows(lambda rows: all(r.phase is RowPhase.ANALYZING for r in rows))
+
+    h.device.inject_temperature_excursion(2.0)
+    assert eventually(lambda: h.log.alerts(AlertCode.TEMPERATURE_EXCURSION), 10.0)
+    h.schedule.advance(31.0)
+    h.wait_state(S.FAULTED)
+    gate1.release.set()
+    run = h.engine._run  # noqa: SLF001
+    assert run is not None
+    assert eventually(lambda: len(run._deferred) == 2, 10.0)  # noqa: SLF001
+
+    real_apply = run._apply_outcome  # noqa: SLF001
+    calls = 0
+
+    def fail_first(outcome: AnalysisOutcome) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("模拟入库失败")
+        real_apply(outcome)
+
+    monkeypatch.setattr(run, "_apply_outcome", fail_first)
+    h.device.clear_faults()
+    h.engine.resume(OPERATOR)
+    assert eventually(lambda: calls == 1 and len(run._deferred) == 1, 10.0)  # noqa: SLF001
+
+    # M-2：退出收尾时清空 _deferred 与 _inbox
+    assert h.engine.shutdown(10.0)
+    assert run._deferred == []  # noqa: SLF001
+    assert run._inbox.take_all() == []  # noqa: SLF001
+
+
+def test_segment_video_media_stores_flip_angle_deg(harness: HarnessFactory) -> None:
+    """回归测试 M-10：录像 MediaFile 记录包含实际翻转角度 flip_angle_deg。"""
+    h = harness(tubes_of_rows(1))
+    h.save_and_start()
+    h.incubating()
+    h.fire_rows()
+    h.finished()
+    videos = h.database.media.list_for_experiment(EXP_ID, kind=MediaKind.VIDEO)
+    assert len(videos) == 1
+    assert videos[0].flip_angle_deg is not None

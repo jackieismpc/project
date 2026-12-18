@@ -74,9 +74,11 @@ DISCONNECT_ERRORS = frozenset(
 SDK_ENV_VAR = "GELINSPECT_HIKVISION_SDK"
 """显式覆盖海康 MVS SDK 动态库路径（文件或目录）的环境变量。"""
 
-_INIT_LOCK = threading.Lock()
-_INITIALIZED_LIBS: set[int] = set()
+_INIT_LOCK = threading.RLock()
+_LOADED_LIBS: dict[Path, tuple[MvsLibrary, HikvisionSdkLocation]] = {}
+_INITIALIZED_PATHS: dict[Path, Any] = {}
 _FINALIZE_REGISTERED = False
+_ADDED_DLL_DIRS: set[Path] = set()
 _DLL_DIR_HANDLES: list[object] = []
 
 
@@ -524,26 +526,28 @@ def _format_ip(ip_int: int) -> str:
     return f"{(ip_int >> 24) & 0xFF}.{(ip_int >> 16) & 0xFF}.{(ip_int >> 8) & 0xFF}.{ip_int & 0xFF}"
 
 
-def _register_finalize(dll: Any) -> None:
+def _register_finalize(dll: Any, resolved_path: Path) -> None:
     global _FINALIZE_REGISTERED
     finalize = getattr(dll, "MV_CC_Finalize", None)
-    if finalize is None:
-        return
     with _INIT_LOCK:
-        lib_id = id(dll)
-        if lib_id not in _INITIALIZED_LIBS:
+        if resolved_path not in _INITIALIZED_PATHS:
             init = getattr(dll, "MV_CC_Initialize", None)
             if init is not None:
                 init.restype = ctypes.c_int32
                 init()
-            _INITIALIZED_LIBS.add(lib_id)
+            _INITIALIZED_PATHS[resolved_path] = finalize
         if not _FINALIZE_REGISTERED:
             _FINALIZE_REGISTERED = True
 
             def _cleanup() -> None:
-                for _ in list(_INITIALIZED_LIBS):
-                    with contextlib.suppress(Exception):
-                        finalize()
+                with _INIT_LOCK:
+                    finalizers = list(_INITIALIZED_PATHS.values())
+                    _INITIALIZED_PATHS.clear()
+                    _LOADED_LIBS.clear()
+                for fin in finalizers:
+                    if fin is not None:
+                        with contextlib.suppress(Exception):
+                            fin()
 
             atexit.register(_cleanup)
 
@@ -556,7 +560,7 @@ class MvsLibrary:
         self._dll = dll
         self.location = location
         self._configure_prototypes()
-        _register_finalize(dll)
+        _register_finalize(dll, location.path.resolve())
 
     def _configure_prototypes(self) -> None:
         d = self._dll
@@ -855,22 +859,33 @@ def load_mvs_library(
         HikvisionSdkNotFoundError: 找不到 SDK。
         HikvisionSdkError: 找到但加载失败（例如位数不匹配或缺少依赖库）。
     """
-    location = find_sdk_library(explicit_path)
+    raw_location = find_sdk_library(explicit_path)
+    resolved = raw_location.path.resolve()
     location = HikvisionSdkLocation(
-        path=location.path.resolve(), source=location.source, platform=location.platform
+        path=resolved, source=raw_location.source, platform=raw_location.platform
     )
-    try:
-        if sys.platform == "win32":
-            add_dll_dir = getattr(os, "add_dll_directory", None)
-            if add_dll_dir is not None:
-                _DLL_DIR_HANDLES.append(add_dll_dir(str(location.path.parent)))
-            windll_cls = getattr(ctypes, "WinDLL", ctypes.CDLL)
-            dll = windll_cls(str(location.path))
-        else:
-            dll = ctypes.CDLL(str(location.path))
-    except OSError as exc:
-        raise HikvisionSdkError(f"无法加载海康 MVS SDK {location.path}：{exc}") from exc
-    return MvsLibrary(dll, location), location
+    with _INIT_LOCK:
+        cached = _LOADED_LIBS.get(resolved)
+        if cached is not None:
+            lib, _cached_location = cached
+            return lib, location
+        try:
+            if sys.platform == "win32":
+                dll_dir = resolved.parent
+                if dll_dir not in _ADDED_DLL_DIRS:
+                    add_dll_dir = getattr(os, "add_dll_directory", None)
+                    if add_dll_dir is not None:
+                        _DLL_DIR_HANDLES.append(add_dll_dir(str(dll_dir)))
+                    _ADDED_DLL_DIRS.add(dll_dir)
+                windll_cls = getattr(ctypes, "WinDLL", ctypes.CDLL)
+                dll = windll_cls(str(resolved))
+            else:
+                dll = ctypes.CDLL(str(resolved))
+        except OSError as exc:
+            raise HikvisionSdkError(f"无法加载海康 MVS SDK {resolved}：{exc}") from exc
+        lib = MvsLibrary(dll, location)
+        _LOADED_LIBS[resolved] = (lib, location)
+        return lib, location
 
 
 def enumerate_cameras(

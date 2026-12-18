@@ -101,19 +101,27 @@ class EventDispatcher:
         return not thread.is_alive()
 
     def _run(self) -> None:
-        while True:
+        try:
+            while True:
+                with self._cond:
+                    while not self._queue and not self._stopping:
+                        self._cond.wait()
+                    if not self._queue:
+                        self._thread = None
+                        return
+                    event = self._queue.popleft()
+                    listeners = self._listeners
+                for listener in listeners:
+                    try:
+                        listener(event)
+                    except Exception:
+                        logger.exception(
+                            "引擎事件监听者抛出异常（已忽略）：%s", type(event).__name__
+                        )
+        finally:
             with self._cond:
-                while not self._queue and not self._stopping:
-                    self._cond.wait()
-                if not self._queue:
-                    return
-                event = self._queue.popleft()
-                listeners = self._listeners
-            for listener in listeners:
-                try:
-                    listener(event)
-                except Exception:
-                    logger.exception("引擎事件监听者抛出异常（已忽略）：%s", type(event).__name__)
+                if self._thread is threading.current_thread():
+                    self._thread = None
 
 
 @dataclass(frozen=True, slots=True)

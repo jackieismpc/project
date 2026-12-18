@@ -563,3 +563,128 @@ def test_dynamic_security_policy_max_attempts_and_password_expiry(
     service.change_password(expired_session, "Gel@1234", "NewPass@2026")
     fresh_session = service.login("admin", "NewPass@2026")
     assert not fresh_session.must_change_password
+
+
+def test_transparent_rehash_preserves_password_changed_at_and_auth_version(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import update
+
+    from gelinspect.infrastructure.db.models import UserRow
+
+    now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    original_changed_at = now - timedelta(days=20)
+    with database.session() as db_session:
+        db_session.execute(
+            update(UserRow)
+            .where(UserRow.username == "analyst")
+            .values(password_changed_at=original_changed_at)
+        )
+    before = database.users.get_credentials("analyst")
+    assert before is not None
+    hasher = Argon2Hasher()
+    called = False
+
+    def needs_rehash_once(_encoded: str) -> bool:
+        nonlocal called
+        if not called:
+            called = True
+            return True
+        return False
+
+    monkeypatch.setattr(hasher, "needs_rehash", needs_rehash_once)
+    service = AuthService(database, hasher, clock=lambda: now)
+    session = service.login("analyst", "Gel@1234")
+    after = database.users.get_credentials("analyst")
+    assert called and after is not None
+    assert after.password_hash != before.password_hash
+    assert after.password_changed_at == original_changed_at
+    assert after.user.auth_version == before.user.auth_version
+    assert session.user.auth_version == before.user.auth_version
+
+
+def test_confirm_password_refreshes_session_user(database: Database) -> None:
+    now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    service = AuthService(database, Argon2Hasher(), clock=lambda: now)
+    session = service.login("analyst", "Gel@1234")
+    updated = User(
+        session.user.user_id,
+        session.user.username,
+        "新显示名",
+        session.user.role,
+        active=session.user.active,
+        auth_version=session.user.auth_version,
+        permission_groups=session.user.permission_groups,
+    )
+    database.users.update(updated)
+    verified = service.confirm_password(session, "Gel@1234", purpose="签署")
+    assert verified.display_name == "新显示名"
+    assert session.user.display_name == "新显示名"
+
+
+def test_lockout_persists_across_restart_and_escalates_to_permanent(database: Database) -> None:
+    from gelinspect.services.auth import AccountPermanentlyLockedError
+    from gelinspect.services.user_service import UserService
+
+    now = [datetime(2026, 12, 18, 10, 0, tzinfo=UTC)]
+    policy = LoginPolicy(max_attempts=2, lockout_s=300.0, max_lockouts=2)
+
+    def make_auth() -> AuthService:
+        return AuthService(database, Argon2Hasher(), policy=policy, clock=lambda: now[0])
+
+    auth1 = make_auth()
+    with pytest.raises(InvalidCredentialsError):
+        auth1.login("analyst", "Wrong@1")
+    with pytest.raises(AccountLockedError) as exc1:
+        auth1.login("analyst", "Wrong@2")
+    assert 299.0 <= exc1.value.retry_after_s <= 300.0
+
+    # Simulate app restart after 60s: still locked even with correct password.
+    now[0] += timedelta(seconds=60)
+    auth2 = make_auth()
+    with pytest.raises(AccountLockedError) as exc2:
+        auth2.login("analyst", "Gel@1234")
+    assert 239.0 <= exc2.value.retry_after_s <= 240.0
+
+    # Advance past first temporary lockout, fail twice more -> permanent lockout.
+    now[0] += timedelta(seconds=241)
+    with pytest.raises(InvalidCredentialsError):
+        auth2.login("analyst", "Wrong@3")
+    with pytest.raises(AccountPermanentlyLockedError):
+        auth2.login("analyst", "Wrong@4")
+
+    # Even after restarting and waiting a full day, still permanently locked.
+    now[0] += timedelta(days=1)
+    auth3 = make_auth()
+    with pytest.raises(AccountPermanentlyLockedError):
+        auth3.login("analyst", "Gel@1234")
+
+    # Admin unlocks the user -> login works again and counters are reset.
+    admin_session = auth3.login("admin", "Gel@1234")
+    analyst = database.users.get_by_username("analyst")
+    assert analyst is not None
+    users = UserService(auth3, database, clock=lambda: now[0])
+    users.unlock_user(admin_session, analyst.user_id)
+    assert auth3.login("analyst", "Gel@1234")
+    creds = database.users.get_credentials("analyst")
+    assert creds is not None
+    assert creds.failed_login_attempts == 0
+    assert creds.lockout_count == 0
+    assert creds.locked_until is None
+    assert creds.permanently_locked is False
+
+
+def test_successful_login_resets_lockout_count(database: Database) -> None:
+    now = [datetime(2026, 12, 18, 12, 0, tzinfo=UTC)]
+    policy = LoginPolicy(max_attempts=2, lockout_s=60.0, max_lockouts=2)
+    service = AuthService(database, Argon2Hasher(), policy=policy, clock=lambda: now[0])
+
+    with pytest.raises(InvalidCredentialsError):
+        service.login("analyst", "Wrong@1")
+    with pytest.raises(AccountLockedError):
+        service.login("analyst", "Wrong@2")
+
+    now[0] += timedelta(seconds=61)
+    assert service.login("analyst", "Gel@1234")
+    creds = database.users.get_credentials("analyst")
+    assert creds is not None and creds.lockout_count == 0 and creds.failed_login_attempts == 0

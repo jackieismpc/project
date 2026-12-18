@@ -322,3 +322,11 @@ def test_personal_electronic_signature_normalization_and_self_only_isolation(
 
     users.clear_own_signature(experimenter)
     assert users.get_own_signature(experimenter) is None
+
+    # L-1: 不暴露公开的 read_signature_file，且私有方法拒绝绝对路径与路径穿越
+    assert not hasattr(users, "read_signature_file")
+    outside = tmp_path / "secret.png"
+    outside.write_bytes(b"secret")
+    assert users._read_signature_file(str(outside)) is None
+    assert users._read_signature_file("../secret.png") is None
+    assert users._read_signature_file(r"C:\secret.png") is None

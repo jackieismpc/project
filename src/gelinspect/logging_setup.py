@@ -217,11 +217,15 @@ def _enable_faulthandler(path: Path) -> None:
     """启用原生 C/C++ 崩溃堆栈记录（PySide6 / OpenCV / ONNX / 相机 SDK）。"""
     global _fault_stream
     _disable_faulthandler()
+    stream: io.TextIOWrapper | None = None
     try:
         stream = path.open("a", encoding="utf-8")
         faulthandler.enable(file=stream, all_threads=True)
         _fault_stream = stream
     except (OSError, RuntimeError, ValueError):
+        if stream is not None:
+            with contextlib.suppress(OSError):
+                stream.close()
         _fault_stream = None
 
 

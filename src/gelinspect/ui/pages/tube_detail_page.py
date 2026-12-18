@@ -619,6 +619,9 @@ class TubeDetailPage(QWidget):
         self.negative_button.setChecked(False)
         self.before_view.set_content(None)
         self.after_view.set_content(None)
+        for frame_view in self.sequence_views:
+            frame_view.set_image(None)
+            frame_view.set_text(self.tr("正在读取图像…"))
         self._clear_error()
         try:
             view = self._services.monitor.view(self._session, experiment_id)
@@ -764,6 +767,9 @@ class TubeDetailPage(QWidget):
         )
         self.before_view.set_text(text)
         self.after_view.set_text(text)
+        for frame_view in self.sequence_views:
+            frame_view.set_image(None)
+            frame_view.set_text(text)
 
     # ------------------------------------------------------------------ 显示
 
@@ -1280,3 +1286,8 @@ class TubeDetailPage(QWidget):
         """页面销毁前取消后台图像任务。"""
         self._runner.cancel()
         self._runner.wait(2000)
+        self._images = None
+        self.before_view.set_content(None)
+        self.after_view.set_content(None)
+        for frame_view in self.sequence_views:
+            frame_view.set_image(None)

@@ -211,10 +211,8 @@ class ReportsPage(QWidget):
         layout.addWidget(self.preview_widget, 1)
         pager = QHBoxLayout()
         pager.setSpacing(8)
-        self.prev_button = Button("", ButtonVariant.SECONDARY, icon="chevron-down")
-        self.next_button = Button("", ButtonVariant.SECONDARY, icon="chevron-down")
-        self.prev_button.setFixedWidth(60)
-        self.next_button.setFixedWidth(60)
+        self.prev_button = Button("", ButtonVariant.SECONDARY)
+        self.next_button = Button("", ButtonVariant.SECONDARY)
         self.page_label = Label("", "meta", mono=True)
         pager.addStretch(1)
         pager.addWidget(self.prev_button)
@@ -445,19 +443,27 @@ class ReportsPage(QWidget):
             return
         experiment_id = self.experiment_box.itemData(index)
         if experiment_id:
-            self._load_experiment(str(experiment_id))
+            self._current_experiment_id = str(experiment_id)
+            self._load_experiment(self._current_experiment_id)
 
     def _load_experiment(self, experiment_id: str) -> bool:
         if self._session is None:
             return False
+        self._preview = None
+        self._record = None
+        self._verification = None
         try:
             self._preview = self._services.reports.preview(
                 self._session, experiment_id, self._ui_language
             )
         except (AuthError, ServiceError) as error:
+            self.preview_widget.hide()
+            self._render()
             self._fail(error)
             return False
         except StorageBusyError:
+            self.preview_widget.hide()
+            self._render()
             self._toast(describe_storage_busy(), ToastKind.WARNING)
             return False
         self._record = self._preview.record
@@ -521,11 +527,18 @@ class ReportsPage(QWidget):
         if preview is None:
             self.meta.setText("")
             self.sign_button.setEnabled(False)
+            self.configure_signature_button.setVisible(False)
+            self.unsign_button.setVisible(False)
             self.print_button.setEnabled(False)
             self.export_button.setEnabled(False)
             self.excel_button.setEnabled(False)
             self.experiment_data_button.setEnabled(False)
             self.verify_button.setEnabled(False)
+            self.verify_result.setVisible(False)
+            self.reasons_label.setVisible(False)
+            for value in self._kv_values.values():
+                value.setText("–")
+            self._update_pager()
             return
         section = preview.document.sections[0]
         self.meta.setText(
@@ -659,8 +672,11 @@ class ReportsPage(QWidget):
                 QApplication.restoreOverrideCursor()
 
         dialog = SignDialog(apply, subject=subject, signer=session.user.display_name, parent=self)
-        if dialog.exec() != QDialog.DialogCode.Accepted or not outcome:
-            return
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted or not outcome:
+                return
+        finally:
+            dialog.deleteLater()
         self._toast(
             self.tr("已签署，报告已保存：{name}").format(name=outcome[0].path.name),
             ToastKind.SUCCESS,
@@ -686,8 +702,11 @@ class ReportsPage(QWidget):
         dialog = UnsignDialog(
             apply, subject=subject, operator=session.user.display_name, parent=self
         )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+        finally:
+            dialog.deleteLater()
         self._toast(self.tr("已取消签署，报告退回未签署状态"), ToastKind.SUCCESS)
         self._current_experiment_id = subject
         self.refresh()
@@ -700,11 +719,14 @@ class ReportsPage(QWidget):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
-            experiment_id = self._preview.experiment_id if self._preview else None
-            self.refresh()
-            if experiment_id is not None:
-                self.open_experiment(experiment_id)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
+                experiment_id = self._preview.experiment_id if self._preview else None
+                self.refresh()
+                if experiment_id is not None:
+                    self.open_experiment(experiment_id)
+        finally:
+            dialog.deleteLater()
 
     def verify_current(self) -> None:
         """重新验签当前报告：签名、证书、是否覆盖整个文件、文件哈希。"""
@@ -729,8 +751,11 @@ class ReportsPage(QWidget):
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         configure_printer(printer)
         dialog = QPrintDialog(printer, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.print_to(printer)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.print_to(printer)
+        finally:
+            dialog.deleteLater()
 
     def print_to(self, printer: QPrinter) -> int:
         """把当前报告画到打印机上，并写打印审计。
@@ -770,13 +795,16 @@ class ReportsPage(QWidget):
         )
         if not target:
             return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             written = self._services.reports.export_report_file(
                 self._session, record.report_id, Path(target)
             )
-        except (AuthError, ServiceError) as error:
+        except (AuthError, ServiceError, OSError) as error:
             self._fail(error)
             return
+        finally:
+            QApplication.restoreOverrideCursor()
         self._toast(self.tr("已导出：{name}").format(name=written.name), ToastKind.SUCCESS)
 
     def export_excel(self) -> None:
@@ -810,13 +838,16 @@ class ReportsPage(QWidget):
             password = self.export_password_provider(self)
             if password is None:
                 return False
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             summary = self._services.exports.export_results(
                 self._session, [experiment_id], destination, export_labels(), password=password
             )
-        except (AuthError, ServiceError) as error:
+        except (AuthError, ServiceError, OSError) as error:
             self._fail(error)
             return False
+        finally:
+            QApplication.restoreOverrideCursor()
         self._toast(self.tr("已导出：{name}").format(name=summary.path.name), ToastKind.SUCCESS)
         return True
 
@@ -830,7 +861,10 @@ class ReportsPage(QWidget):
     def _clear_failed_preview(self, message: str) -> None:
         """清除失效预览并在原位置说明原因。"""
         self._preview = None
+        self._record = None
+        self._verification = None
         self.preview_widget.hide()
+        self._render()
         self.status_text.setText(message)
         self.status_text.setVisible(True)
         self._update_pager()
@@ -874,6 +908,12 @@ class ReportsPage(QWidget):
         self.export_button.setText(self.tr("导出已签名 PDF"))
         self.excel_button.setText(self.tr("导出 Excel 数据…"))
         self.experiment_data_button.setText(self.tr("查看实验数据"))
+        self.prev_button.setText(self.tr("上一页"))
+        self.next_button.setText(self.tr("下一页"))
+        self.prev_button.setToolTip(self.tr("上一页"))
+        self.next_button.setToolTip(self.tr("下一页"))
+        self.prev_button.setAccessibleName(self.tr("上一页"))
+        self.next_button.setAccessibleName(self.tr("下一页"))
         for index in range(self.experiment_box.count()):
             experiment_id = self.experiment_box.itemData(index)
             match = next((e for e in self._experiments if e.experiment_id == experiment_id), None)

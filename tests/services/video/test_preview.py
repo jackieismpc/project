@@ -132,3 +132,24 @@ def test_stop_is_idempotent_and_restartable() -> None:
         assert wait_until(lambda: len(got) >= 1)
         assert worker.stop(2.0) and worker.stop(2.0)
         got.clear()
+
+
+def test_preview_defaults_and_no_callback_skips_worker() -> None:
+    cfg = PreviewConfig()
+    assert cfg.max_fps == 10.0
+    assert cfg.long_side == 640
+
+    clock = StepClock()
+    worker = PreviewWorker(cfg, None, clock=clock)
+    worker.start()
+    try:
+        for k in range(5):
+            clock.t += 1.0
+            worker.offer(frame(k, width=400, height=300))
+        time.sleep(0.05)
+    finally:
+        worker.stop(2.0)
+    assert worker.offered == 5
+    assert worker.delivered == 0
+    assert worker.skipped == 0
+    assert worker.dropped == 0

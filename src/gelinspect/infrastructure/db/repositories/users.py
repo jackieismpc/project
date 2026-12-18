@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -136,6 +137,10 @@ class SqlUserRepository(UserRepository):
                 password_hash=row.password_hash,
                 must_change_password=row.must_change_password,
                 password_changed_at=row.password_changed_at or row.created_at,
+                failed_login_attempts=row.failed_login_attempts,
+                lockout_count=row.lockout_count,
+                locked_until=row.locked_until,
+                permanently_locked=row.permanently_locked,
             )
 
     def list_all(self) -> list[User]:
@@ -158,6 +163,10 @@ class SqlUserRepository(UserRepository):
                     password_hash=row.password_hash,
                     must_change_password=row.must_change_password,
                     password_changed_at=row.password_changed_at or row.created_at,
+                    failed_login_attempts=row.failed_login_attempts,
+                    lockout_count=row.lockout_count,
+                    locked_until=row.locked_until,
+                    permanently_locked=row.permanently_locked,
                 )
                 for row in rows
             ]
@@ -188,6 +197,7 @@ class SqlUserRepository(UserRepository):
         must_change_password: bool,
         expected_version: int | None = None,
         changed_at: datetime | None = None,
+        bump_version: bool = True,
     ) -> None:
         """更新密码哈希和改密标记。
 
@@ -196,7 +206,8 @@ class SqlUserRepository(UserRepository):
             password_hash: 新的 argon2 哈希。
             must_change_password: 下次登录是否必须改密。
             expected_version: 可选的凭据版本，阻止并发重置被旧密码覆盖。
-            changed_at: 可选改密时间（UTC），省略时取当前时间。
+            changed_at: 可选改密时间（UTC），省略时在递增版本时取当前时间。
+            bump_version: 是否递增 ``auth_version``；仅透明重哈希时传 False。
 
         Raises:
             NotFoundError: 用户不存在。
@@ -206,14 +217,17 @@ class SqlUserRepository(UserRepository):
             statement = update(UserRow).where(UserRow.user_id == user_id)
             if expected_version is not None:
                 statement = statement.where(UserRow.auth_version == expected_version)
-            result = session.execute(
-                statement.values(
-                    password_hash=password_hash,
-                    auth_version=UserRow.auth_version + 1,
-                    must_change_password=must_change_password,
-                    password_changed_at=changed_at or datetime.now(UTC),
-                ).returning(UserRow.user_id)
-            )
+            values: dict[str, Any] = {
+                "password_hash": password_hash,
+                "must_change_password": must_change_password,
+            }
+            if bump_version:
+                values["auth_version"] = UserRow.auth_version + 1
+            if changed_at is not None:
+                values["password_changed_at"] = changed_at
+            elif bump_version:
+                values["password_changed_at"] = datetime.now(UTC)
+            result = session.execute(statement.values(**values).returning(UserRow.user_id))
             if result.scalar_one_or_none() is None:
                 if session.get(UserRow, user_id) is None:
                     raise NotFoundError(f"用户不存在：{user_id}")
@@ -235,3 +249,22 @@ class SqlUserRepository(UserRepository):
             row.signature_path = path
             row.signature_sha256 = sha256
             row.signature_updated_at = updated_at
+
+    def set_lockout_state(
+        self,
+        user_id: str,
+        *,
+        failed_login_attempts: int,
+        lockout_count: int,
+        locked_until: datetime | None,
+        permanently_locked: bool,
+    ) -> None:
+        """持久化更新用户的登录失败计数与锁定状态。"""
+        with translate_lock_errors(), self._sessions() as session:
+            row = session.get(UserRow, user_id)
+            if row is None:
+                raise NotFoundError(f"用户不存在：{user_id}")
+            row.failed_login_attempts = max(0, failed_login_attempts)
+            row.lockout_count = max(0, lockout_count)
+            row.locked_until = locked_until
+            row.permanently_locked = permanently_locked

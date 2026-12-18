@@ -207,7 +207,12 @@ def activate_audit_hmac(
     try:
         entries = ring.load()
     except KeyProtectionError as exc:
-        backup = ring.path.with_name(f"{ring.path.name}.unreadable-{now():%Y%m%d%H%M%S}")
+        stamp = f"{now():%Y%m%d%H%M%S}"
+        backup = ring.path.with_name(f"{ring.path.name}.unreadable-{stamp}-{secrets.token_hex(4)}")
+        while backup.exists():
+            backup = ring.path.with_name(
+                f"{ring.path.name}.unreadable-{stamp}-{secrets.token_hex(4)}"
+            )
         ring.path.rename(backup)
         warnings.append(
             f"审计链密钥无法解密（{exc}），原文件已改名为 {backup.name}，改用新密钥。"

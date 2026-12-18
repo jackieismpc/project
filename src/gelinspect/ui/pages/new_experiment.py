@@ -12,9 +12,11 @@
 from __future__ import annotations
 
 import logging
+import math
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
 from PySide6.QtCore import QEvent, QPoint, Qt, Signal, Slot
@@ -136,6 +138,7 @@ class NewExperimentPage(QWidget):
         self._starting = False
         self._start_error: str | None = None
         self._confirm_error: Callable[[], str] | None = None
+        self._confirm_error_title: Callable[[], str] | None = None
         self._syncing = False
         self._batch_scan_active = False
         self._batch_scan_row_id: str | None = None
@@ -622,17 +625,30 @@ class NewExperimentPage(QWidget):
             return self.reset()
         return False
 
+    def _set_confirm_error(
+        self,
+        body: Callable[[], str],
+        *,
+        title: Callable[[], str] | None = None,
+    ) -> None:
+        self._confirm_error = body
+        self._confirm_error_title = title
+
+    def _clear_confirm_error(self) -> None:
+        self._confirm_error = None
+        self._confirm_error_title = None
+
     def reset(self) -> bool:
         """丢弃向导里的全部内容回到第一步；已创建但没启动的试验一并放弃。"""
         if not self._discard_created():
-            self._confirm_error = lambda: self.tr("现有试验未能放弃，当前向导内容已保留。")
+            self._set_confirm_error(lambda: self.tr("现有试验未能放弃，当前向导内容已保留。"))
             self._render()
             return False
         self._draft = ExperimentDraft()
         self._stop_sample_scan()
         self._scans.clear()
         self._start_error = None
-        self._confirm_error = None
+        self._clear_confirm_error()
         self._starting = False
         for card in self.reagent_cards.values():
             card.clear()
@@ -706,30 +722,33 @@ class NewExperimentPage(QWidget):
             per_run=not save_template,
             parent=self,
         )
-        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.saved is not None:
-            configured = dialog.saved
-            if not save_template:
-                configured = ExperimentTemplate(
-                    f"draft.{uuid.uuid4().hex}",
-                    configured.name,
-                    configured.experiment_type,
-                    configured.items,
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.saved is not None:
+                configured = dialog.saved
+                if not save_template:
+                    configured = ExperimentTemplate(
+                        f"draft.{uuid.uuid4().hex}",
+                        configured.name,
+                        configured.experiment_type,
+                        configured.items,
+                    )
+                self._draft.configure(
+                    configured,
+                    source_template_id=(
+                        self._draft.source_template_id
+                        if source is not None and source.template_id.startswith("draft.")
+                        else source.template_id
+                        if source is not None
+                        else None
+                    ),
                 )
-            self._draft.configure(
-                configured,
-                source_template_id=(
-                    self._draft.source_template_id
-                    if source is not None and source.template_id.startswith("draft.")
-                    else source.template_id
-                    if source is not None
-                    else None
-                ),
-            )
-            self._set_scan_cursor_to_first()
-            self._sync_samples()
-            if save_template:
-                self._load_templates()
-            self._render()
+                self._set_scan_cursor_to_first()
+                self._sync_samples()
+                if save_template:
+                    self._load_templates()
+                self._render()
+        finally:
+            dialog.deleteLater()
 
     @staticmethod
     def _build_run_template(draft: TemplateDraft) -> ExperimentTemplate:
@@ -804,12 +823,15 @@ class NewExperimentPage(QWidget):
             initial=initial,
             parent=self,
         )
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            from gelinspect.ui.widgets.toast import Toast, ToastKind
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                from gelinspect.ui.widgets.toast import Toast, ToastKind
 
-            Toast.show_message(
-                self.window(), self.tr("模板已另存；当前实验草稿保留"), ToastKind.SUCCESS
-            )
+                Toast.show_message(
+                    self.window(), self.tr("模板已另存；当前实验草稿保留"), ToastKind.SUCCESS
+                )
+        finally:
+            dialog.deleteLater()
 
     def _current_reagent_presets(self) -> tuple[TemplateReagentPreset, ...]:
         """收集当前三个试剂卡片上的输入，用于保存到模板。"""
@@ -999,10 +1021,13 @@ class NewExperimentPage(QWidget):
         try:
             template_draft = self._template_draft_for_start()
         except ValueError as exc:
-            self._confirm_error = lambda exc=exc: str(exc)
+            self._set_confirm_error(
+                partial(str, exc),
+                title=lambda: self.tr("保存模板失败"),
+            )
             self._render()
             return
-        self._confirm_error = None
+        self._clear_confirm_error()
         custom = self._is_editable_custom_template()
         try:
             if custom is not None:
@@ -1021,15 +1046,24 @@ class NewExperimentPage(QWidget):
                     session, replace(template_draft, name=name)
                 )
         except ServiceError as exc:
-            self._confirm_error = lambda exc=exc: describe_service_error(exc)
+            self._set_confirm_error(
+                partial(describe_service_error, exc),
+                title=lambda: self.tr("保存模板失败"),
+            )
             self._render()
             return
         except AuthError as exc:
-            self._confirm_error = lambda exc=exc: describe_auth_error(exc)
+            self._set_confirm_error(
+                partial(describe_auth_error, exc),
+                title=lambda: self.tr("保存模板失败"),
+            )
             self._render()
             return
         except StorageBusyError:
-            self._confirm_error = describe_storage_busy
+            self._set_confirm_error(
+                describe_storage_busy,
+                title=lambda: self.tr("保存模板失败"),
+            )
             self._render()
             return
 
@@ -1055,10 +1089,13 @@ class NewExperimentPage(QWidget):
         try:
             template_draft = self._template_draft_for_start()
         except ValueError as exc:
-            self._confirm_error = lambda exc=exc: str(exc)
+            self._set_confirm_error(
+                partial(str, exc),
+                title=lambda: self.tr("复制模板失败"),
+            )
             self._render()
             return
-        self._confirm_error = None
+        self._clear_confirm_error()
         name = self._prompt_template_name(
             self.tr("复制模板"),
             self.tr("{name} 副本").format(name=source_template.name),
@@ -1070,15 +1107,24 @@ class NewExperimentPage(QWidget):
                 session, replace(template_draft, name=name)
             )
         except ServiceError as exc:
-            self._confirm_error = lambda exc=exc: describe_service_error(exc)
+            self._set_confirm_error(
+                partial(describe_service_error, exc),
+                title=lambda: self.tr("复制模板失败"),
+            )
             self._render()
             return
         except AuthError as exc:
-            self._confirm_error = lambda exc=exc: describe_auth_error(exc)
+            self._set_confirm_error(
+                partial(describe_auth_error, exc),
+                title=lambda: self.tr("复制模板失败"),
+            )
             self._render()
             return
         except StorageBusyError:
-            self._confirm_error = describe_storage_busy
+            self._set_confirm_error(
+                describe_storage_busy,
+                title=lambda: self.tr("复制模板失败"),
+            )
             self._render()
             return
 
@@ -1110,19 +1156,19 @@ class NewExperimentPage(QWidget):
                     session, custom.template_id, template_draft
                 )
             except ServiceError as exc:
-                self._confirm_error = lambda exc=exc: describe_service_error(exc)
+                self._set_confirm_error(partial(describe_service_error, exc))
                 self._render()
                 return
             except AuthError as exc:
-                self._confirm_error = lambda exc=exc: describe_auth_error(exc)
+                self._set_confirm_error(partial(describe_auth_error, exc))
                 self._render()
                 return
             except StorageBusyError:
-                self._confirm_error = describe_storage_busy
+                self._set_confirm_error(describe_storage_busy)
                 self._render()
                 return
             except ValueError as exc:
-                self._confirm_error = lambda exc=exc: str(exc)
+                self._set_confirm_error(partial(str, exc))
                 self._render()
                 return
             self._draft.configure(saved, source_template_id=saved.template_id)
@@ -1358,14 +1404,18 @@ class NewExperimentPage(QWidget):
             sample.batch_no = text
         elif col == COL_LAMBDA:
             multiple = _parse_number(text)
-            if text.strip() and (multiple is None or multiple < 0):
+            if text.strip() and (
+                multiple is None or not math.isfinite(multiple) or multiple < 0
+            ):
                 sample.lambda_multiple = None
                 sample.spiked_endotoxin = None
                 self.sample_table.set_cell_text(row, COL_LAMBDA, "")
+                self.sample_table.set_cell_text(row, COL_SPIKE, "")
             elif not text.strip():
                 sample.lambda_multiple = None
                 sample.lambda_multiple_overridden = True
                 sample.spiked_endotoxin = None
+                self.sample_table.set_cell_text(row, COL_SPIKE, "")
             else:
                 assert multiple is not None
                 sample.lambda_multiple = multiple
@@ -1845,7 +1895,14 @@ class NewExperimentPage(QWidget):
             )
         elif self._confirm_error is not None:
             self.start_banner.show_message(
-                "danger", "triangle-alert", self.tr("无法启动"), self._confirm_error()
+                "danger",
+                "triangle-alert",
+                (
+                    self._confirm_error_title()
+                    if self._confirm_error_title is not None
+                    else self.tr("无法启动")
+                ),
+                self._confirm_error(),
             )
         elif self._start_error is not None:
             self.start_banner.show_message(
@@ -1879,11 +1936,11 @@ class NewExperimentPage(QWidget):
     def _back_from_confirm(self) -> None:
         # 回去修改会让已创建的试验过时：放弃它，下次确认时按新内容重新创建。
         if not self._discard_created():
-            self._confirm_error = lambda: self.tr("现有试验尚未放弃，无法返回修改。")
+            self._set_confirm_error(lambda: self.tr("现有试验尚未放弃，无法返回修改。"))
             self._render()
             return
         self._start_error = None
-        self._confirm_error = None
+        self._clear_confirm_error()
         self._go(STEP_SAMPLES)
 
     def _discard_created(self) -> bool:
@@ -1905,11 +1962,11 @@ class NewExperimentPage(QWidget):
         if self._starting or self._step != STEP_CONFIRM:
             return False
         if self._draft.template is None:
-            self._confirm_error = lambda: self.tr("请先选择模板。")
+            self._set_confirm_error(lambda: self.tr("请先选择模板。"))
         elif not self._draft.tubes_match or self._draft.sample_problems():
-            self._confirm_error = lambda: self.tr("试管数量应与已选管位一致，样品名称不能为空")
+            self._set_confirm_error(lambda: self.tr("试管数量应与已选管位一致，样品名称不能为空"))
         elif self._draft.limit_problems():
-            self._confirm_error = lambda: self.tr("请返回检查 MVD 和内毒素限值。")
+            self._set_confirm_error(lambda: self.tr("请返回检查 MVD 和内毒素限值。"))
         else:
             return True
         self._render()
@@ -1923,7 +1980,7 @@ class NewExperimentPage(QWidget):
         if not self._confirm_ready():
             return
         session = self._session
-        self._confirm_error = None
+        self._clear_confirm_error()
         self._start_error = None
         try:
             if self._created_id is None:
@@ -1940,15 +1997,15 @@ class NewExperimentPage(QWidget):
             self._on_locked_at_service(exc)
             return
         except ServiceError as exc:
-            self._confirm_error = lambda exc=exc: describe_service_error(exc)
+            self._set_confirm_error(partial(describe_service_error, exc))
             self._render()
             return
         except AuthError as exc:
-            self._confirm_error = lambda exc=exc: describe_auth_error(exc)
+            self._set_confirm_error(partial(describe_auth_error, exc))
             self._render()
             return
         except StorageBusyError:
-            self._confirm_error = describe_storage_busy
+            self._set_confirm_error(describe_storage_busy)
             self._render()
             return
         self._starting = True
@@ -1957,7 +2014,7 @@ class NewExperimentPage(QWidget):
     def _on_locked_at_service(self, error: ReagentLockedError) -> None:
         """服务层复核发现试剂不合格（例如隔夜过期）：回到“校验试剂”并锁定。"""
         if not self._discard_created():
-            self._confirm_error = lambda: self.tr("现有试验未能放弃，无法返回修改试剂。")
+            self._set_confirm_error(lambda: self.tr("现有试验未能放弃，无法返回修改试剂。"))
             self._render()
             return
         for kind, scan in error.scans.items():
@@ -2060,4 +2117,7 @@ class NewExperimentPage(QWidget):
         for card in self.reagent_cards.values():
             card.set_scan_enabled(scan_allowed)
         self._render_samples()
-        self._render_confirm()
+        if self._step == STEP_CONFIRM:
+            self._render_confirm()
+        else:
+            self._render_start_state()

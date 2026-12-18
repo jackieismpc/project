@@ -30,7 +30,7 @@ class VideoClip:
     不是线程安全的，只在一个线程里使用（界面主线程）。
     """
 
-    def __init__(self, path: Path, *, sha256: str | None = None, long_side: int = 960) -> None:
+    def __init__(self, path: Path, *, sha256: str | None = None, long_side: int = 640) -> None:
         """打开录像。
 
         Args:

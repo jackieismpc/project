@@ -48,8 +48,8 @@ class PreviewConfig(_Model):
         long_side: 预览图长边像素数，大于原图时不放大。
     """
 
-    max_fps: float = Field(default=15.0, gt=0)
-    long_side: int = Field(default=960, gt=0)
+    max_fps: float = Field(default=10.0, gt=0)
+    long_side: int = Field(default=640, gt=0)
 
 
 class RecorderConfig(_Model):

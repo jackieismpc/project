@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
 from gelinspect.domain.enums import Interpretation, ReagentKind
 from gelinspect.domain.permissions import Permission
@@ -331,7 +332,10 @@ class MonitorPage(QWidget):
 
         self.replay_card = Card(" ")
         self.replay_rows = QComboBox()
+        self.back_to_live_button = Button("", ButtonVariant.SECONDARY)
+        self.back_to_live_button.clicked.connect(self._return_to_live_video)
         assert self.replay_card.header is not None
+        self.replay_card.header.addWidget(self.back_to_live_button)
         self.replay_card.header.addWidget(self.replay_rows)
         self.replay_player = ReplayPlayer()
         self.replay_card.body.addWidget(self.replay_player)
@@ -431,6 +435,11 @@ class MonitorPage(QWidget):
         except StorageBusyError:
             Toast.show_message(self.window(), describe_storage_busy(), ToastKind.WARNING)
             return None
+        except OSError as error:
+            from gelinspect.ui.labels import describe_error
+
+            Toast.show_message(self.window(), describe_error(error), ToastKind.WARNING)
+            return None
         finally:
             QApplication.restoreOverrideCursor()
         Toast.show_message(
@@ -447,9 +456,12 @@ class MonitorPage(QWidget):
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         configure_printer(printer)
         dialog = QPrintDialog(printer, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            return self.print_to(printer)
-        return 0
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                return self.print_to(printer)
+            return 0
+        finally:
+            dialog.deleteLater()
 
     def print_to(self, printer: QPrinter) -> int:
         """将当前预览报告画到打印机上，并记录打印审计。
@@ -560,6 +572,7 @@ class MonitorPage(QWidget):
         Returns:
             成功显示时为 True；没有试验或没有权限时显示空状态并返回 False。
         """
+        self.close_replay_dialog()
         self.replay_player.unload()
         self._selected_video_row = None
         self.plate.set_active_row(None)
@@ -931,6 +944,7 @@ class MonitorPage(QWidget):
         row_playback = self._selected_video_row is not None
         self.video_card.setVisible(live and not row_playback)
         self.replay_card.setVisible(not live or row_playback)
+        self.back_to_live_button.setVisible(live)
         self.replay_button.setEnabled(bool(self._recordings))
         if self._recordings:
             self.replay_button.setText(self.tr("回放第 {n} 排").format(n=self._recordings[-1]))
@@ -1066,8 +1080,17 @@ class MonitorPage(QWidget):
         if view is not None and 0 <= row < len(view.tubes):
             self.tubeRequested.emit(view.experiment_id, view.tubes[row].tube_no)
 
+    def _return_to_live_video(self) -> None:
+        self._selected_video_row = None
+        self.replay_player.unload()
+        self.plate.set_active_row(None)
+        self._render_video()
+
     def _on_row_title_activated(self, row_index: int) -> None:
-        """选择整排并播放对应录像；没有录像时清除旧画面并提示。"""
+        """选择整排并播放对应录像；再次点击同一排时退回实时视频或取消选中。"""
+        if self._selected_video_row == row_index:
+            self._return_to_live_video()
+            return
         self._selected_video_row = row_index
         self.plate.set_active_row(row_index)
         recordings = set(self._recordings)
@@ -1183,11 +1206,24 @@ class MonitorPage(QWidget):
         self._request_flush()
         return True
 
+    def close_replay_dialog(self) -> None:
+        """关闭并释放当前打开的非模态回放对话框。"""
+        dialog = self._replay_dialog
+        self._replay_dialog = None
+        if dialog is not None and isValid(dialog):
+            dialog.close()
+            dialog.deleteLater()
+
+    def _forget_replay_dialog(self, dialog: ReplayDialog) -> None:
+        if self._replay_dialog is dialog:
+            self._replay_dialog = None
+
     def open_replay(self) -> None:
         """打开按排回放对话框（默认最近有录像的一排）。"""
         view = self._view
         if view is None or not self._recordings:
             return
+        self.close_replay_dialog()
         dialog = ReplayDialog(
             self._services.media,
             self._session,
@@ -1196,6 +1232,7 @@ class MonitorPage(QWidget):
             self._recordings[-1],
             self,
         )
+        dialog.destroyed.connect(lambda _obj=None, d=dialog: self._forget_replay_dialog(d))
         self._replay_dialog = dialog
         dialog.show()
 
@@ -1266,6 +1303,7 @@ class MonitorPage(QWidget):
         self.plate_card.set_title(plate_title())
         self.video_card.set_title(self.tr("实时视频"))
         self.replay_card.set_title(self.tr("按排回放"))
+        self.back_to_live_button.setText(self.tr("返回实时视频"))
         self.replay_empty.setText(self.tr("这个实验没有录像"))
         self.table_card.set_title(self.tr("实验数据记录"))
         self.table.set_columns(self._columns())
@@ -1302,6 +1340,7 @@ class MonitorPage(QWidget):
     def hideEvent(self, event: object) -> None:  # noqa: N802
         """监控页隐藏时暂停实时预览拷贝以节省 CPU。"""
         self._bridge.set_preview_enabled(False)
+        self.close_replay_dialog()
         super().hideEvent(event)  # type: ignore[arg-type]
 
     def shutdown(self) -> None:
@@ -1314,5 +1353,4 @@ class MonitorPage(QWidget):
         self.report_preview.set_active(False)
         self.report_preview.set_context(None, None, None)
         self.replay_player.unload()
-        if self._replay_dialog is not None:
-            self._replay_dialog.close()
+        self.close_replay_dialog()

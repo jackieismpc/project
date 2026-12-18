@@ -38,6 +38,8 @@ KEY_FILE = "report-signing.key"
 """私钥文件名（PEM，PKCS#8）。"""
 CERT_FILE = "report-signing.pem"
 """证书文件名（PEM）。"""
+TRUSTED_CERTS_DIR = "trusted-certs"
+"""历史签名证书归档目录（算法切换后保留旧证书用于验签历史 PDF）。"""
 
 PrivateKey = ec.EllipticCurvePrivateKey | rsa.RSAPrivateKey
 
@@ -148,6 +150,10 @@ class KeyStore(Protocol):
         """本机信任的证书（只读公开部分），还没有生成过时为 None；不会生成新证书。"""
         ...
 
+    def trusted_certificates(self) -> tuple[x509.Certificate, ...]:
+        """本机信任的全部证书（当前活动证书加上历史归档证书）。"""
+        ...
+
 
 class LocalKeyStore:
     """把自签证书和私钥放在一个目录里。线程安全。"""
@@ -193,6 +199,11 @@ class LocalKeyStore:
         """证书文件路径。"""
         return self._dir / CERT_FILE
 
+    @property
+    def trusted_certs_dir(self) -> Path:
+        """历史受信任证书归档目录。"""
+        return self._dir / TRUSTED_CERTS_DIR
+
     def trusted_certificate(self) -> x509.Certificate | None:
         """读取本机证书，不生成。
 
@@ -206,6 +217,31 @@ class LocalKeyStore:
             if not self.certificate_path.is_file():
                 return None
             return self._read_certificate()
+
+    def trusted_certificates(self) -> tuple[x509.Certificate, ...]:
+        """读取本机当前证书与已归档的历史签名证书（去重）。
+
+        Returns:
+            受信任证书元组；没有任何证书时为空元组。
+
+        Raises:
+            KeyStoreError: 证书文件损坏或无法读取。
+        """
+        with self._lock:
+            certs: list[x509.Certificate] = []
+            seen: set[str] = set()
+            if self.certificate_path.is_file():
+                active = self._read_certificate()
+                certs.append(active)
+                seen.add(certificate_fingerprint(active))
+            if self.trusted_certs_dir.is_dir():
+                for path in sorted(self.trusted_certs_dir.glob("*.pem")):
+                    cert = self._read_certificate_file(path)
+                    fp = certificate_fingerprint(cert)
+                    if fp not in seen:
+                        certs.append(cert)
+                        seen.add(fp)
+            return tuple(certs)
 
     def load_or_create(self) -> SigningIdentity:
         """取得签名身份：两个文件都在就加载，都没有就生成，只剩证书时报错。
@@ -233,6 +269,13 @@ class LocalKeyStore:
             if (self._algorithm == "rsa" and not isinstance(key, rsa.RSAPrivateKey)) or (
                 self._algorithm == "ecdsa" and not isinstance(key, ec.EllipticCurvePrivateKey)
             ):
+                if has_cert:
+                    try:
+                        old_cert = self._read_certificate()
+                    except KeyStoreError as exc:
+                        _log.warning("无法归档旧签名证书，继续重建：%s", exc)
+                    else:
+                        self._archive_trusted_certificate(old_cert)
                 _log.warning(
                     "检测到本地签名密钥算法与当前配置 %s 不一致，自动重建签名证书与私钥",
                     self._algorithm,
@@ -362,15 +405,28 @@ class LocalKeyStore:
             .sign(key, hashes.SHA256())
         )
 
+    def _archive_trusted_certificate(self, certificate: x509.Certificate) -> None:
+        self.trusted_certs_dir.mkdir(parents=True, exist_ok=True)
+        if os.name == "posix":
+            os.chmod(self.trusted_certs_dir, 0o700)
+        fingerprint = certificate_fingerprint(certificate)
+        archive_path = self.trusted_certs_dir / f"{fingerprint}.pem"
+        if not archive_path.is_file():
+            self._write_atomic(archive_path, self._pem_certificate(certificate))
+
     @staticmethod
     def _pem_certificate(certificate: x509.Certificate) -> bytes:
         return certificate.public_bytes(serialization.Encoding.PEM)
 
     def _read_certificate(self) -> x509.Certificate:
+        return self._read_certificate_file(self.certificate_path)
+
+    @staticmethod
+    def _read_certificate_file(path: Path) -> x509.Certificate:
         try:
-            return x509.load_pem_x509_certificate(self.certificate_path.read_bytes())
+            return x509.load_pem_x509_certificate(path.read_bytes())
         except (OSError, ValueError) as exc:
-            raise KeyStoreError(f"无法读取证书 {self.certificate_path.name}：{exc}") from exc
+            raise KeyStoreError(f"无法读取证书 {path.name}：{exc}") from exc
 
     def _read_key(self) -> PrivateKey:
         try:

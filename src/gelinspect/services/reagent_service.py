@@ -826,9 +826,6 @@ class ReagentService:
     ) -> ConsumableRecord:
         """编辑耗材库中的已有记录。"""
         user = self._auth.authorize(session, Permission.REAGENT_MANAGE)
-        existing = self._storage.consumables.get(consumable_id)
-        if existing is None:
-            raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
         clean_product = product_code.strip()
         clean_batch = batch_no.strip()
         if not clean_product or not clean_batch:
@@ -837,21 +834,26 @@ class ReagentService:
             not math.isfinite(labeled_sensitivity) or labeled_sensitivity <= 0
         ):
             raise ServiceError("标示灵敏度必须是大于 0 的有效数字", ServiceErrorCode.INVALID_INPUT)
-        now = self._clock()
-        updated = replace(
-            existing,
-            kind=kind,
-            product_code=clean_product,
-            batch_no=clean_batch,
-            expiry_date=expiry_date,
-            labeled_sensitivity=(labeled_sensitivity if kind is ReagentKind.LAL_REAGENT else None),
-            raw_code=raw_code.strip(),
-            manufacturer=manufacturer.strip(),
-            note=note.strip(),
-            updated_at=now,
-        )
         try:
             with self._storage.unit_of_work() as uow:
+                existing = uow.consumables.get(consumable_id)
+                if existing is None:
+                    raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
+                now = self._clock()
+                updated = replace(
+                    existing,
+                    kind=kind,
+                    product_code=clean_product,
+                    batch_no=clean_batch,
+                    expiry_date=expiry_date,
+                    labeled_sensitivity=(
+                        labeled_sensitivity if kind is ReagentKind.LAL_REAGENT else None
+                    ),
+                    raw_code=raw_code.strip(),
+                    manufacturer=manufacturer.strip(),
+                    note=note.strip(),
+                    updated_at=now,
+                )
                 uow.consumables.save(updated)
                 uow.audit.append(
                     AuditEvent(
@@ -875,15 +877,15 @@ class ReagentService:
     def delete_consumable(self, session: Session | None, consumable_id: str) -> None:
         """从耗材库中删除一条记录。"""
         user = self._auth.authorize(session, Permission.REAGENT_MANAGE)
-        existing = self._storage.consumables.get(consumable_id)
-        if existing is None:
-            raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
-        now = self._clock()
         with self._storage.unit_of_work() as uow:
-            uow.consumables.delete(consumable_id)
+            existing = uow.consumables.get(consumable_id)
+            if existing is None:
+                raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
+            if not uow.consumables.delete(consumable_id):
+                raise ServiceError("耗材记录不存在", ServiceErrorCode.CONSUMABLE_NOT_FOUND)
             uow.audit.append(
                 AuditEvent(
-                    occurred_at=now,
+                    occurred_at=self._clock(),
                     actor=user.username,
                     actor_role=user.role,
                     action=AuditAction.CONSUMABLE_CHANGED,

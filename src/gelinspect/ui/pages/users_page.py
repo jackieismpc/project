@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
 from PySide6.QtCore import QEvent, Signal
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QWidget
@@ -78,11 +79,13 @@ class UsersPage(QWidget):
         actions = QHBoxLayout()
         actions.setSpacing(8)
         self.role_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
+        self.unlock_button = Button("", ButtonVariant.SECONDARY)
         self.toggle_button = Button("", ButtonVariant.SECONDARY)
         self.signature_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
         self.rule_note = Label("", "meta")
         self.rule_note.setWordWrap(True)
         actions.addWidget(self.role_button)
+        actions.addWidget(self.unlock_button)
         actions.addWidget(self.toggle_button)
         actions.addWidget(self.signature_button)
         actions.addStretch(1)
@@ -92,6 +95,7 @@ class UsersPage(QWidget):
 
         self.new_button.clicked.connect(self.request_new_user)
         self.role_button.clicked.connect(self.request_change_role)
+        self.unlock_button.clicked.connect(self.request_unlock_user)
         self.toggle_button.clicked.connect(self.request_delete_user)
         self.signature_button.clicked.connect(self.request_own_signature)
         self.users_table.selectionChanged.connect(self._update_buttons)
@@ -157,12 +161,29 @@ class UsersPage(QWidget):
         me = self._session.user.user_id if self._session is not None else None
         selected = self.selected()
         keep = None if selected is None else selected.user.username
+        now = datetime.now(UTC)
         rows = []
         for record in self._records:
             user = record.user
-            state = self.tr("使用中") if user.active else self.tr("已停用")
-            if record.must_change_password and user.active:
-                state += " · " + self.tr("须改密")
+            temp_locked = (
+                not record.permanently_locked
+                and record.locked_until is not None
+                and record.locked_until > now
+            )
+            tone: dict[str, object] = {}
+            if not user.active:
+                state = self.tr("已停用")
+                tone = {"_tone": "warning"}
+            elif record.permanently_locked:
+                state = self.tr("已锁定")
+                tone = {"_tone": "danger"}
+            elif temp_locked:
+                state = self.tr("暂时锁定")
+                tone = {"_tone": "warning"}
+            else:
+                state = self.tr("使用中")
+                if record.must_change_password:
+                    state += " · " + self.tr("须改密")
             name = user.display_name + (self.tr("（我）") if user.user_id == me else "")
             rows.append(
                 {
@@ -174,7 +195,7 @@ class UsersPage(QWidget):
                     "groups": join_items(
                         group_label(g) for g in PermissionGroup if g in user.permission_groups
                     ),
-                    **({} if user.active else {"_tone": "warning"}),
+                    **tone,
                 }
             )
         self.users_table.set_rows(rows)
@@ -201,6 +222,15 @@ class UsersPage(QWidget):
         self.role_button.setEnabled(manageable and not is_self)
         self.role_button.setToolTip(
             self.tr("自己的密码请用用户菜单里的“修改密码”") if is_self else ""
+        )
+        now = datetime.now(UTC)
+        is_locked = record is not None and (
+            record.permanently_locked
+            or (record.locked_until is not None and record.locked_until > now)
+        )
+        self.unlock_button.setEnabled(manageable and not is_self and is_locked)
+        self.unlock_button.setToolTip(
+            "" if is_locked else self.tr("仅对已锁定的账号可用")
         )
         self.toggle_button.setEnabled(manageable and not is_self)
         self.toggle_button.setToolTip(self.tr("不能删除自己的账号") if is_self else "")
@@ -239,9 +269,12 @@ class UsersPage(QWidget):
         dialog = NewUserDialog(
             submit, parent=self, allow_admin=session is not None and session.role is Role.DEVELOPER
         )
-        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.issued is None:
-            return None
-        issued = dialog.issued
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.issued is None:
+                return None
+            issued = dialog.issued
+        finally:
+            dialog.deleteLater()
         self.refresh()
         self.select_user(issued.user.username)
         self._show_credentials(issued)
@@ -274,12 +307,37 @@ class UsersPage(QWidget):
             allow_permissions=record.user.role is Role.USER,
             submit_password=submit_password,
         )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        try:
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+            if accepted or dialog.changed:
+                self.refresh()
+                self.select_user(record.user.username)
+                if record.user.user_id == session.user.user_id:
+                    self.sessionChanged.emit()
+            return accepted
+        finally:
+            dialog.deleteLater()
+
+    def request_unlock_user(self) -> bool:
+        """确认后解除目标用户的账号锁定。"""
+        record = self.selected()
+        if record is None or not ConfirmDialog.ask(
+            self,
+            self.tr("解除锁定？"),
+            self.tr("解除 {name} 的账号锁定？解除后该用户可重新登录。").format(
+                name=record.user.username
+            ),
+            confirm_text=self.tr("解除锁定"),
+        ):
+            return False
+        try:
+            self._services.users.unlock_user(self._session, record.user.user_id)
+        except (AuthError, ServiceError, StorageBusyError) as error:
+            self._fail(error)
             return False
         self.refresh()
         self.select_user(record.user.username)
-        if record.user.user_id == session.user.user_id:
-            self.sessionChanged.emit()
+        self._toast(self.tr("已解除 {name} 的锁定"), record.user.username)
         return True
 
     def request_delete_user(self) -> bool:
@@ -313,12 +371,19 @@ class UsersPage(QWidget):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
-            self.refresh()
-            self._toast(self.tr("已更新 {name} 的电子签名"), session.user.username)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
+                self.refresh()
+                self._toast(self.tr("已更新 {name} 的电子签名"), session.user.username)
+        finally:
+            dialog.deleteLater()
 
     def _show_credentials(self, issued: CredentialIssue) -> None:
-        CredentialDialog(issued.user.username, issued.temporary_password, parent=self).exec()
+        dialog = CredentialDialog(issued.user.username, issued.temporary_password, parent=self)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     # ------------------------------------------------------------------ 提示
 
@@ -359,6 +424,7 @@ class UsersPage(QWidget):
         self.new_button.setText(self.tr("新建用户"))
         self.users_card.set_title(self.tr("账号"))
         self.role_button.setText(self.tr("编辑用户…"))
+        self.unlock_button.setText(self.tr("解除锁定"))
         self.signature_button.setText(self.tr("我的电子签名"))
         self.rule_note.setText(
             self.tr(

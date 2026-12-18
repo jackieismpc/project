@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -25,10 +26,13 @@ from gelinspect.interfaces.storage import (
     ChainVerification,
     Page,
     PageRequest,
+    StorageError,
     UserRepository,
 )
 from gelinspect.services.auth import AuthService, Session
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
+
+_log = logging.getLogger(__name__)
 
 SYSTEM_ACTOR = "system"
 """系统自己写入的事件的操作者。"""
@@ -237,13 +241,16 @@ class AuditService:
             )
             kind = "" if result.failure is None else f"（{result.failure.value}）"
             detail = f"校验审计完整性：未通过{where}{kind}"
-        audit.append(
-            AuditEvent(
-                occurred_at=self._clock(),
-                actor=user.username,
-                actor_role=user.role,
-                action=AuditAction.AUDIT_VERIFIED,
-                detail=detail,
+        try:
+            audit.append(
+                AuditEvent(
+                    occurred_at=self._clock(),
+                    actor=user.username,
+                    actor_role=user.role,
+                    action=AuditAction.AUDIT_VERIFIED,
+                    detail=detail,
+                )
             )
-        )
+        except (StorageError, RuntimeError):
+            _log.exception("写入审计校验结果失败：%s", detail)
         return result

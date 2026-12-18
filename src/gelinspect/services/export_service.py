@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import tempfile
@@ -308,9 +309,11 @@ class ExportService:
         user = self._auth.authorize(session, Permission.DATA_EXPORT)
         self._policy.check(password)
         started = time.perf_counter()
-        items = list(self._history(query))
-        if not items:
+        stream = self._history(query)
+        first = next(stream, None)
+        if first is None:
             raise ServiceError("没有符合条件的试验可导出", ServiceErrorCode.EXPORT_EMPTY)
+        items = itertools.chain([first], stream)
         path, rows = self._write(
             lambda dest: write_history(items, dest, labels), destination, password
         )
@@ -360,9 +363,11 @@ class ExportService:
         self._policy.check(password)
         query = audit_filter.to_query()
         started = time.perf_counter()
-        records = list(self._audit_records(query))
-        if not records:
+        stream = self._audit_records(query)
+        first = next(stream, None)
+        if first is None:
             raise ServiceError("没有符合条件的审计记录可导出", ServiceErrorCode.EXPORT_EMPTY)
+        records = itertools.chain([first], stream)
         path, rows = self._write(
             lambda dest: write_audit(records, dest, labels), destination, password
         )
@@ -402,9 +407,12 @@ class ExportService:
             target.parent.mkdir(parents=True, exist_ok=True)
             work = Path(tempfile.mkdtemp(prefix=".export-", dir=target.parent))
             try:
-                stem = (
-                    destination.stem if destination.suffix.lower() == ".xlsx" else destination.name
-                )
+                stem_path = destination
+                if stem_path.suffix.lower() == ".zip":
+                    stem_path = stem_path.with_suffix("")
+                if stem_path.suffix.lower() == ".xlsx":
+                    stem_path = stem_path.with_suffix("")
+                stem = stem_path.name or "export"
                 plain, rows = call(work / f"{stem}.xlsx")
                 return encrypt_into_zip(plain, target, password), rows
             finally:

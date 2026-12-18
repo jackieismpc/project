@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -98,7 +99,7 @@ def _failed(
 
 def verify_pdf_bytes(
     pdf: bytes,
-    trusted: x509.Certificate | None,
+    trusted: x509.Certificate | Sequence[x509.Certificate] | None,
     *,
     expected_sha256: str | None = None,
 ) -> SignatureVerification:
@@ -106,12 +107,19 @@ def verify_pdf_bytes(
 
     Args:
         pdf: 文件内容。
-        trusted: 本机信任的自签证书，作为唯一的信任根；没有时无法判断证书是否可信。
+        trusted: 本机信任的自签证书（单张或证书序列），作为唯一的信任根；
+            没有时无法判断证书是否可信。
         expected_sha256: 库里记录的文件 SHA-256；为 None 时不核对（验证外部文件）。
 
     Returns:
         验签结果，不抛异常：解析失败也表达为 ``UNREADABLE``。
     """
+    if trusted is None:
+        trusted_certs: tuple[x509.Certificate, ...] = ()
+    elif isinstance(trusted, x509.Certificate):
+        trusted_certs = (trusted,)
+    else:
+        trusted_certs = tuple(trusted)
     file_sha = hashlib.sha256(pdf).hexdigest()
     failures: list[VerifyFailure] = []
     if expected_sha256 is not None and expected_sha256 != file_sha:
@@ -129,7 +137,7 @@ def verify_pdf_bytes(
     embedded = signatures[0]
     context = ValidationContext(
         # 没有本机证书时信任根为空：不能退回去读系统信任库（慢，且在没有钥匙串的电脑上会报错）。
-        trust_roots=[] if trusted is None else [to_asn1(_der(trusted))],
+        trust_roots=[to_asn1(_der(cert)) for cert in trusted_certs],
         allow_fetching=False,
     )
     try:
@@ -148,9 +156,10 @@ def verify_pdf_bytes(
         failures.append(VerifyFailure.NOT_ENTIRE_FILE)
     signer_cert = embedded.signer_cert
     fingerprint = hashlib.sha256(signer_cert.dump()).hexdigest()
-    if trusted is None:
+    trusted_fingerprints = {certificate_fingerprint(cert) for cert in trusted_certs}
+    if not trusted_certs:
         failures.append(VerifyFailure.NO_LOCAL_CERTIFICATE)
-    elif fingerprint != certificate_fingerprint(trusted) or (
+    elif fingerprint not in trusted_fingerprints or (
         intact and valid and not status.trusted
     ):
         failures.append(VerifyFailure.UNTRUSTED_CERTIFICATE)

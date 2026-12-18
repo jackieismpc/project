@@ -138,7 +138,7 @@ class AuditPage(QWidget):
     loaded = Signal()
     verified = Signal()
     exportFinished = Signal(str)  # noqa: N815
-    _progressed = Signal(int, int)
+    _progressed = Signal(int, int, int)
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         """创建页面。
@@ -156,7 +156,8 @@ class AuditPage(QWidget):
         self._total = 0
         self._loading = False
         self._verifying = False
-        self._verification_discarded = False
+        self._verify_gen = 0
+        self._verify_token: int | None = None
         self._exporting = False
         self._query_token: int | None = None
         self._snapshot_seq: int | None = None
@@ -503,7 +504,11 @@ class AuditPage(QWidget):
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """离开页面时丢弃校验提示，包括仍在执行的校验结果。"""
-        self._verification_discarded = True
+        self._verify_gen += 1
+        if self._verify_token is not None:
+            self._runner.cancel(self._verify_token)
+            self._verify_token = None
+        self._verifying = False
         self._last_verification = None
         self._bad_seq = None
         self._banner_content = None
@@ -517,8 +522,9 @@ class AuditPage(QWidget):
         session = self._session
         if session is None or self._verifying:
             return
+        self._verify_gen += 1
+        gen = self._verify_gen
         self._verifying = True
-        self._verification_discarded = False
         self._banner_content = None
         self.banner.clear()
         self.progress_bar.set_value(0.0)
@@ -528,28 +534,30 @@ class AuditPage(QWidget):
 
         def emit_progress(done: int, total: int) -> None:
             with contextlib.suppress(RuntimeError):
-                self._progressed.emit(done, total)
+                self._progressed.emit(gen, done, total)
 
         def work() -> ChainVerification:
             return self._services.audit.verify_chain(session, emit_progress)
 
-        self._runner.submit(work, self._on_verified, self._on_verify_failed)
+        self._verify_token = self._runner.submit(
+            work,
+            lambda result: self._on_verified(gen, result),
+            lambda error: self._on_verify_failed(gen, error),
+        )
 
-    def _on_progress(self, done: int, total: int) -> None:
-        if not self._verifying:
+    def _on_progress(self, gen: int, done: int, total: int) -> None:
+        if not self._verifying or gen != self._verify_gen:
             return
         self.progress_bar.set_value(done / total if total else 1.0)
         self.progress_label.setText(
             self.tr("正在校验完整性：{done} / {total}").format(done=done, total=total)
         )
 
-    def _on_verified(self, result: ChainVerification) -> None:
-        self._verifying = False
-        if self._verification_discarded:
-            self.progress_card.setVisible(False)
-            self._sync_state()
-            self.verified.emit()
+    def _on_verified(self, gen: int, result: ChainVerification) -> None:
+        if gen != self._verify_gen:
             return
+        self._verifying = False
+        self._verify_token = None
         self._last_verification = result
         self.progress_card.setVisible(False)
         self._bad_seq = None if result.ok else result.first_bad_seq
@@ -593,13 +601,12 @@ class AuditPage(QWidget):
         tone, icon, title, detail = self._banner_content()
         self.banner.show_message(tone, icon, title, detail)
 
-    def _on_verify_failed(self, error: Exception) -> None:
-        self._verifying = False
-        self.progress_card.setVisible(False)
-        if self._verification_discarded:
-            self._sync_state()
-            self.verified.emit()
+    def _on_verify_failed(self, gen: int, error: Exception) -> None:
+        if gen != self._verify_gen:
             return
+        self._verifying = False
+        self._verify_token = None
+        self.progress_card.setVisible(False)
         reason = self._describe(error)
         self._banner_content = lambda: (
             "warning",
@@ -741,6 +748,8 @@ class AuditPage(QWidget):
 
     def shutdown(self) -> None:
         """取消在途审计查询/校验/导出并等待线程池退出。"""
-        self._verification_discarded = True
+        self._verify_gen += 1
+        self._verify_token = None
+        self._verifying = False
         self._runner.cancel()
         self._runner.wait(5000)

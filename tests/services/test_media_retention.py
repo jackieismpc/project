@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
+import pytest
+
 from gelinspect.domain.entities import Experiment
 from gelinspect.domain.enums import ExperimentType
 from gelinspect.domain.state_machine import ExperimentState
@@ -179,3 +181,100 @@ def test_real_run_exports_recorded_video_and_raw_analysis(tmp_path: Path) -> Non
             )
     finally:
         h.close()
+
+
+def test_purge_hashes_outside_uow_clears_stale_intent_and_honors_stop_event(
+    stack: Stack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gelinspect.services.media_retention as mr
+
+    data = tmp_path / "data"
+    eids = ("signed-race", "stat-race", "stop-1", "stop-2")
+    for idx, eid in enumerate(eids):
+        stack.database.experiments.save(
+            Experiment(
+                eid,
+                ExperimentType.GENERAL,
+                "builtin",
+                "GI",
+                "user",
+                NOW - timedelta(minutes=idx),
+                (),
+                state=ExperimentState.COMPLETED,
+            )
+        )
+        p = data / "images" / eid / "f.png"
+        p.parent.mkdir(parents=True)
+        p.write_bytes(eid.encode())
+        stack.database.media.add(
+            MediaFile(
+                eid,
+                eid,
+                MediaKind.IMAGE,
+                str(p),
+                hashlib.sha256(eid.encode()).hexdigest(),
+                NOW,
+            )
+        )
+
+    in_uow = False
+    real_uow = stack.database.unit_of_work
+    real_hash = mr._hash_media_file
+    uow_calls = 0
+    stop_event = threading.Event()
+    hashed_ids: list[str] = []
+
+    def racing_uow() -> Any:
+        nonlocal in_uow, uow_calls
+        uow_calls += 1
+        # 第 2 次进入 UOW 是 signed-race 的删除事务：模拟 intent 后被签署
+        if uow_calls == 2:
+            exp = stack.database.experiments.get("signed-race")
+            assert exp is not None
+            exp.state = ExperimentState.SIGNED
+            exp.signed_at = NOW
+            stack.database.experiments.save(exp)
+        # 第 4 次进入 UOW 是 stat-race 的删除事务：模拟校验后文件被替换
+        elif uow_calls == 4:
+            stat_file = data / "images" / "stat-race" / "f.png"
+            stat_file.write_bytes(b"modified-after-hash")
+
+        class _Ctx:
+            def __init__(self) -> None:
+                self._inner = real_uow()
+
+            def __enter__(self) -> Any:
+                nonlocal in_uow
+                in_uow = True
+                return self._inner.__enter__()
+
+            def __exit__(self, *args: object) -> object:
+                nonlocal in_uow
+                in_uow = False
+                return self._inner.__exit__(*args)
+
+        return _Ctx()
+
+    def tracked_hash(path: Path, ev: threading.Event | None = None) -> Any:
+        assert not in_uow
+        eid = path.parent.name
+        hashed_ids.append(eid)
+        result = real_hash(path, ev)
+        if eid == "stop-1":
+            stop_event.set()
+        return result
+
+    monkeypatch.setattr(stack.database, "unit_of_work", racing_uow)
+    monkeypatch.setattr(mr, "_hash_media_file", tracked_hash)
+
+    failures = purge_managed_media(
+        stack.database, data, 1, NOW + timedelta(days=10), stop_event=stop_event
+    )
+    assert failures == 1  # stat-race 检测到文件变化
+    assert (data / "images" / "signed-race" / "f.png").exists()
+    assert stack.database.media.purge_state("signed-race") is None
+    assert (data / "images" / "stat-race" / "f.png").exists()
+    assert stack.database.media.purge_state("stat-race") is None
+    assert (data / "images" / "stop-1" / "f.png").exists()
+    assert (data / "images" / "stop-2" / "f.png").exists()
+    assert hashed_ids == ["signed-race", "stat-race", "stop-1"]

@@ -34,13 +34,17 @@ ALGORITHM_TUBE_DIR = re.compile(r"^tube_(?P<pos>\d{2})$", re.IGNORECASE)
 
 
 def segment_to_media_file(
-    record: SegmentRecord, *, created_at: datetime | None = None
+    record: SegmentRecord,
+    *,
+    created_at: datetime | None = None,
+    flip_angle_deg: float | None = None,
 ) -> MediaFile:
     """把录制段记录转换为媒体文件记录。
 
     Args:
         record: 录制段记录。
         created_at: 记录时间，默认当前 UTC 时间。
+        flip_angle_deg: 这次翻转的实际角度。
 
     Returns:
         ``kind=VIDEO`` 的媒体文件记录。
@@ -54,6 +58,7 @@ def segment_to_media_file(
         created_at=created_at or datetime.now(UTC),
         row_index=record.row_index,
         size_bytes=record.size_bytes,
+        flip_angle_deg=flip_angle_deg,
     )
 
 

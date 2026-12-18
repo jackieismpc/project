@@ -185,7 +185,12 @@ def read_mask(path: Path) -> NDArray[np.uint8]:
         data = np.fromfile(path, dtype=np.uint8)
     except OSError as exc:
         raise MaskArchiveError(f"无法读取掩码 {path}：{exc}") from exc
-    decoded = cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
+    if data.size == 0:
+        raise MaskArchiveError(f"无法解码掩码 {path}：文件为空")
+    try:
+        decoded = cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
+    except cv2.error as exc:
+        raise MaskArchiveError(f"无法解码掩码 {path}：{exc}") from exc
     if decoded is None:
         raise MaskArchiveError(f"无法解码掩码 {path}")
     return np.asarray(decoded, dtype=np.uint8)

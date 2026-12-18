@@ -183,3 +183,42 @@ def test_encrypted_report_export(signing_stack: Stack, tmp_path: Path) -> None:
     rows = list(csv.DictReader(io.StringIO(content["manifest.csv"].decode("utf-8-sig"))))
     assert rows[0]["status"] == "ok" and rows[0]["experiment_id"] == "EXP-A"
     assert any("已加密" in d for d in stack.audit(AuditAction.REPORT_EXPORTED))
+
+
+def test_single_report_export_uses_atomic_replace_and_wraps_oserror_and_resolve_blocks_traversal(
+    signing_stack: Stack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    stack = signing_stack
+    service, _ = make_service(stack, tmp_path)
+    analyst = stack.login("analyst")
+    record = sign_one(stack, service, "EXP-A")
+    make_completed(stack, experiment_id="EXP-UNSIGNED")
+
+    def fail_replace(_src: object, _dst: object) -> None:
+        raise PermissionError("disk read-only")
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    with pytest.raises(ServiceError) as err1:
+        service.export_report_file(analyst, record.report_id, tmp_path / "dest1.pdf")
+    assert err1.value.code is ServiceErrorCode.EXPORT_FAILED
+    assert not list(tmp_path.glob(".*.part"))
+
+    with pytest.raises(ServiceError) as err2:
+        service.export_experiment_pdf(analyst, "EXP-UNSIGNED", tmp_path / "dest2.pdf")
+    assert err2.value.code is ServiceErrorCode.EXPORT_FAILED
+    assert not list(tmp_path.glob(".*.part"))
+
+    # L-1: 相对路径穿越必须被拒绝
+    bad_record = ReportRecord(
+        report_id="bad",
+        experiment_id="EXP-A",
+        path="../../etc/passwd",
+        sha256=record.sha256,
+        created_by="analyst",
+        created_at=SIGN_TIME,
+    )
+    with pytest.raises(ServiceError) as bad_path:
+        service.resolve(bad_record)
+    assert bad_path.value.code is ServiceErrorCode.REPORT_FILE_MISSING

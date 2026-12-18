@@ -70,6 +70,7 @@ from gelinspect.ui.widgets.dialog import ConfirmDialog
 from gelinspect.ui.widgets.imaging import bgr_to_qimage
 from gelinspect.ui.widgets.label import Label
 from gelinspect.ui.widgets.toast import Toast, ToastKind
+from gelinspect.ui.widgets.util import repolish
 from gelinspect.ui.widgets.video_view import VideoView
 
 _log = logging.getLogger(__name__)
@@ -129,6 +130,7 @@ class _Field(QWidget):
         self.error.setText(text)
         self.error.setVisible(bool(text))
         self.edit.setProperty("invalid", bool(text))
+        repolish(self.edit)
 
     def set_hint(self, text: str) -> None:
         """显示或清除这一项的说明。"""
@@ -557,8 +559,11 @@ class SettingsPage(QWidget):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
-            self._refresh_signature_status(session)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
+                self._refresh_signature_status(session)
+        finally:
+            dialog.deleteLater()
 
     def _current_appearance(self) -> AppearancePreferences:
         return AppearancePreferences(
@@ -885,6 +890,7 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------ 保存
 
     def _show_problems(self, problems: list[SettingsProblem]) -> None:
+        unmapped: list[str] = []
         for problem in problems:
             text = describe_settings_problem(problem)
             if problem.name == "video_path":
@@ -894,10 +900,15 @@ class SettingsPage(QWidget):
                 self.exposure_error.setText(text)
                 self.exposure_error.setVisible(True)
             else:
-                self.fields[problem.name].set_error(text)
-        self.save_message.setText(
-            self.tr("有 {count} 项设置不合法，没有保存。").format(count=len(problems))
-        )
+                field = self.fields.get(problem.name)
+                if field is not None:
+                    field.set_error(text)
+                else:
+                    unmapped.append(text)
+        summary = self.tr("有 {count} 项设置不合法，没有保存。").format(count=len(problems))
+        if unmapped:
+            summary = f"{summary} {'；'.join(unmapped)}"
+        self.save_message.setText(summary)
 
     def _runtime_error(self, text: str) -> None:
         """启动配置保存失败：在卡片内就地提示、滚到可见位置并弹提示。
@@ -1271,6 +1282,40 @@ class SettingsPage(QWidget):
         self.diagnostics_end_label.setText(self.tr("结束日期"))
         self._refresh_diagnostics_hint()
         self.diagnostics_button.setText(self.tr("导出诊断包…"))
+        for name, field in self.fields.items():
+            field.label.setText(setting_label(name))
+        self.fields["retention_days"].set_hint(
+            self.tr(
+                "留空或 0 表示全部保留；有限天数将清理超期诊断日志及未签署已完成实验的"
+                "受管视频图像，签署证据和外部原文件保留。"
+            )
+        )
+        self.encrypt_box.setText(self.tr("敏感导出加密（Excel、批量导出报告打成带密码的 ZIP）"))
+        self.encrypt_hint.setText(
+            self.tr(
+                "开启后每次导出都要设置密码，文件为 AES-256 加密的 ZIP。"
+                "请用 7-Zip、Keka 等工具解压，系统自带的解压不支持这种加密。"
+            )
+        )
+        self.fields["instrument_no"].set_hint(self.tr("写入之后新建的每个实验和报告。"))
+        self.type_label.setText(setting_label("video_input"))
+        self.path_label.setText(setting_label("video_path"))
+        for index, text in enumerate(
+            (self.tr("沿用配置文件"), self.tr("视频文件"), self.tr("图片文件夹"))
+        ):
+            self.type_box.setItemText(index, text)
+        self.browse_button.setText(self.tr("浏览…"))
+        self.preview_button.setText(self.tr("预览"))
+        self.exposure_mode_label.setText(setting_label("camera_exposure_auto"))
+        self.exposure_us_label.setText(setting_label("camera_exposure_us"))
+        for index, text in enumerate(
+            (self.tr("沿用默认"), self.tr("手动"), self.tr("单次自动"), self.tr("连续自动"))
+        ):
+            self.exposure_mode_box.setItemText(index, text)
+        self.exposure_us_edit.setPlaceholderText(self.tr("默认"))
+        self._on_type_changed()
+        if self._view is not None:
+            self._apply_enabled()
 
     def _request_diagnostic_capacity(self) -> None:
         if self._capacity_token is not None:
@@ -1317,40 +1362,6 @@ class SettingsPage(QWidget):
             else self.tr("诊断数据保留最近 {days} 天。 ").format(days=retention)
         )
         self.diagnostics_hint.setText(f"{base}\n{retained} {capacity}")
-        for name, field in self.fields.items():
-            field.label.setText(setting_label(name))
-        self.fields["retention_days"].set_hint(
-            self.tr(
-                "留空或 0 表示全部保留；有限天数将清理超期诊断日志及未签署已完成实验的"
-                "受管视频图像，签署证据和外部原文件保留。"
-            )
-        )
-        self.encrypt_box.setText(self.tr("敏感导出加密（Excel、批量导出报告打成带密码的 ZIP）"))
-        self.encrypt_hint.setText(
-            self.tr(
-                "开启后每次导出都要设置密码，文件为 AES-256 加密的 ZIP。"
-                "请用 7-Zip、Keka 等工具解压，系统自带的解压不支持这种加密。"
-            )
-        )
-        self.fields["instrument_no"].set_hint(self.tr("写入之后新建的每个实验和报告。"))
-        self.type_label.setText(setting_label("video_input"))
-        self.path_label.setText(setting_label("video_path"))
-        for index, text in enumerate(
-            (self.tr("沿用配置文件"), self.tr("视频文件"), self.tr("图片文件夹"))
-        ):
-            self.type_box.setItemText(index, text)
-        self.browse_button.setText(self.tr("浏览…"))
-        self.preview_button.setText(self.tr("预览"))
-        self.exposure_mode_label.setText(setting_label("camera_exposure_auto"))
-        self.exposure_us_label.setText(setting_label("camera_exposure_us"))
-        for index, text in enumerate(
-            (self.tr("沿用默认"), self.tr("手动"), self.tr("单次自动"), self.tr("连续自动"))
-        ):
-            self.exposure_mode_box.setItemText(index, text)
-        self.exposure_us_edit.setPlaceholderText(self.tr("默认"))
-        self._on_type_changed()
-        if self._view is not None:
-            self._apply_enabled()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         """语言切换时刷新文字。

@@ -143,3 +143,23 @@ class _IdleEngine:
 
     def retryable_rows(self, experiment_id: str) -> tuple[int, ...]:
         return ()
+
+
+def test_temperatures_returns_latest_samples_beyond_1000(stack: object) -> None:
+    from datetime import timedelta
+
+    from gelinspect.interfaces.storage import TemperatureSample
+    from tests.services.conftest import NOW, Stack
+
+    assert isinstance(stack, Stack)
+    make_pending(stack)
+    samples = [
+        TemperatureSample(NOW + timedelta(seconds=i), "incubator", 30.0 + i * 0.01, "EXP-REV-1")
+        for i in range(1050)
+    ]
+    stack.database.telemetry.add_temperatures(samples)
+    monitor = MonitorService(stack.auth, stack.database, _IdleEngine())
+    recent = monitor.temperatures(stack.login("analyst"), "EXP-REV-1", limit=120)
+    assert len(recent) == 120
+    assert recent == [pytest.approx(30.0 + i * 0.01) for i in range(930, 1050)]
+    assert monitor.temperatures(stack.login("analyst"), "EXP-REV-1", limit=0) == []

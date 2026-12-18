@@ -168,6 +168,7 @@ class SnapshotGrabber:
         self._idle = threading.Condition(self._lock)
         self._close_lock = threading.Lock()
         self._closing = False
+        self._closing_event = threading.Event()
         self._active_grabs = 0
         self._marks: dict[int | None, _Mark] = {}
         self._io_pool: ThreadPoolExecutor | None = None
@@ -306,8 +307,12 @@ class SnapshotGrabber:
                 )
             threshold = flip_completed_at + timedelta(seconds=settle)
             if span <= 0.0 or n < 2:
+                if self._closing_event.is_set():
+                    raise InsufficientFramesError("after", n, 0, "管线已停止")
                 after_pin = self._buffer.pin(threshold)
-                after, cancelled = self._buffer.wait_for_frames_from(threshold, n, wait)
+                after, cancelled = self._buffer.wait_for_frames_from(
+                    threshold, n, wait, cancel_check=self._closing_event.is_set
+                )
                 if len(after) < n:
                     detail = "管线已停止" if cancelled else f"等待 {wait:g} 秒超时"
                     raise InsufficientFramesError("after", n, len(after), detail)
@@ -329,6 +334,8 @@ class SnapshotGrabber:
         deadline = time.monotonic() + wait
         after: list[VideoFrame] = []
         for idx in range(n):
+            if self._closing_event.is_set():
+                raise InsufficientFramesError("after", n, len(after), "管线已停止")
             target_ts = threshold + timedelta(seconds=span * idx / (n - 1))
             effective_ts = (
                 target_ts
@@ -338,7 +345,9 @@ class SnapshotGrabber:
             remaining = max(0.0, deadline - time.monotonic())
             step_pin = self._buffer.pin(effective_ts)
             try:
-                frames, cancelled = self._buffer.wait_for_frames_from(effective_ts, 1, remaining)
+                frames, cancelled = self._buffer.wait_for_frames_from(
+                    effective_ts, 1, remaining, cancel_check=self._closing_event.is_set
+                )
             finally:
                 self._buffer.unpin(step_pin)
             if not frames:
@@ -396,6 +405,7 @@ class SnapshotGrabber:
         fps: float | None = None,
         timeout_s: float | None = None,
         image_format: Literal["png", "jpg"] | None = None,
+        since: datetime | None = None,
         cancel_event: threading.Event | None = None,
     ) -> SnapshotResult:
         """基于逐帧中值滤波运动检测自动定位翻转前后各 ``n`` 帧并落盘。"""
@@ -415,6 +425,7 @@ class SnapshotGrabber:
                 fps=fps or 15.0,
                 timeout_s=timeout_s,
                 image_format=image_format,
+                since=since,
                 cancel_event=cancel_event,
             )
         finally:
@@ -431,6 +442,7 @@ class SnapshotGrabber:
         fps: float | None = None,
         timeout_s: float | None = None,
         image_format: Literal["png", "jpg"] | None = None,
+        since: datetime | None = None,
         cancel_event: threading.Event | None = None,
     ) -> Future[SnapshotResult]:
         """在工作线程中执行自动翻转检测抓帧，立即返回 ``Future``。"""
@@ -444,6 +456,7 @@ class SnapshotGrabber:
             fps=fps,
             timeout_s=timeout_s,
             image_format=image_format,
+            since=since,
             cancel_event=cancel_event,
         )
 
@@ -456,6 +469,7 @@ class SnapshotGrabber:
         fps: float,
         timeout_s: float | None,
         image_format: Literal["png", "jpg"] | None,
+        since: datetime | None,
         cancel_event: threading.Event | None,
     ) -> SnapshotResult:
         fd_cfg = self._config.flip_detect
@@ -478,14 +492,28 @@ class SnapshotGrabber:
             )
             + 4,
         )
-        last_seq = -1
-        for frame in self._buffer.recent_frames(seed_count):
-            last_seq = max(last_seq, frame.sequence)
+        last_entry_id = -1
+        for entry_id, frame in self._buffer.recent_entries(seed_count):
+            last_entry_id = max(last_entry_id, entry_id)
+            if since is not None and frame.captured_at < since:
+                continue
             if detector.update(frame):
                 break
 
+        def _is_cancelled() -> bool:
+            return self._closing_event.is_set() or (
+                cancel_event is not None and cancel_event.is_set()
+            )
+
         deadline = time.monotonic() + wait
         while detector.phase.value != "done":
+            if self._closing_event.is_set():
+                raise InsufficientFramesError(
+                    "after",
+                    n,
+                    0,
+                    f"管线已停止（当前阶段：{detector.phase.value}）",
+                )
             if cancel_event is not None and cancel_event.is_set():
                 raise InsufficientFramesError(
                     "after",
@@ -501,18 +529,31 @@ class SnapshotGrabber:
                     0,
                     f"等待自动检测翻转超时（{wait:g} 秒，当前阶段：{detector.phase.value}）",
                 )
-            frames, cancelled = self._buffer.wait_for_frames_after_sequence(
-                last_seq, min(remaining, 0.2)
+            entries, cancelled = self._buffer.wait_for_entries_after(
+                last_entry_id, min(remaining, 0.2), cancel_check=_is_cancelled
             )
             if cancelled:
+                if (
+                    cancel_event is not None
+                    and cancel_event.is_set()
+                    and not self._closing_event.is_set()
+                ):
+                    raise InsufficientFramesError(
+                        "after",
+                        n,
+                        0,
+                        f"自动翻转检测已取消（当前阶段：{detector.phase.value}）",
+                    )
                 raise InsufficientFramesError(
                     "after",
                     n,
                     0,
                     f"管线已停止（当前阶段：{detector.phase.value}）",
                 )
-            for frame in frames:
-                last_seq = max(last_seq, frame.sequence)
+            for entry_id, frame in entries:
+                last_entry_id = max(last_entry_id, entry_id)
+                if since is not None and frame.captured_at < since:
+                    continue
                 if detector.update(frame):
                     break
 
@@ -543,26 +584,31 @@ class SnapshotGrabber:
         with self._close_lock:
             with self._lock:
                 self._closing = True
+                self._closing_event.set()
                 marks = list(self._marks.values())
                 self._marks.clear()
                 job_pool = self._job_pool
-            for mark in marks:
-                if mark.pin_id is not None:
-                    self._buffer.unpin(mark.pin_id)
-            # 等待任务池清空期间保留图像写盘池引用；排队任务可能尚未进入_save，
-            # 仍会在此期间创建或使用该线程池。
-            if job_pool is not None:
-                job_pool.shutdown(wait=True)
-            with self._idle:
-                while self._active_grabs:
-                    self._idle.wait()
-                self._job_pool = None
-                io_pool = self._io_pool
-                self._io_pool = None
-            if io_pool is not None:
-                io_pool.shutdown(wait=True)
-            with self._lock:
-                self._closing = False
+            self._buffer.cancel_waits()
+            try:
+                for mark in marks:
+                    if mark.pin_id is not None:
+                        self._buffer.unpin(mark.pin_id)
+                # 等待任务池清空期间保留图像写盘池引用；排队任务可能尚未进入_save，
+                # 仍会在此期间创建或使用该线程池。
+                if job_pool is not None:
+                    job_pool.shutdown(wait=True)
+                with self._idle:
+                    while self._active_grabs:
+                        self._idle.wait()
+                    self._job_pool = None
+                    io_pool = self._io_pool
+                    self._io_pool = None
+                if io_pool is not None:
+                    io_pool.shutdown(wait=True)
+            finally:
+                with self._lock:
+                    self._closing = False
+                    self._closing_event.clear()
 
     # ------------------------------------------------------------------ 内部
 

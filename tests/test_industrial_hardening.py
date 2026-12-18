@@ -288,3 +288,92 @@ def test_optional_date_edit_calendar_defaults_to_today_and_banner_is_closable(
     assert not banner.isVisibleTo(banner)
     assert closed_events == [True]
     banner.close()
+
+
+def test_lifecycle_resource_cleanup_on_applier_close_and_faulthandler_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from gelinspect import logging_setup
+    from gelinspect.app_context import AppContext, _RuntimeApplier
+    from gelinspect.services.config import DEFAULT_CONFIG, parse_config
+    from gelinspect.services.export_service import ExportPolicy
+
+    # 1. _enable_faulthandler 失败时必须关闭已打开的文件句柄
+    closed_streams: list[bool] = []
+    real_open = Path.open
+
+    def tracked_open(self: Path, *args: object, **kwargs: object) -> object:
+        stream = real_open(self, *args, **kwargs)  # type: ignore[arg-type]
+        if self.name == FAULTHANDLER_LOG_NAME:
+            orig_close = stream.close
+
+            def close_and_mark() -> None:
+                closed_streams.append(True)
+                orig_close()
+
+            monkeypatch.setattr(stream, "close", close_and_mark)
+        return stream
+
+    monkeypatch.setattr(Path, "open", tracked_open)
+    monkeypatch.setattr(
+        faulthandler,
+        "enable",
+        lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("faulthandler unavailable")),
+    )
+    logging_setup._enable_faulthandler(tmp_path / FAULTHANDLER_LOG_NAME)
+    assert closed_streams == [True]
+
+    # 2. _RuntimeApplier.apply 失败时必须关闭新创建的 video source
+    import gelinspect.app_context as ac
+
+    closed_sources: list[str] = []
+    new_source = SimpleNamespace(close=lambda: closed_sources.append("new"))
+    monkeypatch.setattr(ac, "_create_video_source", lambda _cfg: new_source)
+    old_cfg = parse_config({**DEFAULT_CONFIG, "data_dir": str(tmp_path / "d1")})
+    new_cfg = old_cfg.model_copy(
+        update={"video": old_cfg.video.model_copy(update={"fps": 12.0})}
+    )
+    applier = _RuntimeApplier(
+        engine=SimpleNamespace(update_config=lambda _c: None),  # type: ignore[arg-type]
+        pipeline=SimpleNamespace(
+            reconfigure=lambda _s, _c: (_ for _ in ()).throw(RuntimeError("busy"))
+        ),  # type: ignore[arg-type]
+        experiments=SimpleNamespace(set_instrument_no=lambda _n: None),  # type: ignore[arg-type]
+        reports=SimpleNamespace(set_copyright_holder=lambda _h: None),  # type: ignore[arg-type]
+        config=old_cfg,
+        export_policy=ExportPolicy(),
+    )
+    with pytest.raises(RuntimeError, match="busy"):
+        applier.apply(new_cfg)
+    assert closed_sources == ["new"]
+
+    # 3. AppContext.close() 在 pipeline.stop() 之后关闭 video_source
+    events: list[str] = []
+    ctx = AppContext(
+        config=old_cfg,
+        database=SimpleNamespace(close=lambda: events.append("db")),  # type: ignore[arg-type]
+        device=SimpleNamespace(close=lambda: events.append("device")),  # type: ignore[arg-type]
+        video_source=SimpleNamespace(close=lambda: events.append("source")),  # type: ignore[arg-type]
+        pipeline=SimpleNamespace(stop=lambda: events.append("pipeline")),  # type: ignore[arg-type]
+        analyzer=SimpleNamespace(),  # type: ignore[arg-type]
+        engine=SimpleNamespace(shutdown=lambda _t: True),  # type: ignore[arg-type]
+        recovered=[],
+        auth=SimpleNamespace(),  # type: ignore[arg-type]
+        queries=SimpleNamespace(),  # type: ignore[arg-type]
+        instrument=SimpleNamespace(stop=lambda _t: True),  # type: ignore[arg-type]
+        templates=SimpleNamespace(),  # type: ignore[arg-type]
+        reagents=SimpleNamespace(),  # type: ignore[arg-type]
+        experiments=SimpleNamespace(),  # type: ignore[arg-type]
+        monitor=SimpleNamespace(),  # type: ignore[arg-type]
+        media=SimpleNamespace(),  # type: ignore[arg-type]
+        reviews=SimpleNamespace(),  # type: ignore[arg-type]
+        dashboard=SimpleNamespace(),  # type: ignore[arg-type]
+        reports=SimpleNamespace(),  # type: ignore[arg-type]
+        users=SimpleNamespace(),  # type: ignore[arg-type]
+        audit=SimpleNamespace(),  # type: ignore[arg-type]
+        exports=SimpleNamespace(),  # type: ignore[arg-type]
+        settings=SimpleNamespace(),  # type: ignore[arg-type]
+        base_config=old_cfg,
+    )
+    ctx.close()
+    assert events == ["pipeline", "source", "device", "db"]

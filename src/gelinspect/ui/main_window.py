@@ -44,6 +44,7 @@ from gelinspect.ui.pages.monitor_page import MonitorPage
 from gelinspect.ui.pages.new_experiment import NewExperimentPage
 from gelinspect.ui.pages.reagents_page import ReagentsPage
 from gelinspect.ui.pages.records_page import RecordsPage
+from gelinspect.ui.pages.replay_dialog import ReplayDialog
 from gelinspect.ui.pages.settings_page import SettingsPage
 from gelinspect.ui.pages.templates_page import TemplatesPage
 from gelinspect.ui.pages.tube_detail_page import TubeDetailPage
@@ -288,13 +289,31 @@ class MainWindow(QMainWindow):
             forced=True,
             parent=self,
         )
-        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        try:
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        finally:
+            dialog.deleteLater()
         if not accepted:
             self.logout(confirm=False, force=True)
             return False
         self._apply_permissions()
         self.navigate(self._current_route)
         return True
+
+    def _close_open_dialogs(self) -> None:
+        """关闭当前打开的所有模态对话框及非模态回放对话框。"""
+        prev: QWidget | None = None
+        for _ in range(16):
+            modal = QApplication.activeModalWidget()
+            if modal is None or modal is prev:
+                break
+            prev = modal
+            modal.reject() if isinstance(modal, QDialog) else modal.close()
+        monitor = self._pages.get("monitor")
+        if isinstance(monitor, MonitorPage):
+            monitor.close_replay_dialog()
+        for dialog in self.findChildren(ReplayDialog):
+            dialog.close()
 
     def _sync_permissions(self) -> None:
         """同步后台授权变化，关闭旧对话框及旧页面，保留后台实验运行。"""
@@ -307,9 +326,7 @@ class MainWindow(QMainWindow):
             _log.exception("SESSION_REFRESH_FAILED")
             return
         if not valid:
-            modal = QApplication.activeModalWidget()
-            if modal is not None:
-                modal.reject() if isinstance(modal, QDialog) else modal.close()
+            self._close_open_dialogs()
             self.logout(confirm=False, force=True)
             return
         signature = (session.user.role, session.permissions())
@@ -319,9 +336,7 @@ class MainWindow(QMainWindow):
         if signature == self._permission_snapshot or session.locked or session.must_change_password:
             return
         self._permission_snapshot = signature
-        modal = QApplication.activeModalWidget()
-        if modal is not None:
-            modal.reject() if isinstance(modal, QDialog) else modal.close()
+        self._close_open_dialogs()
         self._drop_pages()
         self._pending_report_experiment = None
         self._apply_permissions()
@@ -383,10 +398,12 @@ class MainWindow(QMainWindow):
                 self._services.auth.logout(session)
             except Exception:
                 _log.exception("退出登录写库失败，继续清理本地会话")
+        self._close_open_dialogs()
         self._session = None
         self._permission_timer.stop()
         self.idle.stop()
         self._drop_pages()
+        self.lock_page.reset()
         app = QApplication.instance()
         if isinstance(app, QApplication):
             apply_appearance(app, AppearancePreferences())
@@ -406,15 +423,14 @@ class MainWindow(QMainWindow):
         session = self._session
         if session is None or self._screen is not Screen.SHELL:
             return
-        modal = QApplication.activeModalWidget()
-        if modal is not None:
-            modal.close()
+        self._close_open_dialogs()
         try:
             self._services.auth.lock(session)
         except Exception:
             _log.exception("锁屏写库失败，继续锁定界面")
         self.idle.stop()
         user = session.user
+        self.lock_page.reset()
         self.lock_page.set_mode(
             LoginMode.LOCKED,
             username=user.username,
@@ -438,7 +454,9 @@ class MainWindow(QMainWindow):
         except AuthError as error:
             self.lock_page.password.clear()
             self.lock_page.show_auth_error(error)
-            if error.code.value == "session_invalid":
+            if error.code.value == "permanently_locked":
+                self.lock_page.set_logout_allowed(True)
+            elif error.code.value == "session_invalid":
                 self.logout(confirm=False, force=True)
             return
         self.lock_page.reset()
@@ -610,6 +628,7 @@ class MainWindow(QMainWindow):
             records.navigationRequested.connect(self.navigate)
             records.signedExperiment.connect(self._on_reviewed)
             records.experimentDataRequested.connect(self.open_experiment)
+            records.backRequested.connect(lambda: self.navigate("history"))
             return records
         if route.key == "audit":
             audit = AuditPage(self._services)
@@ -767,17 +786,20 @@ class MainWindow(QMainWindow):
         from gelinspect.ui.pages.signature_dialog import SignatureDialog
 
         dialog = SignatureDialog(self._services, session, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
-            Toast.show_message(self, self.tr("电子签名已更新"), ToastKind.SUCCESS)
-            settings = self._pages.get("settings")
-            if isinstance(settings, SettingsPage):
-                settings.refresh()
-            users = self._pages.get("users")
-            if isinstance(users, UsersPage):
-                users.refresh()
-            records = self._pages.get("history")
-            if isinstance(records, RecordsPage):
-                records.refresh()
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted or dialog.changed:
+                Toast.show_message(self, self.tr("电子签名已更新"), ToastKind.SUCCESS)
+                settings = self._pages.get("settings")
+                if isinstance(settings, SettingsPage):
+                    settings.refresh()
+                users = self._pages.get("users")
+                if isinstance(users, UsersPage):
+                    users.refresh()
+                records = self._pages.get("history")
+                if isinstance(records, RecordsPage):
+                    records.refresh()
+        finally:
+            dialog.deleteLater()
 
     def change_password(self) -> None:
         """打开修改密码对话框。"""
@@ -788,8 +810,11 @@ class MainWindow(QMainWindow):
             lambda old, new: self._services.auth.change_password(session, old, new),
             parent=self,
         )
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            Toast.show_message(self, self.tr("密码已修改"), ToastKind.SUCCESS)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                Toast.show_message(self, self.tr("密码已修改"), ToastKind.SUCCESS)
+        finally:
+            dialog.deleteLater()
 
     # ------------------------------------------------------------------ 事件
 
@@ -811,7 +836,7 @@ class MainWindow(QMainWindow):
             running_now = True
         elif event.current is ExperimentState.FAULTED:
             running_now = self._services.monitor.active_experiment_id() is not None
-            QTimer.singleShot(0, self._sync_running_guards)
+            QTimer.singleShot(0, self, self._sync_running_guards)
         else:
             running_now = False
         self._sync_running_guards(running_now)
@@ -889,10 +914,8 @@ class MainWindow(QMainWindow):
             user = session.user
             self.shell.toolbar.set_user(user.display_name, role_label(user.role))
             if self._screen is Screen.LOCK:
-                self.lock_page.set_mode(
-                    LoginMode.LOCKED,
-                    username=user.username,
-                    user_label=f"{user.display_name} · {role_label(user.role)}",
+                self.lock_page.set_locked_user_label(
+                    f"{user.display_name} · {role_label(user.role)}"
                 )
         self.retranslate()
 

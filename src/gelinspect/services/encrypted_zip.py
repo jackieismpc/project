@@ -135,6 +135,8 @@ def write_encrypted_zip(
         OSError: 读源文件或写目标失败。
     """
     check_password(password)
+    if len(entries) > 0xFFFF:
+        raise EncryptedZipError(f"包内文件数量过多（{len(entries)}），超过 ZIP32 上限 65535")
     names = [name for name, _ in entries]
     if len(set(names)) != len(names):
         raise EncryptedZipError("包内文件名重复")
@@ -161,9 +163,13 @@ def write_encrypted_zip(
                 if len(payload) > _MAX_SIZE:
                     raise EncryptedZipError(f"{name} 太大，超过 4 GB")
                 raw_name = name.encode("utf-8")
+                if len(raw_name) > 0xFFFF:
+                    raise EncryptedZipError(f"文件名过长（{len(raw_name)} 字节），超过 ZIP32 上限")
                 extra = _extra()
                 flags = _FLAG_ENCRYPTED | _FLAG_UTF8
                 offset = handle.tell()
+                if offset > 0xFFFFFFFF:
+                    raise EncryptedZipError("ZIP 归档大小超过 ZIP32 上限（4 GB）")
                 handle.write(
                     struct.pack(
                         "<IHHHHHIIIHH",
@@ -189,6 +195,8 @@ def write_encrypted_zip(
                     )
                 )
             directory_offset = handle.tell()
+            if directory_offset > 0xFFFFFFFF:
+                raise EncryptedZipError("ZIP 归档大小超过 ZIP32 上限（4 GB）")
             for entry in central:
                 handle.write(
                     struct.pack(
@@ -215,6 +223,8 @@ def write_encrypted_zip(
                 handle.write(entry.name)
                 handle.write(entry.extra)
             directory_size = handle.tell() - directory_offset
+            if directory_size > 0xFFFFFFFF:
+                raise EncryptedZipError("ZIP 中央目录大小超过 ZIP32 上限（4 GB）")
             handle.write(
                 struct.pack(
                     "<IHHHHIIH",

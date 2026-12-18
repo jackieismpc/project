@@ -22,8 +22,9 @@ from PySide6.QtWidgets import (
 )
 
 from gelinspect.interfaces.bootstrap import DemoAccount
+from gelinspect.interfaces.storage import StorageBusyError
 from gelinspect.services.auth import AuthError
-from gelinspect.ui.labels import describe_auth_error, role_label
+from gelinspect.ui.labels import describe_auth_error, describe_storage_busy, role_label
 from gelinspect.ui.theme.tokens import current_tokens
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
@@ -327,10 +328,15 @@ class LoginPage(_AuthFrame):
         self.logout_button.setVisible(locked)
         if self._account_card is not None:
             self._account_card.setVisible(not locked and bool(self._account_rows))
-        self.clear_error()
-        self.password.clear()
+        self.reset()
         self.retranslate()
         self.focus_input()
+
+    def set_locked_user_label(self, user_label: str) -> None:
+        """刷新锁屏页显示的当前用户文字（不重置错误和倒计时）。"""
+        self._locked_user_label = user_label
+        if self._mode is LoginMode.LOCKED:
+            self.brand_sub.setText(self._locked_user_label or "GelInspect")
 
     def set_logout_allowed(self, allowed: bool) -> None:
         """锁屏模式下控制是否允许退出登录（运行中禁止退出或切换账号）。"""
@@ -690,6 +696,9 @@ class ChangePasswordDialog(QDialog):
             self._apply(self.old.text(), self.new.text())
         except AuthError as error:
             self._show(partial(describe_auth_error, error))
+            return
+        except StorageBusyError:
+            self._show(describe_storage_busy)
             return
         self.accept()
 

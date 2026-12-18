@@ -217,3 +217,29 @@ def test_permission_picker_updates_description_box_on_hover(qapp: QApplication) 
             assert "悬停" in picker.description_label.text()
     finally:
         picker.deleteLater()
+
+
+def test_admin_can_unlock_permanently_locked_user(
+    qapp: QApplication, window: MainWindow, app_context: AppContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    analyst = app_context.database.users.get_by_username("analyst")
+    assert analyst is not None
+    app_context.database.users.set_lockout_state(
+        analyst.user_id,
+        failed_login_attempts=0,
+        lockout_count=3,
+        locked_until=None,
+        permanently_locked=True,
+    )
+    page = open_users(qapp, window)
+    page.select_user("analyst")
+    assert page.unlock_button.isEnabled()
+    row_idx = page.users_table.selected_rows()[0]
+    state_text = str(page.users_table.model.index(row_idx, 3).data())
+    assert state_text == "已锁定"
+
+    monkeypatch.setattr(ConfirmDialog, "ask", staticmethod(lambda *a, **k: True))
+    assert page.request_unlock_user()
+    assert not page.unlock_button.isEnabled()
+    creds = app_context.database.users.get_credentials("analyst")
+    assert creds is not None and not creds.permanently_locked and creds.lockout_count == 0

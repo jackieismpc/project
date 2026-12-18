@@ -320,6 +320,7 @@ class SideNav(QFrame):
         self.setFixedWidth(NAV_WIDTH)
         self.setAccessibleName(self.tr("主导航"))
         self._custom_brand = brand
+        self._current_key: str | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 20, 12, 20)
         layout.setSpacing(4)
@@ -374,12 +375,13 @@ class SideNav(QFrame):
             item.set_running_locked(key in locked)
 
     def _on_clicked(self, key: str) -> None:
-        """处理点击：先更新选中，再通知激活。
+        """处理点击：恢复当前选中态并通知激活，由导航逻辑确认后更新高亮。
 
         Args:
             key: 导航项标识。
         """
-        self.set_current(key)
+        for item_key, item in self._items.items():
+            item.setChecked(item_key == self._current_key)
         self.itemActivated.emit(key)
 
     def set_pinned(self, pinned: bool) -> None:
@@ -419,7 +421,8 @@ class SideNav(QFrame):
             KeyError: 标识不存在。
         """
         item = self._items[key]
-        changed = self.current() != key
+        changed = self._current_key != key
+        self._current_key = key
         for other in self._items.values():
             other.setChecked(other is item)
         if changed:

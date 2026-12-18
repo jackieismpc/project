@@ -75,9 +75,17 @@ class RetentionContext(Protocol):
 _log = logging.getLogger(__name__)
 
 
-def run_retention(context: RetentionContext, days: int, now: datetime) -> None:
+def run_retention(
+    context: RetentionContext,
+    days: int,
+    now: datetime,
+    *,
+    stop_event: threading.Event | None = None,
+) -> None:
     """执行一次清理；只有可证明已完成且从未签署的实验允许清理原始输出。"""
     if days <= 0:
+        return
+    if stop_event is not None and stop_event.is_set():
         return
     db = context.database
     active_id = context.engine.active_experiment_id
@@ -124,6 +132,8 @@ def run_retention(context: RetentionContext, days: int, now: datetime) -> None:
         _log.error("诊断保留清理失败 path=%s reason=%s", failure.path, failure.reason)
     if result.failures:
         raise RuntimeError("诊断保留清理未完全成功")
+    if stop_event is not None and stop_event.is_set():
+        return
     failures = purge_managed_media(
         db,
         context.config.data_dir,
@@ -131,6 +141,7 @@ def run_retention(context: RetentionContext, days: int, now: datetime) -> None:
         now,
         context.engine.active_experiment_id,
         Path(context.config.video.device),
+        stop_event=stop_event,
     )
     if failures:
         raise RuntimeError(f"媒体保留清理失败 {failures} 项")
@@ -144,7 +155,7 @@ class RetentionWorker:
         self._context = context
         self._interval_s = interval_s
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="retention-worker")
+        self._thread = threading.Thread(target=self._run, name="retention-worker", daemon=True)
 
     def start(self) -> None:
         """启动任务。"""
@@ -179,14 +190,15 @@ class RetentionWorker:
                 last_checkpoint_day = today
             days = self._context.settings.retention_days
             if days and days > 0:
-                key = (today, days)
-                if key != last:
-                    try:
-                        run_retention(self._context, days, now)
-                    except Exception:
-                        _log.exception("保留策略执行失败，将稍后重试")
-                    else:
-                        last = key
+                if self._context.engine.active_experiment_id is None:
+                    key = (today, days)
+                    if key != last:
+                        try:
+                            run_retention(self._context, days, now, stop_event=self._stop)
+                        except Exception:
+                            _log.exception("保留策略执行失败，将稍后重试")
+                        else:
+                            last = key
             else:
                 last = None
             self._stop.wait(self._interval_s)

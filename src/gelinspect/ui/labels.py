@@ -150,6 +150,9 @@ _AUTH_MESSAGES: dict[AuthErrorCode, str] = {
     AuthErrorCode.LOCKED: str(
         QT_TRANSLATE_NOOP("AuthError", "失败次数过多，已暂时锁定，请 {minutes} 分钟后再试")
     ),
+    AuthErrorCode.PERMANENTLY_LOCKED: str(
+        QT_TRANSLATE_NOOP("AuthError", "失败次数过多，账号已永久锁定，请联系管理员解除锁定")
+    ),
     AuthErrorCode.DISABLED: str(QT_TRANSLATE_NOOP("AuthError", "账号已停用，请联系管理员")),
     AuthErrorCode.USERNAME_INVALID: str(
         QT_TRANSLATE_NOOP("AuthError", "登录名不能为空、不能含空白，且不超过 {max} 个字符")

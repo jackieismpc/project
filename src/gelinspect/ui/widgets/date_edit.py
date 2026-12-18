@@ -79,7 +79,7 @@ class OptionalDateEdit(QDateEdit):
         """日历弹窗显示时（含鼠标和键盘 Alt+Down 打开）切到当前日期。"""
         if watched is self.calendarWidget() and event.type() is QEvent.Type.Show:
             self._sync_calendar_to_today()
-            QTimer.singleShot(0, self._sync_calendar_to_today)
+            QTimer.singleShot(0, self, self._sync_calendar_to_today)
         return super().eventFilter(watched, event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
@@ -90,4 +90,4 @@ class OptionalDateEdit(QDateEdit):
         """
         super().mousePressEvent(event)
         self._sync_calendar_to_today()
-        QTimer.singleShot(0, self._sync_calendar_to_today)
+        QTimer.singleShot(0, self, self._sync_calendar_to_today)

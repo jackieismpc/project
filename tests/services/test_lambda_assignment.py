@@ -208,3 +208,58 @@ def test_lambda_recalculation_keeps_the_users_edited_multiple() -> None:
     draft.set_labeled_sensitivity(0.5)
     assert draft.rows[0].spiked_endotoxin == 1.5
     assert draft.has_sample_input()
+
+
+def test_effective_lambda_override_controls_lambda_requirement(tmp_path: Path) -> None:
+    from gelinspect.services.experiment_draft import NewExperimentRequest, SampleAssignmentInput
+
+    stack = build_stack(tmp_path, registry=registry_with_lambda(None))
+    try:
+        experimenter = stack.login("experimenter")
+        # 限度法默认不要求 λ，但如果单管覆盖了非空 lambda_multiple，则必须有 λ
+        limit = BUILTIN_TEMPLATES[ExperimentType.LIMIT]
+        draft = ExperimentDraft()
+        draft.choose_template(limit)
+        draft.auto_select()
+        draft.reagent_codes.update(GOOD_CODES)
+        base_req = draft.to_request()
+        overridden = list(base_req.assignments)
+        overridden[0] = replace(overridden[0], lambda_multiple=2.0, lambda_multiple_overridden=True)
+        with pytest.raises(ServiceError) as caught:
+            stack.experiments.create_experiment(
+                experimenter, replace(base_req, assignments=overridden)
+            )
+        assert caught.value.code is ServiceErrorCode.LAMBDA_REQUIRED
+
+        # 自定义限度法模板本身有 lambda_multiple，但创建时全部单管显式覆盖为 None -> 不再要求 λ
+        custom = stack.templates.create_template(
+            stack.login("admin"),
+            TemplateDraft(
+                "可覆盖λ模板",
+                ExperimentType.LIMIT,
+                [
+                    TemplateItemInput("供试品", TubeRole.TEST, None, None, lambda_multiple=2.0),
+                    TemplateItemInput("阴性对照", TubeRole.NEGATIVE_CONTROL, None, 0.0),
+                ],
+            ),
+        )
+        cleared_req = NewExperimentRequest(
+            template_id=custom.template_id,
+            assignments=[
+                SampleAssignmentInput(
+                    tube_no=1,
+                    name="供试品",
+                    spiked_endotoxin=0.5,
+                    lambda_multiple=None,
+                    lambda_multiple_overridden=True,
+                ),
+                SampleAssignmentInput(tube_no=2, name="阴性对照", spiked_endotoxin=0.0),
+            ],
+            reagent_codes=GOOD_CODES,
+        )
+        created_id = stack.experiments.create_experiment(experimenter, cleared_req)
+        created = stored(stack, created_id)
+        assert created.assignments[0].spiked_endotoxin is None
+        assert created.assignments[1].spiked_endotoxin == 0.0
+    finally:
+        stack.database.close()

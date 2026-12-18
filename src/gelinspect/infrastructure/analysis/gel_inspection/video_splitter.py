@@ -9,6 +9,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from gelinspect.infrastructure.video._ascii_path import (
+    discard_scratch,
+    link_to_ascii_path,
+    needs_ascii_path,
+)
+
 from .image_utils import write_image
 
 VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv"}
@@ -20,33 +26,27 @@ PRE_STABLE_SEC = 1.0
 STABLE_FRAMES = 5
 
 
-def read_video_frames(video_path: Path):
-    """Read video frames and return the frame rate, grayscale frames, and color frames."""
+def _open_video_capture(video_path: Path) -> tuple[cv2.VideoCapture, Path | None, Path]:
+    """打开视频文件；Windows 下含非 ASCII 路径时先建立纯 ASCII 临时副本。"""
     scratch_link: Path | None = None
     open_path = video_path
+    if needs_ascii_path(video_path):
+        try:
+            open_path = scratch_link = link_to_ascii_path(video_path)
+        except OSError as exc:
+            raise ValueError(f"无法打开视频：{video_path}（{exc}）") from exc
     cap = cv2.VideoCapture(str(open_path))
     if not cap.isOpened():
         cap.release()
-        try:
-            from gelinspect.infrastructure.video._ascii_path import (
-                cleanup_ascii_link,
-                link_to_ascii_path,
-                needs_ascii_path,
-            )
-
-            if needs_ascii_path(video_path):
-                scratch_link = link_to_ascii_path(video_path)
-                cap = cv2.VideoCapture(str(scratch_link))
-        except Exception:
-            scratch_link = None
-    if not cap.isOpened():
-        cap.release()
         if scratch_link is not None:
-            from gelinspect.infrastructure.video._ascii_path import cleanup_ascii_link
-
-            cleanup_ascii_link(scratch_link)
+            discard_scratch(scratch_link)
         raise ValueError(f"无法打开视频：{video_path}")
+    return cap, scratch_link, open_path
 
+
+def read_video_frames(video_path: Path):
+    """Read video frames and return the frame rate, grayscale frames, and color frames."""
+    cap, scratch_link, _ = _open_video_capture(video_path)
     try:
         fps = cap.get(cv2.CAP_PROP_FPS)
         fps = fps if fps > 0 else 25.0
@@ -60,9 +60,7 @@ def read_video_frames(video_path: Path):
     finally:
         cap.release()
         if scratch_link is not None:
-            from gelinspect.infrastructure.video._ascii_path import cleanup_ascii_link
-
-            cleanup_ascii_link(scratch_link)
+            discard_scratch(scratch_link)
 
     if not colors:
         raise ValueError(f"视频没有可读取的帧：{video_path}")
@@ -150,6 +148,70 @@ def save_debug_curve(diffs, smoothed, segments, out_path: Path):
     plt.close(fig)
 
 
+def _stream_diff_curve(cap: cv2.VideoCapture, video_path: Path) -> tuple[float, np.ndarray, int]:
+    """流式计算中心 ROI 的光流帧差曲线，仅在内存中保留相邻两帧 0.5x 灰度 ROI。"""
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    fps = fps if fps > 0 else 25.0
+    diffs_list: list[float] = []
+    previous: np.ndarray | None = None
+    bounds: tuple[int, int, int, int] | None = None
+    frame_count = 0
+
+    while True:
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            break
+        if bounds is None:
+            height, width = frame.shape[:2]
+            bounds = (
+                int(height * ROI_CROP[0]),
+                int(height * ROI_CROP[1]),
+                int(width * ROI_CROP[2]),
+                int(width * ROI_CROP[3]),
+            )
+        y1, y2, x1, x2 = bounds
+        roi_gray = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
+        current = cv2.resize(roi_gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        if previous is None:
+            diffs_list.append(0.0)
+        else:
+            flow = cv2.calcOpticalFlowFarneback(previous, current, None, 0.5, 3, 15, 3, 5, 1.2, 0)
+            magnitude = cv2.magnitude(flow[..., 0], flow[..., 1])
+            diffs_list.append(float(magnitude.mean()))
+        previous = current
+        frame_count += 1
+
+    if frame_count == 0:
+        raise ValueError(f"视频没有可读取的帧：{video_path}")
+    return fps, np.asarray(diffs_list, dtype=np.float32), frame_count
+
+
+def _save_selected_frames(
+    cap: cv2.VideoCapture,
+    open_path: Path,
+    targets: dict[int, list[str]],
+    sample_dir: Path,
+) -> cv2.VideoCapture:
+    """回卷视频并仅解码保存选定的关键帧索引，避免全片帧缓存进内存。"""
+    max_idx = max(targets)
+    if not cap.set(cv2.CAP_PROP_POS_FRAMES, 0):
+        cap.release()
+        cap = cv2.VideoCapture(str(open_path))
+        if not cap.isOpened():
+            raise ValueError(f"无法重新打开视频：{open_path}")
+    for idx in range(max_idx + 1):
+        if idx in targets:
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                raise ValueError(f"无法读取切分帧索引：{idx}")
+            for frame_name in targets[idx]:
+                if not write_image(sample_dir / f"{frame_name}.jpg", frame):
+                    raise OSError(f"无法保存切分帧：{sample_dir / f'{frame_name}.jpg'}")
+        elif not cap.grab():
+            raise ValueError(f"无法定位切分帧索引：{idx}")
+    return cap
+
+
 def split_video(video_path: str | Path, out_dir: str | Path, save_debug: bool = False):
     """Extract t0/t2 image pairs from each detected motion event in one video."""
     video_path = Path(video_path)
@@ -159,41 +221,50 @@ def split_video(video_path: str | Path, out_dir: str | Path, save_debug: bool = 
     if video_path.suffix.lower() not in VIDEO_EXTS:
         raise ValueError(f"不支持的视频格式：{video_path.suffix}")
 
-    fps, grays, colors = read_video_frames(video_path)
-    diffs = compute_diff_curve(grays)
-    window_size = int(round(fps * MEDIAN_WINDOW_SEC))
-    smoothed = median_filter_1d(diffs, window_size)
-    segment = detect_motion_segment(smoothed)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    cap, scratch_link, open_path = _open_video_capture(video_path)
+    try:
+        fps, diffs, frame_count = _stream_diff_curve(cap, video_path)
+        window_size = int(round(fps * MEDIAN_WINDOW_SEC))
+        smoothed = median_filter_1d(diffs, window_size)
+        segment = detect_motion_segment(smoothed)
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    if save_debug:
-        save_debug_curve(
-            diffs, smoothed, [segment] if segment else [], out_dir / f"{video_path.stem}_debug.png"
+        if save_debug:
+            save_debug_curve(
+                diffs,
+                smoothed,
+                [segment] if segment else [],
+                out_dir / f"{video_path.stem}_debug.png",
+            )
+
+        if segment is None:
+            return []
+
+        start_idx, end_idx = segment
+        t0_idx = end_idx
+        t2_idx = min(t0_idx + int(round(T2_DELAY_SEC * fps)), frame_count - 1)
+
+        pre_search_start = max(0, start_idx - int(round(PRE_STABLE_SEC * fps)))
+        pre_candidates = list(range(pre_search_start, max(start_idx, pre_search_start + 1)))
+        if not pre_candidates:
+            pre_candidates = [max(0, start_idx - 1)]
+        pre_diffs = sorted(
+            [(index, diffs[index]) for index in pre_candidates], key=lambda item: item[1]
         )
+        stable_indices = sorted(index for index, _ in pre_diffs[:STABLE_FRAMES])
+        t_pre_idx = stable_indices[len(stable_indices) // 2] if stable_indices else pre_candidates[0]
 
-    if segment is None:
-        return []
-
-    start_idx, end_idx = segment
-    t0_idx = end_idx
-    t2_idx = min(t0_idx + int(round(T2_DELAY_SEC * fps)), len(colors) - 1)
-
-    pre_search_start = max(0, start_idx - int(round(PRE_STABLE_SEC * fps)))
-    pre_candidates = list(range(pre_search_start, max(start_idx, pre_search_start + 1)))
-    if not pre_candidates:
-        pre_candidates = [max(0, start_idx - 1)]
-    pre_diffs = sorted(
-        [(index, diffs[index]) for index in pre_candidates], key=lambda item: item[1]
-    )
-    stable_indices = sorted(index for index, _ in pre_diffs[:STABLE_FRAMES])
-    t_pre_idx = stable_indices[len(stable_indices) // 2] if stable_indices else pre_candidates[0]
-
-    sample_name = f"{video_path.stem}_act1"
-    sample_dir = out_dir / sample_name
-    sample_dir.mkdir(parents=True, exist_ok=True)
-    for frame_name, frame_idx in (("t_pre", t_pre_idx), ("t0", t0_idx), ("t2", t2_idx)):
-        if not write_image(sample_dir / f"{frame_name}.jpg", colors[frame_idx]):
-            raise OSError(f"无法保存切分帧：{sample_dir / f'{frame_name}.jpg'}")
+        sample_name = f"{video_path.stem}_act1"
+        sample_dir = out_dir / sample_name
+        sample_dir.mkdir(parents=True, exist_ok=True)
+        targets: dict[int, list[str]] = {}
+        for frame_name, frame_idx in (("t_pre", t_pre_idx), ("t0", t0_idx), ("t2", t2_idx)):
+            targets.setdefault(frame_idx, []).append(frame_name)
+        cap = _save_selected_frames(cap, open_path, targets, sample_dir)
+    finally:
+        cap.release()
+        if scratch_link is not None:
+            discard_scratch(scratch_link)
 
     return [
         {

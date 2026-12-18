@@ -17,6 +17,7 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from gelinspect.domain.conclusions import (
@@ -65,6 +66,7 @@ from gelinspect.infrastructure.db.repositories.templates import (
     serialize_reagent_presets,
 )
 from gelinspect.interfaces.storage import (
+    DuplicateError,
     ExperimentQuery,
     ExperimentRepository,
     ExperimentSummary,
@@ -76,9 +78,15 @@ from gelinspect.interfaces.storage import (
 
 
 def _features_from_json(raw: dict[str, Any]) -> dict[str, FeatureValue]:
-    """JSON 中的二元数组还原为元组（质心坐标）。"""
+    """JSON 中的二元数值数组还原为元组（质心坐标）。"""
     return {
-        key: (float(value[0]), float(value[1])) if isinstance(value, list) else value
+        key: (
+            (float(value[0]), float(value[1]))
+            if isinstance(value, list)
+            and len(value) == 2
+            and all(isinstance(v, int | float) and not isinstance(v, bool) for v in value)
+            else value
+        )
         for key, value in raw.items()
     }
 
@@ -363,70 +371,82 @@ class SqlExperimentRepository(ExperimentRepository):
         self._sessions = sessions
         self._paths = MediaPaths(data_dir)
 
-    def save(self, experiment: Experiment) -> None:
+    def save(self, experiment: Experiment, *, insert_only: bool = False) -> None:
         """新增或整体覆盖试验（含管位安排、试剂批次和单管结果）。
 
         在一个事务内完成；已有的子记录先删除再写入。
 
         Args:
             experiment: 试验聚合。
+            insert_only: 为 True 时仅允许新增；若试验标识已存在则抛出 :class:`DuplicateError`。
         """
-        with translate_lock_errors(), self._sessions() as session:
-            row = session.get(ExperimentRow, experiment.experiment_id)
-            if row is None:
-                row = ExperimentRow(experiment_id=experiment.experiment_id)
-                session.add(row)
-            row.experiment_type = experiment.experiment_type.value
-            row.template_id = experiment.template_id
-            row.instrument_no = experiment.instrument_no
-            row.operator = experiment.operator
-            row.created_at = experiment.created_at
-            row.state = experiment.state.value
-            row.measured_sensitivity = experiment.measured_sensitivity
-            row.mvd = experiment.mvd
-            row.endotoxin_limit = experiment.endotoxin_limit
-            row.incubation_minutes = experiment.incubation_minutes
-            row.temperature_target_c = experiment.temperature_target_c
-            row.signed_by = experiment.signed_by
-            row.signed_at = experiment.signed_at
-            row.completed_at = experiment.completed_at
-            row.layout_confirmed = experiment.layout_confirmed
-            row.template_snapshot = _template_payload(experiment.template_snapshot)
-            session.flush()
-            for table in (TubeAssignmentRow, ReagentBatchRow, TubeResultRow):
-                session.execute(delete(table).where(table.experiment_id == row.experiment_id))
-            if experiment.conclusion is not None:
-                _write_conclusion(session, experiment.experiment_id, experiment.conclusion)
-            session.add_all(
-                TubeAssignmentRow(
-                    experiment_id=experiment.experiment_id,
-                    tube_no=a.tube_no,
-                    sample_id=a.sample.sample_id,
-                    sample_name=a.sample.name,
-                    sample_serial_no=a.sample.serial_no,
-                    sample_batch_no=a.sample.batch_no,
-                    role=a.role.value,
-                    dilution_factor=a.dilution_factor,
-                    spiked_endotoxin=a.spiked_endotoxin,
+        try:
+            with translate_lock_errors(), self._sessions() as session:
+                row = session.get(ExperimentRow, experiment.experiment_id)
+                if row is None:
+                    row = ExperimentRow(experiment_id=experiment.experiment_id)
+                    session.add(row)
+                elif insert_only:
+                    raise DuplicateError(f"试验已存在：{experiment.experiment_id}")
+                row.experiment_type = experiment.experiment_type.value
+                row.template_id = experiment.template_id
+                row.instrument_no = experiment.instrument_no
+                row.operator = experiment.operator
+                row.created_at = experiment.created_at
+                row.state = experiment.state.value
+                row.measured_sensitivity = experiment.measured_sensitivity
+                row.mvd = experiment.mvd
+                row.endotoxin_limit = experiment.endotoxin_limit
+                row.incubation_minutes = experiment.incubation_minutes
+                row.temperature_target_c = experiment.temperature_target_c
+                row.signed_by = experiment.signed_by
+                row.signed_at = experiment.signed_at
+                row.completed_at = experiment.completed_at
+                row.layout_confirmed = experiment.layout_confirmed
+                row.template_snapshot = _template_payload(experiment.template_snapshot)
+                session.flush()
+                for table in (TubeAssignmentRow, ReagentBatchRow, TubeResultRow):
+                    session.execute(
+                        delete(table).where(table.experiment_id == row.experiment_id)
+                    )
+                if experiment.conclusion is not None:
+                    _write_conclusion(session, experiment.experiment_id, experiment.conclusion)
+                session.add_all(
+                    TubeAssignmentRow(
+                        experiment_id=experiment.experiment_id,
+                        tube_no=a.tube_no,
+                        sample_id=a.sample.sample_id,
+                        sample_name=a.sample.name,
+                        sample_serial_no=a.sample.serial_no,
+                        sample_batch_no=a.sample.batch_no,
+                        role=a.role.value,
+                        dilution_factor=a.dilution_factor,
+                        spiked_endotoxin=a.spiked_endotoxin,
+                    )
+                    for a in experiment.assignments
                 )
-                for a in experiment.assignments
-            )
-            session.add_all(
-                ReagentBatchRow(
-                    experiment_id=experiment.experiment_id,
-                    kind=b.kind.value,
-                    batch_no=b.batch_no,
-                    expiry_date=b.expiry_date,
-                    position=position,
-                    registered=b.registered,
-                    labeled_sensitivity=b.labeled_sensitivity,
+                session.add_all(
+                    ReagentBatchRow(
+                        experiment_id=experiment.experiment_id,
+                        kind=b.kind.value,
+                        batch_no=b.batch_no,
+                        expiry_date=b.expiry_date,
+                        position=position,
+                        registered=b.registered,
+                        labeled_sensitivity=b.labeled_sensitivity,
+                    )
+                    for position, b in enumerate(experiment.reagents)
                 )
-                for position, b in enumerate(experiment.reagents)
-            )
-            session.add_all(
-                _result_row(experiment.experiment_id, result, self._paths)
-                for result in experiment.results.values()
-            )
+                session.add_all(
+                    _result_row(experiment.experiment_id, result, self._paths)
+                    for result in experiment.results.values()
+                )
+        except IntegrityError as error:
+            raise DuplicateError(f"试验已存在：{experiment.experiment_id}") from error
+
+    def create(self, experiment: Experiment) -> None:
+        """仅新增试验，标识已存在时抛出 :class:`DuplicateError`。"""
+        self.save(experiment, insert_only=True)
 
     def save_results(self, experiment_id: str, results: Sequence[TubeResult]) -> None:
         """新增或覆盖若干单管结果，供试验引擎按排写入。

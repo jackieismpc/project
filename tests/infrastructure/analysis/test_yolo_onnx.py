@@ -170,6 +170,107 @@ def test_vendored_judge_boundaries_and_merge_tube_fragments(tmp_path: Path) -> N
     assert "暂判阴性，需人工复核" in rows[0]["reason"]
 
 
+def test_run_judge_enforces_max_x_dist_and_mask_overlap(tmp_path: Path) -> None:
+    """回归测试 C-2：gel 与 tube 超过 MAX_X_DIST 时禁止错配，t0/t2 均置 None 并触发人工复核。"""
+    from gelinspect.infrastructure.analysis.gel_inspection.judge_by_features import run_judge
+
+    shape = (100, 400)
+    # 场景 1：t0 与 t2 凝胶在 x=[20, 50]，唯一试管在 x=[220, 260]（dist=205 >= MAX_X_DIST=120）
+    mask_dir = tmp_path / "far_t0_t2"
+    mask_dir.mkdir()
+    assert write_image(mask_dir / "s1_t0_gel_inst0.png", _make_rect_mask(shape, 20, 20, 50, 50))
+    assert write_image(mask_dir / "s1_t2_gel_inst0.png", _make_rect_mask(shape, 20, 25, 50, 55))
+    assert write_image(mask_dir / "s1_t0_tube_inst0.png", _make_rect_mask(shape, 220, 10, 260, 90))
+    assert write_image(mask_dir / "s1_t2_tube_inst0.png", _make_rect_mask(shape, 220, 10, 260, 90))
+    rows = run_judge(mask_dir, tmp_path / "far.csv", ["s1"])
+    gel_row = next(r for r in rows if r["t0_instance"] == 0)
+    assert gel_row["tube_instance"] == ""
+    assert gel_row["review_required"] is True
+    assert "试管掩码缺失" in gel_row["reason"]
+
+    # 场景 2：t0 有匹配试管，但 t2 唯一试管在远处（dist >= MAX_X_DIST）-> 单帧缺失且复核
+    mask_dir2 = tmp_path / "far_t2_only"
+    mask_dir2.mkdir()
+    assert write_image(mask_dir2 / "s2_t0_gel_inst0.png", _make_rect_mask(shape, 20, 20, 50, 50))
+    assert write_image(mask_dir2 / "s2_t0_tube_inst0.png", _make_rect_mask(shape, 15, 10, 55, 90))
+    assert write_image(mask_dir2 / "s2_t2_gel_inst0.png", _make_rect_mask(shape, 20, 25, 50, 55))
+    assert write_image(mask_dir2 / "s2_t2_tube_inst0.png", _make_rect_mask(shape, 220, 10, 260, 90))
+    rows2 = run_judge(mask_dir2, tmp_path / "far2.csv", ["s2"])
+    assert len(rows2) == 1
+    assert rows2[0]["review_required"] is True
+    assert "单帧试管掩码缺失" in rows2[0]["reason"]
+
+    # 场景 3：两个试管都在 MAX_X_DIST 内，优先匹配掩码有空间重叠的试管
+    mask_dir3 = tmp_path / "overlap_pref"
+    mask_dir3.mkdir()
+    # 凝胶 x=[60, 140]（质心 100），左侧无重叠试管 x=[75, 95]（y 在下方 70..95，质心 85，dist=15），
+    # 右侧有重叠试管 x=[120, 160]（y=10..90，质心 140，dist=40 < 120）
+    assert write_image(mask_dir3 / "s3_t0_gel_inst0.png", _make_rect_mask(shape, 60, 20, 140, 50))
+    assert write_image(mask_dir3 / "s3_t2_gel_inst0.png", _make_rect_mask(shape, 60, 25, 140, 55))
+    assert write_image(mask_dir3 / "s3_t0_tube_inst0.png", _make_rect_mask(shape, 75, 70, 95, 95))
+    assert write_image(mask_dir3 / "s3_t0_tube_inst1.png", _make_rect_mask(shape, 120, 10, 160, 90))
+    assert write_image(mask_dir3 / "s3_t2_tube_inst0.png", _make_rect_mask(shape, 75, 70, 95, 95))
+    assert write_image(mask_dir3 / "s3_t2_tube_inst1.png", _make_rect_mask(shape, 120, 10, 160, 90))
+    rows3 = run_judge(mask_dir3, tmp_path / "overlap.csv", ["s3"])
+    gel_row3 = next(r for r in rows3 if r["t0_instance"] == 0)
+    assert gel_row3["tube_instance"] == 1
+
+
+def test_video_splitter_streaming_and_ascii_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试 C-1 & M-1：video_splitter 流式计算光流且正确清理 ASCII 临时目录。"""
+    import cv2
+
+    from gelinspect.infrastructure.analysis.gel_inspection import video_splitter
+    from gelinspect.infrastructure.video import _ascii_path
+
+    video_path = tmp_path / "中文视频.mp4"
+    writer = cv2.VideoWriter(str(video_path), cv2.VideoWriter.fourcc(*"mp4v"), 10.0, (160, 120))
+    assert writer.isOpened()
+    for idx in range(40):
+        img = np.full((120, 160, 3), 25, dtype=np.uint8)
+        # 8..18 帧在中心 ROI 内水平移动亮条以产生显著光流，其余帧静止
+        if idx < 8:
+            x = 30
+        elif idx <= 18:
+            x = 30 + (idx - 8) * 8
+        else:
+            x = 110
+        img[30:90, x : x + 20] = 240
+        writer.write(img)
+    writer.release()
+
+    # M-1：split_video 不得调用全量缓存的 read_video_frames
+    monkeypatch.setattr(
+        video_splitter,
+        "read_video_frames",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("不应全量读入内存")),
+    )
+
+    # C-1：模拟 Windows 非 ASCII 路径，验证 link_to_ascii_path 与 discard_scratch 清理
+    created_scratches: list[Path] = []
+    real_link = _ascii_path.link_to_ascii_path
+
+    def tracked_link(path: Path) -> Path:
+        target = real_link(path)
+        created_scratches.append(target)
+        return target
+
+    vs_mod = "gelinspect.infrastructure.analysis.gel_inspection.video_splitter"
+    monkeypatch.setattr(f"{vs_mod}.needs_ascii_path", lambda _p: True)
+    monkeypatch.setattr(f"{vs_mod}.link_to_ascii_path", tracked_link)
+
+    out_dir = tmp_path / "split_out"
+    rows = video_splitter.split_video(video_path, out_dir)
+    assert len(rows) == 1
+    assert created_scratches and not created_scratches[0].parent.exists()
+    sample_dir = out_dir / rows[0]["sample_name"]
+    assert (sample_dir / "t_pre.jpg").is_file()
+    assert (sample_dir / "t0.jpg").is_file()
+    assert (sample_dir / "t2.jpg").is_file()
+
+
 def test_analyzer_lifecycle_and_all_status_branches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

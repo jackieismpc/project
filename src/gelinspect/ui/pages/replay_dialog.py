@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from gelinspect.domain.plate import row_label
@@ -39,6 +39,7 @@ class ReplayDialog(QDialog):
             parent: 父窗口。
         """
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setProperty("role", "dialog")
         self.setModal(False)
         self.setMinimumWidth(560)

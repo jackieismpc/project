@@ -139,6 +139,8 @@ class HikvisionCameraSource:
         self._grabbing = False
         self._config: VideoConfig | None = None
         self._sequence = 0
+        self._last_hw_frame_num: int | None = None
+        self._last_sequence = -1
 
     def open(self, config: VideoConfig) -> VideoInfo:
         """打开海康工业相机并启动取流。
@@ -192,6 +194,8 @@ class HikvisionCameraSource:
             self._grabbing = True
             self._config = config
             self._sequence = 0
+            self._last_hw_frame_num = None
+            self._last_sequence = -1
 
             width, _, _ = lib.get_int_value(handle, "Width")
             height, _, _ = lib.get_int_value(handle, "Height")
@@ -308,18 +312,29 @@ class HikvisionCameraSource:
         if code != MV_OK:
             raise VideoDisconnectedError(f"海康相机取帧失败（错误码 0x{code:08X}）")
 
+        hw_frame_num = int(frame_out.stFrameInfo.nFrameNum) & 0xFFFFFFFF
         try:
             image = _copy_bgr(lib, handle, frame_out)
         finally:
             lib.free_image_buffer(handle, frame_out)
 
+        if self._last_hw_frame_num is None:
+            sequence = self._sequence
+        else:
+            delta = (hw_frame_num - self._last_hw_frame_num) & 0xFFFFFFFF
+            sequence = (
+                self._last_sequence + delta if 0 < delta < 0x80000000 else self._sequence
+            )
+        self._last_hw_frame_num = hw_frame_num
+        self._last_sequence = sequence
+        self._sequence = sequence + 1
+
         frame = VideoFrame(
             image=image,
-            sequence=self._sequence,
+            sequence=sequence,
             captured_at=captured_at,
             monotonic_s=monotonic_s,
         )
-        self._sequence += 1
         return frame
 
     def close(self) -> None:
@@ -329,6 +344,8 @@ class HikvisionCameraSource:
         grabbing, self._grabbing = self._grabbing, False
         opened, self._device_opened = self._device_opened, False
         self._config = None
+        self._last_hw_frame_num = None
+        self._last_sequence = -1
         if lib is None or handle is None:
             return
         try:

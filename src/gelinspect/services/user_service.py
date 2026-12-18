@@ -20,7 +20,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Protocol
 
 from gelinspect.domain.entities import AuditEvent, User
@@ -84,10 +84,16 @@ class UserRecord:
     Attributes:
         user: 用户。
         must_change_password: 下次登录是否必须先改密。
+        locked_until: 临时锁定截止时间（UTC）；未临时锁定时为 None。
+        permanently_locked: 是否已永久锁定。
+        lockout_count: 累计锁定次数。
     """
 
     user: User
     must_change_password: bool
+    locked_until: datetime | None = None
+    permanently_locked: bool = False
+    lockout_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,7 +152,7 @@ class UserService:
     def get_own_signature(self, session: Session | None) -> bytes | None:
         """读取当前登录用户自己的电子签名 PNG（不接受他人 user_id）。"""
         user = self._auth.require_active_session(session)
-        return self.read_signature_file(user.signature_path)
+        return self._read_signature_file(user.signature_path)
 
     def set_own_signature(
         self, session: Session | None, raw_bytes: bytes, *, source: str = "upload"
@@ -217,13 +223,16 @@ class UserService:
         if refreshed is not None:
             session.user = refreshed
 
-    def read_signature_file(self, rel_path: str | None) -> bytes | None:
-        """按相对路径读取签名文件字节流，不存在时返回 None。"""
+    def _read_signature_file(self, rel_path: str | None) -> bytes | None:
+        """按相对路径读取签名文件字节流，不存在或路径越界时返回 None。"""
         if not rel_path or self._data_dir is None:
             return None
         path = Path(rel_path)
-        resolved = path if path.is_absolute() else self._data_dir / path
-        if not resolved.is_file():
+        if path.is_absolute() or PureWindowsPath(rel_path).is_absolute():
+            return None
+        base = self._data_dir.resolve()
+        resolved = (base / path).resolve()
+        if not resolved.is_relative_to(base) or not resolved.is_file():
             return None
         try:
             return resolved.read_bytes()
@@ -251,7 +260,15 @@ class UserService:
             # 内部维护账号不出现在普通账号管理服务的任何返回结果中。
             if credentials.user.role is Role.DEVELOPER:
                 continue
-            records.append(UserRecord(credentials.user, credentials.must_change_password))
+            records.append(
+                UserRecord(
+                    credentials.user,
+                    credentials.must_change_password,
+                    locked_until=credentials.locked_until,
+                    permanently_locked=credentials.permanently_locked,
+                    lockout_count=credentials.lockout_count,
+                )
+            )
         return records
 
     # ------------------------------------------------------------------ 新建
@@ -560,6 +577,39 @@ class UserService:
             )
             uow.audit.append(self._event(actor, f"修改用户 {target.username} 的密码"))
         self._auth.revoke_sessions(user_id)
+        return target
+
+    def unlock_user(self, session: Session | None, user_id: str) -> User:
+        """管理员解除目标用户的账号锁定（含临时锁定与永久锁定）并清零失败计数。
+
+        Args:
+            session: 调用者的会话，需要 ``user_manage`` 权限。
+            user_id: 目标用户标识。
+
+        Returns:
+            目标用户。
+
+        Raises:
+            PermissionDeniedError: 没有权限。
+            ServiceError: 用户不存在、尝试解锁自己或目标受保护。
+            StorageBusyError: 数据库忙，什么都没有写入，可重试。
+        """
+        actor = self._auth.authorize(session, Permission.USER_MANAGE)
+        if user_id == actor.user_id:
+            raise ServiceError("不能解除自己的锁定", ServiceErrorCode.USER_SELF_RESET)
+        with self._storage.unit_of_work() as uow:
+            self._check_actor(uow.users, actor, session)
+            target = self._require(uow.users, user_id)
+            self._protect_target(actor, target)
+            uow.users.set_lockout_state(
+                user_id,
+                failed_login_attempts=0,
+                lockout_count=0,
+                locked_until=None,
+                permanently_locked=False,
+            )
+            uow.audit.append(self._event(actor, f"解除用户 {target.username} 的账号锁定"))
+        self._auth.clear_lockout_cache(target.username)
         return target
 
     # ------------------------------------------------------------------ 内部

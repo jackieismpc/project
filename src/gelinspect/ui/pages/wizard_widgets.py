@@ -256,12 +256,9 @@ class ReagentCard(QFrame):
             expiry = date.fromisoformat(expiry_text) if expiry_text else None
         except ValueError:
             expiry = None
+        sens_text = self.sensitivity_input.text().strip()
         try:
-            sensitivity = (
-                float(self.sensitivity_input.text().strip())
-                if self.sensitivity_input.text().strip()
-                else None
-            )
+            sensitivity = float(sens_text) if sens_text else None
         except ValueError:
             sensitivity = None
         error = (
@@ -271,8 +268,9 @@ class ReagentCard(QFrame):
         )
         if (
             self._mode == "manual"
-            and sensitivity is not None
-            and (not math.isfinite(sensitivity) or sensitivity <= 0)
+            and sens_text
+            and (sensitivity is None or not math.isfinite(sensitivity) or sensitivity <= 0)
+            and not error
         ):
             error = "标示灵敏度必须是大于 0 的有限数"
         return ReagentInput(

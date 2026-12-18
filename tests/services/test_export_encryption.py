@@ -72,3 +72,40 @@ def test_encrypted_excel_round_trip_leaves_no_plaintext(
     assert workbook.sheetnames
     details = stack.audit(AuditAction.DATA_EXPORTED)
     assert "已加密（AES-256 ZIP）" in details[-1] and PASSWORD not in details[-1]
+
+
+def test_encrypted_export_strips_zip_suffix_and_streams_history_and_audit(
+    stack: Stack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import types
+
+    import gelinspect.services.export_service as export_mod
+
+    exports = encrypted_exports(stack)
+    make_completed(stack, experiment_id="EXP-1")
+    admin_session = stack.login("admin")
+
+    seen_types: list[bool] = []
+    orig_write_history = export_mod.write_history
+    orig_write_audit = export_mod.write_audit
+
+    def check_history(items: object, dest: Path, labels: object = None) -> tuple[Path, int]:
+        seen_types.append(isinstance(items, types.GeneratorType) or hasattr(items, "__next__"))
+        return orig_write_history(items, dest, labels)  # type: ignore[arg-type]
+
+    def check_audit(records: object, dest: Path, labels: object = None) -> tuple[Path, int]:
+        seen_types.append(isinstance(records, types.GeneratorType) or hasattr(records, "__next__"))
+        return orig_write_audit(records, dest, labels)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(export_mod, "write_history", check_history)
+    monkeypatch.setattr(export_mod, "write_audit", check_audit)
+
+    h_summary = exports.export_history(
+        admin_session, ExperimentQuery(), tmp_path / "hist.zip", password=PASSWORD
+    )
+    a_summary = exports.export_audit(
+        admin_session, AuditFilter(), tmp_path / "aud.zip", password=PASSWORD
+    )
+    assert seen_types == [True, True]
+    assert list(read_encrypted_zip(h_summary.path, PASSWORD)) == ["hist.xlsx"]
+    assert list(read_encrypted_zip(a_summary.path, PASSWORD)) == ["aud.xlsx"]
