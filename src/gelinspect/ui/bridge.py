@@ -85,10 +85,10 @@ def preview_to_image(frame: PreviewFrame) -> QImage:
     Returns:
         拷贝了像素的 QImage（不引用 numpy 缓冲）。
     """
-    import cv2
-
-    bgra = np.ascontiguousarray(cv2.cvtColor(frame.image, cv2.COLOR_BGR2BGRA))
-    height, width = bgra.shape[:2]
+    height, width = frame.image.shape[:2]
+    bgra = np.empty((height, width, 4), dtype=np.uint8)
+    bgra[:, :, :3] = frame.image
+    bgra[:, :, 3] = 255
     return QImage(bgra.data, width, height, width * 4, QImage.Format.Format_RGB32).copy()
 
 

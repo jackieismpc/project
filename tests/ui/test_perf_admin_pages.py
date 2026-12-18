@@ -15,7 +15,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from gelinspect.app_context import AppContext, build_app_context
-from gelinspect.domain.enums import AuditAction, ExperimentType
+from gelinspect.domain.enums import USER_HIDDEN_AUDIT_ACTIONS, AuditAction, ExperimentType
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import ExperimentQuery, PageRequest
 from gelinspect.services.audit_service import AuditFilter
@@ -38,7 +38,7 @@ EXPERIMENT_COUNT = 125
 TUBES_PER_EXPERIMENT = 80  # 125 × 80 = 10000 管
 LIMIT_SECONDS = 1.0
 ACTORS = [f"user{i:02d}" for i in range(20)]
-ACTIONS = list(AuditAction)
+ACTIONS = [action for action in AuditAction if action not in USER_HIDDEN_AUDIT_ACTIONS]
 REPORT: list[str] = []
 
 

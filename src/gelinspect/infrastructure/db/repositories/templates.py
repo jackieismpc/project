@@ -181,11 +181,14 @@ class SqlTemplateRepository(TemplateRepository):
         Returns:
             模板列表。
         """
-        return [template for template, _, _ in self.list_all_with_flags(
-            experiment_type,
-            include_hidden=include_hidden,
-            include_deleted=include_deleted,
-        )]
+        return [
+            template
+            for template, _, _ in self.list_all_with_flags(
+                experiment_type,
+                include_hidden=include_hidden,
+                include_deleted=include_deleted,
+            )
+        ]
 
     def list_all_with_flags(
         self,

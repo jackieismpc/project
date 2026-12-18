@@ -1994,6 +1994,7 @@ class NewExperimentPage(QWidget):
                 alert.message,
                 alert.row_index,
                 closed=alert.level.value == "info",
+                reason=alert.reason,
             )
             self._render()
 

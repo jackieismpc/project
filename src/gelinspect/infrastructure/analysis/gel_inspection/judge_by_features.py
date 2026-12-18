@@ -32,11 +32,13 @@ def _load_instances(mask_dir, stem, frame, cls):
         ys, xs = np.where(mask)
         if not len(xs):
             continue
-        instances.append({
-            "mask": mask,
-            "x": float(xs.mean()),
-            "instance": int(path.stem.rsplit("inst", 1)[1]),
-        })
+        instances.append(
+            {
+                "mask": mask,
+                "x": float(xs.mean()),
+                "instance": int(path.stem.rsplit("inst", 1)[1]),
+            }
+        )
 
     return sorted(instances, key=lambda item: item["x"])
 
@@ -96,9 +98,7 @@ def score_features(fill_ratio, height_norm, curvature):
     height_score = _clip_score(height_score)
     flatness_score = _clip_score(1.0 - curvature / CURVATURE_ZERO_SCORE_AT)
     total_score = (
-        FILL_WEIGHT * fill_score
-        + HEIGHT_WEIGHT * height_score
-        + FLATNESS_WEIGHT * flatness_score
+        FILL_WEIGHT * fill_score + HEIGHT_WEIGHT * height_score + FLATNESS_WEIGHT * flatness_score
     )
     return fill_score, height_score, flatness_score, total_score
 
@@ -214,53 +214,72 @@ def run_judge(mask_dir, output_csv, sample_stems):
                             f"判为{'阳性' if prediction == 'positive' else '阴性'}"
                         )
 
-            rows.append({
-                "stem": stem,
-                "position": position,
-                "tube_instance": tube_t0["instance"] if tube_t0 is not None else "",
-                "t0_instance": gel_t0["instance"],
-                "t2_instance": gel_t2["instance"] if gel_t2 is not None else "",
-                "gel_area_t0": int(gel_t0["mask"].sum()),
-                "fill_ratio_t0": round(fill_t0, 4) if fill_t0 is not None else "",
-                "height_norm_t2": round(height_norm, 4) if height_norm is not None else "",
-                "curvature_t2": round(curvature, 4) if curvature is not None else "",
-                "fill_score": round(fill_score, 4) if fill_score is not None else "",
-                "height_score": round(height_score, 4) if height_score is not None else "",
-                "flatness_score": round(flatness_score, 4) if flatness_score is not None else "",
-                "score": round(total_score, 4) if total_score is not None else "",
-                "prediction": prediction,
-                "review_required": review_required,
-                "reason": reason,
-            })
+            rows.append(
+                {
+                    "stem": stem,
+                    "position": position,
+                    "tube_instance": tube_t0["instance"] if tube_t0 is not None else "",
+                    "t0_instance": gel_t0["instance"],
+                    "t2_instance": gel_t2["instance"] if gel_t2 is not None else "",
+                    "gel_area_t0": int(gel_t0["mask"].sum()),
+                    "fill_ratio_t0": round(fill_t0, 4) if fill_t0 is not None else "",
+                    "height_norm_t2": round(height_norm, 4) if height_norm is not None else "",
+                    "curvature_t2": round(curvature, 4) if curvature is not None else "",
+                    "fill_score": round(fill_score, 4) if fill_score is not None else "",
+                    "height_score": round(height_score, 4) if height_score is not None else "",
+                    "flatness_score": round(flatness_score, 4)
+                    if flatness_score is not None
+                    else "",
+                    "score": round(total_score, 4) if total_score is not None else "",
+                    "prediction": prediction,
+                    "review_required": review_required,
+                    "reason": reason,
+                }
+            )
 
         for tube_index, tube_t0 in enumerate(tubes_t0):
             if tube_index in tubes_with_gel:
                 continue
-            rows.append({
-                "stem": stem,
-                "position": tube_index + 1,
-                "tube_instance": tube_t0["instance"],
-                "t0_instance": "",
-                "t2_instance": "",
-                "gel_area_t0": 0,
-                "fill_ratio_t0": "",
-                "height_norm_t2": "",
-                "curvature_t2": "",
-                "fill_score": "",
-                "height_score": "",
-                "flatness_score": "",
-                "score": "",
-                "prediction": "negative",
-                "review_required": False,
-                "reason": "未检测到凝胶，判为阴性",
-            })
+            rows.append(
+                {
+                    "stem": stem,
+                    "position": tube_index + 1,
+                    "tube_instance": tube_t0["instance"],
+                    "t0_instance": "",
+                    "t2_instance": "",
+                    "gel_area_t0": 0,
+                    "fill_ratio_t0": "",
+                    "height_norm_t2": "",
+                    "curvature_t2": "",
+                    "fill_score": "",
+                    "height_score": "",
+                    "flatness_score": "",
+                    "score": "",
+                    "prediction": "negative",
+                    "review_required": False,
+                    "reason": "未检测到凝胶，判为阴性",
+                }
+            )
 
     rows.sort(key=lambda row: (row["stem"], row["position"]))
 
     fieldnames = [
-        "stem", "position", "tube_instance", "t0_instance", "t2_instance", "gel_area_t0",
-        "fill_ratio_t0", "height_norm_t2", "curvature_t2", "fill_score",
-        "height_score", "flatness_score", "score", "prediction", "review_required", "reason",
+        "stem",
+        "position",
+        "tube_instance",
+        "t0_instance",
+        "t2_instance",
+        "gel_area_t0",
+        "fill_ratio_t0",
+        "height_norm_t2",
+        "curvature_t2",
+        "fill_score",
+        "height_score",
+        "flatness_score",
+        "score",
+        "prediction",
+        "review_required",
+        "reason",
     ]
     with open(output_csv, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)

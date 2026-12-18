@@ -2,6 +2,7 @@
 by jiawenshen
 凝胶检测统一入口：预测 → 判定 → 可视化
 """
+
 from __future__ import annotations
 from pathlib import Path
 import json
@@ -54,13 +55,15 @@ def _build_tube_correspondence(mask_dir: Path, sample_frames: dict) -> list:
                 }
             tubes.append(tube)
 
-        correspondence.append({
-            "stem": stem,
-            "matching_method": "left_to_right",
-            "status": status,
-            "t_pre_image_path": str(paths["t_pre"]) if "t_pre" in paths else None,
-            "tubes": tubes,
-        })
+        correspondence.append(
+            {
+                "stem": stem,
+                "matching_method": "left_to_right",
+                "status": status,
+                "t_pre_image_path": str(paths["t_pre"]) if "t_pre" in paths else None,
+                "tubes": tubes,
+            }
+        )
 
     return correspondence
 
@@ -87,8 +90,8 @@ class GelInspector:
 
     def __init__(
         self,
-        model_path: str | None = None,      # 改为可选
-        output_dir: str | None = None,      # 改为可选
+        model_path: str | None = None,  # 改为可选
+        output_dir: str | None = None,  # 改为可选
         conf: float = 0.65,
         nms_iou: float = 0.7,
         iou_dup_thres: float = 0.7,
@@ -229,7 +232,9 @@ class GelInspector:
             raise ValueError(f"请将根目录下的视频分别放入实验子目录：{input_dir}")
         if root_videos:
             if len(root_videos) != 1:
-                raise ValueError(f"视频目录中只能直接包含一个视频，请为每个实验创建子目录：{input_dir}")
+                raise ValueError(
+                    f"视频目录中只能直接包含一个视频，请为每个实验创建子目录：{input_dir}"
+                )
             experiments = [(input_dir.name, root_videos[0])]
         else:
             if not experiment_dirs:
@@ -287,31 +292,49 @@ class GelInspector:
         grouped = {}
         for row in judge_rows:
             stem = row["stem"]
-            grouped.setdefault(stem, []).append({
-                "position": int(row["position"]),
-                "tube_instance": int(row["tube_instance"]) if row["tube_instance"] != "" else None,
-                "orig_instance": int(row["t0_instance"]) if row["t0_instance"] != "" else None,
-                "gel_area": int(row["gel_area_t0"]),
-                "fill_ratio_t0": float(row["fill_ratio_t0"]) if row["fill_ratio_t0"] != "" and row["fill_ratio_t0"] is not None else None,
-                "height_norm_t2": float(row["height_norm_t2"]) if row["height_norm_t2"] != "" and row["height_norm_t2"] is not None else None,
-                "curvature_t2": float(row["curvature_t2"]) if row["curvature_t2"] != "" and row["curvature_t2"] is not None else None,
-                "fill_score": float(row["fill_score"]) if row["fill_score"] != "" and row["fill_score"] is not None else None,
-                "height_score": float(row["height_score"]) if row["height_score"] != "" and row["height_score"] is not None else None,
-                "flatness_score": float(row["flatness_score"]) if row["flatness_score"] != "" and row["flatness_score"] is not None else None,
-                "score": float(row["score"]) if row["score"] != "" and row["score"] is not None else None,
-                "t2_instance": int(row["t2_instance"]) if row["t2_instance"] != "" else None,
-                "prediction": row["prediction"],
-                "review_required": (
-                    row["review_required"]
-                    if isinstance(row["review_required"], bool)
-                    else str(row["review_required"]).strip().lower() == "true"
-                ),
-                "note": row["reason"],
-                "mask_path": str(
-                    self.mask_dir / f"{stem}_t0_gel_inst{row['t0_instance']}.png"
-                ) if row["t0_instance"] != "" else None,
-                "x_center": None,
-            })
+            grouped.setdefault(stem, []).append(
+                {
+                    "position": int(row["position"]),
+                    "tube_instance": int(row["tube_instance"])
+                    if row["tube_instance"] != ""
+                    else None,
+                    "orig_instance": int(row["t0_instance"]) if row["t0_instance"] != "" else None,
+                    "gel_area": int(row["gel_area_t0"]),
+                    "fill_ratio_t0": float(row["fill_ratio_t0"])
+                    if row["fill_ratio_t0"] != "" and row["fill_ratio_t0"] is not None
+                    else None,
+                    "height_norm_t2": float(row["height_norm_t2"])
+                    if row["height_norm_t2"] != "" and row["height_norm_t2"] is not None
+                    else None,
+                    "curvature_t2": float(row["curvature_t2"])
+                    if row["curvature_t2"] != "" and row["curvature_t2"] is not None
+                    else None,
+                    "fill_score": float(row["fill_score"])
+                    if row["fill_score"] != "" and row["fill_score"] is not None
+                    else None,
+                    "height_score": float(row["height_score"])
+                    if row["height_score"] != "" and row["height_score"] is not None
+                    else None,
+                    "flatness_score": float(row["flatness_score"])
+                    if row["flatness_score"] != "" and row["flatness_score"] is not None
+                    else None,
+                    "score": float(row["score"])
+                    if row["score"] != "" and row["score"] is not None
+                    else None,
+                    "t2_instance": int(row["t2_instance"]) if row["t2_instance"] != "" else None,
+                    "prediction": row["prediction"],
+                    "review_required": (
+                        row["review_required"]
+                        if isinstance(row["review_required"], bool)
+                        else str(row["review_required"]).strip().lower() == "true"
+                    ),
+                    "note": row["reason"],
+                    "mask_path": str(self.mask_dir / f"{stem}_t0_gel_inst{row['t0_instance']}.png")
+                    if row["t0_instance"] != ""
+                    else None,
+                    "x_center": None,
+                }
+            )
 
         vis_lookup = {
             (r["stem"], str(r["t0_instance"])): r["x_center"]
@@ -348,15 +371,17 @@ class GelInspector:
         for stem in sorted(grouped.keys()):
             img_path = vis_result["image_map"].get(stem)
             vis_path = vis_result["vis_map"].get(stem)
-            images.append({
-                "stem": stem,
-                "image_path": str(img_path) if img_path else None,
-                "t0_image_path": (
-                    str(resolve_frame_path(Path(img_path).parent, "t0")) if img_path else None
-                ),
-                "vis_path": str(vis_path) if vis_path else None,
-                "instances": grouped[stem],
-            })
+            images.append(
+                {
+                    "stem": stem,
+                    "image_path": str(img_path) if img_path else None,
+                    "t0_image_path": (
+                        str(resolve_frame_path(Path(img_path).parent, "t0")) if img_path else None
+                    ),
+                    "vis_path": str(vis_path) if vis_path else None,
+                    "instances": grouped[stem],
+                }
+            )
 
         return {
             "summary": summary,

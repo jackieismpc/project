@@ -48,11 +48,13 @@ def _merge_tube_fragments(tubes):
         if len(items) == 1:
             merged.append(items[0])
             continue
-        merged.append({
-            "mask": np.logical_or.reduce([item["mask"] for item in items]),
-            "conf": max(item["conf"] for item in items),
-            "index": items[0]["index"],
-        })
+        merged.append(
+            {
+                "mask": np.logical_or.reduce([item["mask"] for item in items]),
+                "conf": max(item["conf"] for item in items),
+                "index": items[0]["index"],
+            }
+        )
     return merged
 
 
@@ -115,7 +117,8 @@ def _image_paths(source):
             paths = sorted(
                 path
                 for path in source.iterdir()
-                if path.suffix.lower() in {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
+                if path.suffix.lower()
+                in {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
             )
         elif source.is_file():
             paths = [source]
@@ -188,8 +191,7 @@ def _decode_detections(prediction, proto, names, conf, iou):
         class_indices = np.flatnonzero(class_ids == class_id)
         class_boxes = boxes[class_indices]
         cv_boxes = [
-            [float(x1), float(y1), float(x2 - x1), float(y2 - y1)]
-            for x1, y1, x2, y2 in class_boxes
+            [float(x1), float(y1), float(x2 - x1), float(y2 - y1)] for x1, y1, x2, y2 in class_boxes
         ]
         kept = cv2.dnn.NMSBoxes(
             cv_boxes,
@@ -305,12 +307,22 @@ def load_onnx_session(
 
 
 def run_predict(
-    model_path, source, mask_dir,
-    conf=0.3, nms_iou=0.7, iou_dup_thres=0.7, min_area_ratio=0.001, device=0,
+    model_path,
+    source,
+    mask_dir,
+    conf=0.3,
+    nms_iou=0.7,
+    iou_dup_thres=0.7,
+    min_area_ratio=0.001,
+    device=0,
     session_bundle: OnnxSessionBundle | None = None,
 ):
     """使用 ONNX Runtime 执行实例分割并保存掩码。"""
-    bundle = session_bundle if session_bundle is not None else load_onnx_session(model_path, device=device)
+    bundle = (
+        session_bundle
+        if session_bundle is not None
+        else load_onnx_session(model_path, device=device)
+    )
     session = bundle.session
     input_name = bundle.input_name
     input_height = bundle.input_height
@@ -370,7 +382,9 @@ def run_predict(
             items.sort(key=lambda item: item["conf"], reverse=True)
             kept = []
             for item in items:
-                if any(_mask_iou(item["mask"], existing["mask"]) > iou_dup_thres for existing in kept):
+                if any(
+                    _mask_iou(item["mask"], existing["mask"]) > iou_dup_thres for existing in kept
+                ):
                     continue
                 kept.append(item)
 

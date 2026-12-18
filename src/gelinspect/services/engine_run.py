@@ -207,6 +207,10 @@ class _CancelledError(Exception):
     """收到了停止请求，当前步骤不再继续。"""
 
 
+class _StartBlockedError(Exception):
+    """启动前检查未通过；消息由程序生成，可安全展示给用户。"""
+
+
 class _RunAbortError(Exception):
     """引擎无法继续运行，例如数据库已不可写。"""
 
@@ -616,6 +620,7 @@ class EngineRun:
                 AlertLevel.ERROR,
                 f"启动失败，试验仍为就绪：{exc}",
                 user=self._user,
+                reason=str(exc) if isinstance(exc, _StartBlockedError) else None,
             )
             return False
         info = self._analyzer_info
@@ -655,7 +660,7 @@ class EngineRun:
         status = self._read_status()
         problem = self._health_problem(status)
         if problem is not None:
-            raise DeviceError(problem)
+            raise _StartBlockedError(problem)
         if isinstance(self._device, PlateAwareDevice):
             self._device.load_plate_plan(
                 PlatePlan(
@@ -676,7 +681,7 @@ class EngineRun:
         self._pipeline.start()
         self._video_started = True
         if not self._wait_fresh_frames(self._cfg.video_ready_timeout_s):
-            raise VideoError("视频源没有产出画面")
+            raise _StartBlockedError("视频源没有产出画面")
         self._check_cancelled()
         self._device.move_tray(TrayPosition.IN)
         self._tray_in = True
@@ -2107,17 +2112,30 @@ class EngineRun:
         row_index: int | None = None,
         action: AuditAction = AuditAction.ENGINE_ALERT,
         user: User | None = None,
+        reason: str | None = None,
     ) -> None:
         self._transact(audit=[self._audit_event(action, f"[{code.value}] {message}", user=user)])
-        self._emit_alert(code, level, message, row_index)
+        self._emit_alert(code, level, message, row_index, reason=reason)
 
     def _emit_alert(
-        self, code: AlertCode, level: AlertLevel, message: str, row_index: int | None = None
+        self,
+        code: AlertCode,
+        level: AlertLevel,
+        message: str,
+        row_index: int | None = None,
+        *,
+        reason: str | None = None,
     ) -> None:
-        self._events.emit(self._alert_event(code, level, message, row_index))
+        self._events.emit(self._alert_event(code, level, message, row_index, reason=reason))
 
     def _alert_event(
-        self, code: AlertCode, level: AlertLevel, message: str, row_index: int | None = None
+        self,
+        code: AlertCode,
+        level: AlertLevel,
+        message: str,
+        row_index: int | None = None,
+        *,
+        reason: str | None = None,
     ) -> EngineAlert:
         return EngineAlert(
             experiment_id=self.experiment_id,
@@ -2126,6 +2144,7 @@ class EngineRun:
             code=code,
             message=message,
             row_index=row_index,
+            reason=reason,
         )
 
     def _well_events(self, row: _Row, status: WellStatus) -> list[WellUpdated]:

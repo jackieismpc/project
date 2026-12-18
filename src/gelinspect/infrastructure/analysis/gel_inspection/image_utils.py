@@ -47,8 +47,7 @@ def resolve_frame_path(sample_dir: str | Path, frame_stem: str) -> Path:
     )
     if not matches:
         raise FileNotFoundError(
-            f"样本缺少必需图像：{sample_dir / frame_stem} "
-            "(支持 .jpg、.jpeg、.png)"
+            f"样本缺少必需图像：{sample_dir / frame_stem} (支持 .jpg、.jpeg、.png)"
         )
     if len(matches) > 1:
         raise ValueError(f"样本帧存在多个图像文件，无法确定使用哪一个：{matches}")

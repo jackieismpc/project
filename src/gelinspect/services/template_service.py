@@ -327,9 +327,7 @@ class TemplateService:
         repo = self._storage.templates
         infos = [
             TemplateInfo(template, builtin, hidden)
-            for template, builtin, hidden in repo.list_all_with_flags(
-                include_hidden=include_hidden
-            )
+            for template, builtin, hidden in repo.list_all_with_flags(include_hidden=include_hidden)
         ]
         infos.sort(
             key=lambda i: (

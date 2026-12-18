@@ -81,6 +81,10 @@ def test_normalize_features_rewrites_media_paths_and_keeps_external(tmp_path: Pa
         "t_pre": "images/E1/row_01/vis/tubes/tube_02/t_pre.jpg"
     }
     # 原字典不被就地修改
-    assert features["extra"]["vis_path"].startswith(str(root))
+    extra = features["extra"]
+    assert isinstance(extra, dict)
+    vis_path = extra["vis_path"]
+    assert isinstance(vis_path, str)
+    assert vis_path.startswith(str(root))
     # 幂等
     assert paths.normalize_features(normalized) == normalized

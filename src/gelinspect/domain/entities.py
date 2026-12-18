@@ -34,8 +34,8 @@ from gelinspect.domain.templates import ExperimentTemplate
 if TYPE_CHECKING:
     from gelinspect.domain.conclusions import ExperimentConclusion
 
-FeatureValue = float | bool | tuple[float, float] | None
-"""算法特征快照的取值类型。"""
+FeatureValue = float | int | bool | str | tuple[float, float] | Mapping[str, "FeatureValue"] | None
+"""算法特征快照的取值类型：数值、布尔、文本、质心坐标或嵌套特征表。"""
 
 
 def _require_aware(value: datetime, field_name: str) -> None:

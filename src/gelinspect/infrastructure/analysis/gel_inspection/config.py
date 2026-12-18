@@ -1,4 +1,5 @@
 """部署配置：模型路径、输出根目录等"""
+
 from __future__ import annotations
 import os
 from pathlib import Path
@@ -21,7 +22,7 @@ def load_config() -> dict:
         return yaml.safe_load(f) or {}
 
 
-def resolve_model_path(explicit = None):
+def resolve_model_path(explicit=None):
     """
     按优先级解析模型路径：
     显式传参 > 环境变量 > 配置文件 > 代码常量

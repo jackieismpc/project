@@ -20,7 +20,9 @@ def main():
         help="样本根目录，每个子目录包含 t0 和 t2 图像（支持 jpg/jpeg/png）",
     )
     source_group.add_argument("--video", help="单个视频文件路径，切帧后自动执行检定")
-    parser.add_argument("--input-dir", default="input", help="每个子目录包含一个实验视频（默认：input）")
+    parser.add_argument(
+        "--input-dir", default="input", help="每个子目录包含一个实验视频（默认：input）"
+    )
     parser.add_argument("--output", default="inspection")
     parser.add_argument("--conf", type=float, default=0.65)
     parser.add_argument("--nms-iou", type=float, default=0.7)

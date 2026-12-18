@@ -86,9 +86,7 @@ def compute_diff_curve(grays):
             interpolation=cv2.INTER_AREA,
         )
         if previous is not None:
-            flow = cv2.calcOpticalFlowFarneback(
-                previous, current, None, 0.5, 3, 15, 3, 5, 1.2, 0
-            )
+            flow = cv2.calcOpticalFlowFarneback(previous, current, None, 0.5, 3, 15, 3, 5, 1.2, 0)
             magnitude = cv2.magnitude(flow[..., 0], flow[..., 1])
             diffs[index] = float(magnitude.mean())
         previous = current
@@ -169,7 +167,9 @@ def split_video(video_path: str | Path, out_dir: str | Path, save_debug: bool = 
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if save_debug:
-        save_debug_curve(diffs, smoothed, [segment] if segment else [], out_dir / f"{video_path.stem}_debug.png")
+        save_debug_curve(
+            diffs, smoothed, [segment] if segment else [], out_dir / f"{video_path.stem}_debug.png"
+        )
 
     if segment is None:
         return []
@@ -182,7 +182,9 @@ def split_video(video_path: str | Path, out_dir: str | Path, save_debug: bool = 
     pre_candidates = list(range(pre_search_start, max(start_idx, pre_search_start + 1)))
     if not pre_candidates:
         pre_candidates = [max(0, start_idx - 1)]
-    pre_diffs = sorted([(index, diffs[index]) for index in pre_candidates], key=lambda item: item[1])
+    pre_diffs = sorted(
+        [(index, diffs[index]) for index in pre_candidates], key=lambda item: item[1]
+    )
     stable_indices = sorted(index for index, _ in pre_diffs[:STABLE_FRAMES])
     t_pre_idx = stable_indices[len(stable_indices) // 2] if stable_indices else pre_candidates[0]
 
@@ -215,7 +217,11 @@ def main(video_dir: str | Path, out_dir: str | Path):
         print(f"错误：指定的视频目录不存在 -> {video_dir}")
         return
 
-    videos = sorted(path for path in video_dir.rglob("*") if path.is_file() and path.suffix.lower() in VIDEO_EXTS)
+    videos = sorted(
+        path
+        for path in video_dir.rglob("*")
+        if path.is_file() and path.suffix.lower() in VIDEO_EXTS
+    )
     if not videos:
         print(f"在 {video_dir} 下未找到视频文件。")
         return
@@ -243,6 +249,8 @@ def main(video_dir: str | Path, out_dir: str | Path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="视频切帧工具（抗频闪、多动作）")
     parser.add_argument("--video-dir", type=str, default="inputs/", help="原视频所在的目录路径")
-    parser.add_argument("--out-dir", type=str, default="dataset/split_output", help="切分图像输出目录")
+    parser.add_argument(
+        "--out-dir", type=str, default="dataset/split_output", help="切分图像输出目录"
+    )
     args = parser.parse_args()
     main(args.video_dir, args.out_dir)

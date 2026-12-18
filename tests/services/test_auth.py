@@ -123,7 +123,9 @@ def test_existing_database_updates_demo_password_once_and_preserves_records(
     assert updated is not None
     assert verify_password(updated.password_hash, "Gel@1234")
     assert updated.must_change_password is False
-    assert database.experiments.get("HISTORY-1").experiment_id == "HISTORY-1"
+    stored = database.experiments.get("HISTORY-1")
+    assert stored is not None
+    assert stored.experiment_id == "HISTORY-1"
 
     database.users.set_password_hash(
         updated.user.user_id, hash_password("Custom@1234"), must_change_password=False

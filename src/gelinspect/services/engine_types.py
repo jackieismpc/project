@@ -323,12 +323,14 @@ class EngineAlert(EngineEvent):
         code: 告警码。
         message: 说明。
         row_index: 相关的排，没有时为 None。
+        reason: 程序生成、可安全展示给用户的具体原因（不含底层异常原文），没有时为 None。
     """
 
     level: AlertLevel
     code: AlertCode
     message: str
     row_index: int | None = None
+    reason: str | None = None
 
 
 EngineEventListener = Callable[[EngineEvent], None]

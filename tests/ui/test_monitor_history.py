@@ -222,7 +222,7 @@ def test_dashboard_shows_the_running_experiment_results_and_things_to_handle(
     monitor = start_sensitivity(qapp, window)
     experiment_id = monitor.experiment_id
     assert experiment_id is not None
-    # 试剂临期：校验记录里有一个 12 天后到期的批次
+    # 试剂临期：工作台不再展示校验记录的临期/过期提醒
     expiry = date(2026, 11, 5) + timedelta(days=12)
     context.database.reagent_checks.add(
         ReagentCheckRecord(
@@ -251,7 +251,7 @@ def test_dashboard_shows_the_running_experiment_results_and_things_to_handle(
         dashboard.attention_box.itemAt(i).widget().text()  # type: ignore[union-attr]
         for i in range(dashboard.attention_box.count())
     ]
-    assert any("LAL-NEAR" in t and "还有 12 天过期" in t for t in texts)
+    assert not any("LAL-NEAR" in t or "还有 12 天过期" in t for t in texts)
     # 孔板事件很密，工作台卡片自己合并刷新；点“打开监控”回到监控页
     dashboard.running_open.click()
     assert window.current_route == "monitor"

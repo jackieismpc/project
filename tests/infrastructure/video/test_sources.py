@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import cv2
@@ -73,8 +74,6 @@ def test_file_source_plays_all_frames_then_eof(tmp_path: Path) -> None:
 
 
 def test_file_source_loop_and_pacing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from gelinspect.infrastructure.video import file_source
-
     path = make_mp4(tmp_path / "a.mp4", 5, 20.0)
     waits: list[float] = []
 
@@ -89,7 +88,7 @@ def test_file_source_loop_and_pacing(tmp_path: Path, monkeypatch: pytest.MonkeyP
             self.now += duration
 
     clock = FakeClock()
-    monkeypatch.setattr(file_source.time, "monotonic", clock.monotonic)
+    monkeypatch.setattr(time, "monotonic", clock.monotonic)
     source = FileVideoSource(loop=True, sleep=clock.sleep)
     source.open(VideoConfig(device=str(path)))
     frames = [source.read() for _ in range(12)]

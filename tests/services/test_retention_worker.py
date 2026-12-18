@@ -2,6 +2,7 @@
 
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
@@ -12,10 +13,18 @@ from gelinspect.services import retention_worker
 
 
 def test_worker_stays_idle_when_disabled_and_retries_failure_then_tracks_changes(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     settings = SimpleNamespace(retention_days=None)
-    context = cast("AppContext", SimpleNamespace(settings=settings))
+    context = cast(
+        "AppContext",
+        SimpleNamespace(
+            settings=settings,
+            config=SimpleNamespace(data_dir=tmp_path, video=SimpleNamespace(device="")),
+            database=SimpleNamespace(wal_checkpoint=lambda: None),
+            engine=SimpleNamespace(active_experiment_id=None),
+        ),
+    )
     calls: list[int] = []
     done = threading.Event()
 

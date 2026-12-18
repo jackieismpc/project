@@ -690,6 +690,7 @@ class MonitorPage(QWidget):
             alert.message,
             alert.row_index,
             closed=alert.level is AlertLevel.INFO,
+            reason=alert.reason,
         )
         self.alerts.post(f"engine:{alert.code.value}", _ENGINE_TONES[alert.level], text)
         self.alerts.setVisible(True)

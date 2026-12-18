@@ -168,7 +168,8 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
                     raise ValueError(f"缺少 t0 凝胶掩码：{stem} 实例 {t0_instance}")
                 if mask_t0.shape != img_t0.shape[:2]:
                     mask_t0 = cv2.resize(
-                        mask_t0.astype(np.uint8), (img_t0.shape[1], img_t0.shape[0]),
+                        mask_t0.astype(np.uint8),
+                        (img_t0.shape[1], img_t0.shape[0]),
                         interpolation=cv2.INTER_NEAREST,
                     ).astype(bool)
                 x_center = _x_center(mask_t0)
@@ -187,7 +188,8 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
                     raise ValueError(f"缺少 t2 凝胶掩码：{stem} 实例 {t2_instance}")
                 if mask_t2.shape != img_t2.shape[:2]:
                     mask_t2 = cv2.resize(
-                        mask_t2.astype(np.uint8), (img_t2.shape[1], img_t2.shape[0]),
+                        mask_t2.astype(np.uint8),
+                        (img_t2.shape[1], img_t2.shape[0]),
                         interpolation=cv2.INTER_NEAREST,
                     ).astype(bool)
                 img_t2 = _draw(img_t2, mask_t2, color)
@@ -206,16 +208,18 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
                     color,
                 )
 
-            sorted_rows.append({
-                **row,
-                "x_center": round(x_center, 1),
-            })
+            sorted_rows.append(
+                {
+                    **row,
+                    "x_center": round(x_center, 1),
+                }
+            )
 
         height = max(img_t0.shape[0], img_t2.shape[0])
         panels = []
         for img in (img_t0, img_t2):
             panel = np.full((height, img.shape[1], 3), 255, dtype=np.uint8)
-            panel[:img.shape[0]] = img
+            panel[: img.shape[0]] = img
             panels.append(panel)
         combined = np.hstack((panels[0], np.full((height, 5, 3), 255, dtype=np.uint8), panels[1]))
         out = vis_dir / f"{stem}_judge.jpg"
@@ -227,10 +231,23 @@ def run_visualize(mask_dir, result_csv, source_dir, vis_dir, sorted_csv, tube_co
     sorted_csv.parent.mkdir(parents=True, exist_ok=True)
     with open(sorted_csv, "w", newline="", encoding="utf-8-sig") as f:
         fieldnames = [
-            "stem", "position", "tube_instance", "t0_instance", "t2_instance",
-            "x_center", "gel_area_t0", "fill_ratio_t0", "height_norm_t2",
-            "curvature_t2", "fill_score",
-            "height_score", "flatness_score", "score", "prediction", "review_required", "reason",
+            "stem",
+            "position",
+            "tube_instance",
+            "t0_instance",
+            "t2_instance",
+            "x_center",
+            "gel_area_t0",
+            "fill_ratio_t0",
+            "height_norm_t2",
+            "curvature_t2",
+            "fill_score",
+            "height_score",
+            "flatness_score",
+            "score",
+            "prediction",
+            "review_required",
+            "reason",
         ]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

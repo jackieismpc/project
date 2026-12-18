@@ -850,7 +850,11 @@ class MainWindow(QMainWindow):
             "error": ToastKind.DANGER,
         }[alert.level.value]
         text = describe_alert(
-            alert.code, alert.message, alert.row_index, closed=alert.level is AlertLevel.INFO
+            alert.code,
+            alert.message,
+            alert.row_index,
+            closed=alert.level is AlertLevel.INFO,
+            reason=alert.reason,
         )
         Toast.show_message(self, text, kind, 6000)
 

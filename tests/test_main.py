@@ -31,6 +31,7 @@ from gelinspect.logging_setup import (
     shutdown_logging,
 )
 from gelinspect.services.config import DEFAULT_CONFIG, ConfigError
+from gelinspect.services.runtime_paths import RunMode
 from gelinspect.startup import (
     EXIT_CONFIG,
     EXIT_DATABASE,
@@ -193,7 +194,7 @@ def test_missing_saved_data_directory_falls_back_to_packaged_default(
         encoding="utf-8",
     )
     default_data = packaged_config.parent.parent / "data"
-    monkeypatch.setattr(startup, "run_mode", lambda: startup.RunMode.PACKAGED)
+    monkeypatch.setattr(startup, "run_mode", lambda: RunMode.PACKAGED)
     monkeypatch.setattr(
         startup,
         "preset_config_path",

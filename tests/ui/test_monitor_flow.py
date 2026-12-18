@@ -242,9 +242,7 @@ def test_pending_review_machine_state_and_gel_inspection_detail_ui(
     assert state_label(WellState.POSITIVE, pending_review=True) == "阳性（待复核）"
     assert state_label(WellState.NEGATIVE, pending_review=True) == "阴性（待复核）"
     assert (
-        StateCell(
-            WellState.REVIEW, pending_review=True, machine_state=WellState.POSITIVE
-        ).label
+        StateCell(WellState.REVIEW, pending_review=True, machine_state=WellState.POSITIVE).label
         == "阳性（待复核）"
     )
     assert (

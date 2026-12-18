@@ -259,8 +259,7 @@ def test_results_export_includes_gel_area_review_required_and_pending_suffix(
     sheet = load_workbook(target)["单管结果"]
     columns = [c.value for c in sheet[1]]
     rows = [
-        dict(zip(columns, [c.value for c in r], strict=True))
-        for r in sheet.iter_rows(min_row=2)
+        dict(zip(columns, [c.value for c in r], strict=True)) for r in sheet.iter_rows(min_row=2)
     ]
     assert len(rows) == 18
     by_tube = {r["管号"]: r for r in rows}

@@ -160,13 +160,9 @@ def test_vendored_judge_boundaries_and_merge_tube_fragments(tmp_path: Path) -> N
     mask_dir = tmp_path / "masks"
     mask_dir.mkdir()
     # 管1：有 t0/t2 凝胶，无任何试管掩码 -> 暂判 negative + review_required=True
-    assert write_image(
-        mask_dir / "s1_t0_gel_inst0.png", _make_rect_mask(shape, 20, 20, 50, 50)
-    )
-    assert write_image(
-        mask_dir / "s1_t2_gel_inst0.png", _make_rect_mask(shape, 20, 25, 50, 55)
-    )
-    rows = run_judge(mask_dir, tmp_path / "judge.csv", ["s1"])  # type: ignore[no-untyped-call]
+    assert write_image(mask_dir / "s1_t0_gel_inst0.png", _make_rect_mask(shape, 20, 20, 50, 50))
+    assert write_image(mask_dir / "s1_t2_gel_inst0.png", _make_rect_mask(shape, 20, 25, 50, 55))
+    rows = run_judge(mask_dir, tmp_path / "judge.csv", ["s1"])
     assert len(rows) == 1
     assert rows[0]["prediction"] == "negative"
     assert rows[0]["review_required"] is True

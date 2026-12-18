@@ -370,13 +370,9 @@ class TubeAnalysis(ContractModel):
         if self.status is TubeAnalysisStatus.FAILED and self.state is not None:
             raise ValueError("failed 状态下 state 必须为 None")
         if self.status in _NO_SCORE_OR_MASKS and (
-            self.score is not None
-            or self.confidence is not None
-            or self.masks is not None
+            self.score is not None or self.confidence is not None or self.masks is not None
         ):
-            raise ValueError(
-                f"{self.status.value} 状态下 score、confidence、masks 必须为 None"
-            )
+            raise ValueError(f"{self.status.value} 状态下 score、confidence、masks 必须为 None")
         if self.status in _MESSAGE_REQUIRED and not self.message:
             raise ValueError(f"{self.status.value} 状态必须给出 message")
         if self.score_terms is not None:

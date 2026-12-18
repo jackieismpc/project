@@ -750,8 +750,26 @@ def describe_error(error: BaseException) -> str:
     )
 
 
-def describe_alert(code: AlertCode, message: str, row_index: int | None, *, closed: bool) -> str:
-    """引擎告警的当前语言文字（故障与系统错误码绝不透传底层异常原文）。"""
+def describe_alert(
+    code: AlertCode,
+    message: str,
+    row_index: int | None,
+    *,
+    closed: bool,
+    reason: str | None = None,
+) -> str:
+    """引擎告警的当前语言文字（故障与系统错误码绝不透传底层异常原文）。
+
+    Args:
+        code: 告警码。
+        message: 引擎给出的完整说明（仅非脱敏告警使用）。
+        row_index: 相关的排，没有时为 None。
+        closed: 仅对舱门告警有意义：True 表示舱门已关闭的恢复通知。
+        reason: 程序生成的脱敏原因，仅用于可安全展示的告警。
+
+    Returns:
+        用于横幅和提示的文字。
+    """
     if code is AlertCode.DOOR_OPEN:
         source = _DOOR_CLOSED_TEXT if closed else _DOOR_OPEN_TEXT
     else:
@@ -760,7 +778,8 @@ def describe_alert(code: AlertCode, message: str, row_index: int | None, *, clos
         return QCoreApplication.translate("Alert", "系统产生一条运行提醒，请留意设备状态")
     text = QCoreApplication.translate("Alert", source)
     if code in _SANITIZED_ALERT_CODES:
-        return text if row_index is None else f"Row{row_index:02d}: {text}"
+        safe = reason or text
+        return safe if row_index is None else f"Row{row_index:02d}: {safe}"
     if text == source:
         return message
     return text if row_index is None else f"Row{row_index:02d}: {text}"

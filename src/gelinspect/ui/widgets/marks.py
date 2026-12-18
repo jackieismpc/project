@@ -50,9 +50,7 @@ _MANUAL_SUFFIX = str(QT_TRANSLATE_NOOP("WellState", "（人工）"))
 _PENDING_SUFFIX = str(QT_TRANSLATE_NOOP("WellState", "（待复核）"))
 
 
-def state_label(
-    state: WellState, *, manual: bool = False, pending_review: bool = False
-) -> str:
+def state_label(state: WellState, *, manual: bool = False, pending_review: bool = False) -> str:
     """状态的当前语言名称，用于无障碍名称、图例和表格。
 
     Args:
