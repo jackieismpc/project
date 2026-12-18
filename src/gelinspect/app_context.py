@@ -33,9 +33,15 @@ from gelinspect.infrastructure.security.audit_keys import (
     activate_audit_hmac,
 )
 from gelinspect.infrastructure.security.protectors import (
+    APP_KEY_SECRET_ENV,
+    APP_KEY_SECRETS_ENV,
+    APP_KEY_VERSION_ENV,
+    DEV_APP_KEY_SECRET,
+    DEV_APP_KEY_VERSION,
     MultiKeyProtector,
     ProtectionMode,
     create_key_protector,
+    parse_app_key_secrets,
 )
 from gelinspect.infrastructure.video.factory import VideoSourceConfigError, create_video_source
 from gelinspect.interfaces.analysis import GelAnalyzer
@@ -75,6 +81,7 @@ from gelinspect.services.reagent_service import ReagentService
 from gelinspect.services.reporting.keystore import KeyStoreError, LocalKeyStore
 from gelinspect.services.reporting.report_service import ReportService
 from gelinspect.services.review_service import ReviewService
+from gelinspect.services.runtime_paths import RunMode, build_info, run_mode
 from gelinspect.services.settings_service import InstrumentSettingsService, VideoProbe, _shrink
 from gelinspect.services.template_service import TemplateService
 from gelinspect.services.user_service import UserService
@@ -84,7 +91,7 @@ from gelinspect.services.video import VideoPipeline
 _log = logging.getLogger(__name__)
 
 KEY_PROTECTION_ENV = "GELINSPECT_KEY_PROTECTION"
-"""覆盖 ``security.key_protection`` 的环境变量（``auto``、``os``、``file``）。"""
+"""覆盖 ``security.key_protection`` 的环境变量（``app``、``auto``、``os``、``file``）。"""
 
 
 @dataclass(slots=True)
@@ -498,7 +505,13 @@ def _assemble_app_context(
     pipeline = VideoPipeline(source, settings.pipeline_config())
     resources.callback(_cleanup_startup_resource, "视频管线", pipeline.stop, engine_stopped)
     try:
-        protector = create_key_protector(settings.keys_dir, key_protection_mode(settings))
+        app_version, app_secrets = resolve_app_key_secrets()
+        protector = create_key_protector(
+            settings.keys_dir,
+            key_protection_mode(settings),
+            app_secrets=app_secrets,
+            app_version=app_version,
+        )
     except KeyProtectionError as exc:
         raise ConfigError(f"security.key_protection：{exc}") from exc
     database = open_database(settings.database_path)
@@ -657,7 +670,7 @@ def key_protection_mode(config: AppConfig) -> ProtectionMode:
         config: 配置。
 
     Returns:
-        ``auto``、``os`` 或 ``file``。
+        ``app``、``auto``、``os`` 或 ``file``。
 
     Raises:
         ConfigError: 环境变量的值不认识。
@@ -665,9 +678,36 @@ def key_protection_mode(config: AppConfig) -> ProtectionMode:
     override = os.environ.get(KEY_PROTECTION_ENV, "").strip()
     if not override:
         return config.security.key_protection
-    if override not in ("auto", "os", "file"):
-        raise ConfigError(f"环境变量 {KEY_PROTECTION_ENV} 只能是 auto、os 或 file：{override!r}")
+    if override not in ("app", "auto", "os", "file"):
+        raise ConfigError(
+            f"环境变量 {KEY_PROTECTION_ENV} 只能是 app、auto、os 或 file：{override!r}"
+        )
     return cast(ProtectionMode, override)
+
+
+def resolve_app_key_secrets() -> tuple[str | None, dict[str, str] | None]:
+    """解析应用信封密钥：环境变量优先，其次编译进程序的构建信息；仓库模式无配置时回退 dev 占位密钥。
+
+    Returns:
+        ``(active_version, secrets_map)``；若发布包未注入且未设环境变量则返回 ``(None, None)``。
+
+    Raises:
+        KeyProtectionError: 环境变量格式不合法或版本不匹配。
+    """
+    from_env = parse_app_key_secrets(
+        secret=os.environ.get(APP_KEY_SECRET_ENV),
+        version=os.environ.get(APP_KEY_VERSION_ENV),
+        secrets_json=os.environ.get(APP_KEY_SECRETS_ENV),
+    )
+    if from_env is not None:
+        return from_env
+    info = build_info()
+    if info is not None and info.key_envelope_secrets:
+        return info.key_envelope_version or None, dict(info.key_envelope_secrets)
+    if run_mode() is RunMode.REPOSITORY:
+        _log.debug("仓库模式未设置 %s，应用密钥保护回退到开发占位密钥", APP_KEY_SECRET_ENV)
+        return DEV_APP_KEY_VERSION, {DEV_APP_KEY_VERSION: DEV_APP_KEY_SECRET}
+    return None, None
 
 
 def _migrate_signing_key(

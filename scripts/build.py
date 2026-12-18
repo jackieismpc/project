@@ -33,7 +33,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path, PureWindowsPath
@@ -140,13 +140,66 @@ def manifest_key(path: str | None) -> tuple[object, str]:
     return key, public.hex()
 
 
-def write_build_info(build_id: str, public_key: str) -> None:
-    """生成编译进程序的构建信息模块。"""
+def resolve_build_key_envelope(
+    *,
+    secret: str | None,
+    version: str | None,
+    secrets_json: str | None,
+    allow_dev: bool,
+) -> tuple[str, dict[str, str]]:
+    """读取构建时注入的应用信封密钥。
+
+    正式构建必须提供，除非显式指定 ``--allow-dev-key-secret``。
+    """
+    from gelinspect.infrastructure.security.protectors import (
+        APP_KEY_SECRET_ENV,
+        DEV_APP_KEY_SECRET,
+        DEV_APP_KEY_VERSION,
+        parse_app_key_secrets,
+    )
+    from gelinspect.interfaces.security import KeyProtectionError
+
+    try:
+        parsed = parse_app_key_secrets(secret=secret, version=version, secrets_json=secrets_json)
+    except KeyProtectionError as exc:
+        raise SystemExit(f"应用信封密钥配置无效：{exc}") from exc
+    if parsed is not None:
+        active, table = parsed
+        if len(table[active]) < 32:
+            raise SystemExit(
+                f"{APP_KEY_SECRET_ENV} 长度至少 32 个字符（建议用 "
+                'python -c "import secrets; print(secrets.token_urlsafe(48))" 生成）'
+            )
+        return active, table
+    if allow_dev:
+        log(
+            "警告：未提供应用信封密钥，已使用 --allow-dev-key-secret "
+            "注入开发占位密钥（严禁用于正式发布）"
+        )
+        return DEV_APP_KEY_VERSION, {DEV_APP_KEY_VERSION: DEV_APP_KEY_SECRET}
+    raise SystemExit(
+        f"正式构建必须通过 --key-envelope-secret 或环境变量 {APP_KEY_SECRET_ENV} "
+        "注入应用信封密钥（至少 32 字符），以保证跨机器拷贝 data/ 可解密审计链与签名私钥。"
+        "本地试构建可加 --allow-dev-key-secret。"
+    )
+
+
+def write_build_info(
+    build_id: str,
+    public_key: str,
+    *,
+    key_envelope_version: str = "",
+    key_envelope_secrets: Mapping[str, str] | None = None,
+) -> None:
+    """生成编译进程序的构建信息模块（绝不打印或写入 build-report.json）。"""
+    pairs = tuple((str(k), str(v)) for k, v in (key_envelope_secrets or {}).items())
     BUILD_INFO.write_text(
         '"""构建信息（由 scripts/build.py 生成，构建结束后删除，不入库）。"""\n\n'
         f"VERSION = {json.dumps(__version__)}\n"
         f"BUILD_ID = {json.dumps(build_id)}\n"
-        f"MANIFEST_PUBLIC_KEY = {json.dumps(public_key)}\n",
+        f"MANIFEST_PUBLIC_KEY = {json.dumps(public_key)}\n"
+        f"KEY_ENVELOPE_VERSION = {json.dumps(key_envelope_version)}\n"
+        f"KEY_ENVELOPE_SECRETS = {json.dumps(list(pairs))}\n",
         encoding="utf-8",
     )
 
@@ -506,7 +559,7 @@ def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None
         # Resolve the default from the executable bundle location at runtime so
         # a portable folder can be moved without retaining the build machine path.
         config["data_dir"] = RUNTIME_DATA_DIRECTORY
-    config["security"] = {"key_protection": "auto", "integrity_check": True}
+    config["security"] = {"key_protection": "app", "integrity_check": True}
     import yaml
 
     text = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
@@ -527,7 +580,7 @@ def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None
             analysis_sec = prod_cfg.get("analysis")
             if isinstance(analysis_sec, dict):
                 analysis_sec["config_path"] = "config/analyzer.yolo_onnx.yaml"
-            prod_cfg["security"] = {"key_protection": "auto", "integrity_check": True}
+            prod_cfg["security"] = {"key_protection": "app", "integrity_check": True}
             prod_text = yaml.safe_dump(prod_cfg, allow_unicode=True, sort_keys=False)
             (config_dir / "production.yaml").write_text(prod_text, encoding="utf-8")
 
@@ -647,10 +700,21 @@ def build(args: argparse.Namespace) -> dict[str, object]:
     private_key, public_hex = manifest_key(
         args.manifest_key or os.environ.get("GELINSPECT_MANIFEST_KEY")
     )
+    envelope_version, envelope_secrets = resolve_build_key_envelope(
+        secret=args.key_envelope_secret or os.environ.get("GELINSPECT_KEY_ENVELOPE_SECRET"),
+        version=args.key_envelope_version or os.environ.get("GELINSPECT_KEY_ENVELOPE_VERSION"),
+        secrets_json=args.key_envelope_secrets or os.environ.get("GELINSPECT_KEY_ENVELOPE_SECRETS"),
+        allow_dev=args.allow_dev_key_secret,
+    )
     staging = work / "staging"
     log(f"单一构建，平台 {tag}，构建 {build_id}")
     build_translations(staging / "translations")
-    write_build_info(build_id, public_hex)
+    write_build_info(
+        build_id,
+        public_hex,
+        key_envelope_version=envelope_version,
+        key_envelope_secrets=envelope_secrets,
+    )
     report = work / "compilation-report.xml"
     env = dict(os.environ)
     env.setdefault("NUITKA_CACHE_DIR", str(ROOT / "build" / "nuitka-cache"))
@@ -726,6 +790,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--manifest-key",
         help="清单签名用的 Ed25519 私钥 PEM（默认每次构建临时生成；"
         "也可用环境变量 GELINSPECT_MANIFEST_KEY）",
+    )
+    parser.add_argument(
+        "--key-envelope-secret",
+        help="编译进程序的应用信封密钥（至少 32 字符，用于跨机解密 data/keys/；"
+        "也可用环境变量 GELINSPECT_KEY_ENVELOPE_SECRET）",
+    )
+    parser.add_argument(
+        "--key-envelope-version",
+        help="应用信封密钥生效版本号（默认 v1；也可用环境变量 GELINSPECT_KEY_ENVELOPE_VERSION）",
+    )
+    parser.add_argument(
+        "--key-envelope-secrets",
+        help='多版本应用信封密钥表 JSON（如 {"v1":"...","v2":"..."}，用于轮换；'
+        "也可用环境变量 GELINSPECT_KEY_ENVELOPE_SECRETS）",
+    )
+    parser.add_argument(
+        "--allow-dev-key-secret",
+        action="store_true",
+        help="未提供应用信封密钥时允许注入开发占位密钥（仅用于本地试构建，严禁正式发布）",
     )
     parser.add_argument("--no-archive", action="store_true", help="只生成目录或 .app，不打包")
     parser.add_argument(

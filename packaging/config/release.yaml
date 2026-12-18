@@ -35,5 +35,5 @@ traceability:
   government:
     backend: simulation.reagents:SimTraceabilityClient
 security:
-  key_protection: auto
+  key_protection: app
   integrity_check: true

@@ -17,7 +17,7 @@ import importlib
 import os
 import sys
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
@@ -60,11 +60,15 @@ class BuildInfo:
         version: 版本号。
         build_id: 构建标识（时间和提交）。
         manifest_public_key: 校验文件清单签名的 Ed25519 公钥（十六进制）。
+        key_envelope_version: 编译进程序的应用信封密钥生效版本号。
+        key_envelope_secrets: 编译进程序的应用信封密钥表（不参与 ``repr``）。
     """
 
     version: str
     build_id: str
     manifest_public_key: str
+    key_envelope_version: str = ""
+    key_envelope_secrets: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
 
 def _compiled() -> bool:
@@ -83,10 +87,17 @@ def build_info() -> BuildInfo | None:
         module = importlib.import_module("gelinspect._build_info")
     except ImportError:
         return None
+    raw_secrets = getattr(module, "KEY_ENVELOPE_SECRETS", ())
+    secrets_tuple = tuple(
+        (str(ver), str(val))
+        for ver, val in (raw_secrets.items() if isinstance(raw_secrets, dict) else raw_secrets)
+    )
     return BuildInfo(
         version=str(module.VERSION),
         build_id=str(module.BUILD_ID),
         manifest_public_key=str(module.MANIFEST_PUBLIC_KEY),
+        key_envelope_version=str(getattr(module, "KEY_ENVELOPE_VERSION", "")),
+        key_envelope_secrets=secrets_tuple,
     )
 
 
