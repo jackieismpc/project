@@ -510,7 +510,7 @@ class MultiKeyProtector:
 
 def create_key_protector(
     keys_dir: Path,
-    mode: ProtectionMode = "auto",
+    mode: ProtectionMode = "file",
     *,
     runner: CommandRunner | None = None,
     platform: str | None = None,

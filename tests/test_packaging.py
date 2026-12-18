@@ -279,7 +279,7 @@ def test_default_config_has_fixed_backends_and_initial_accounts(tmp_path: Path) 
     assert (
         yaml.safe_load(config.analysis.config_path.read_text(encoding="utf-8"))["scripted"] is True
     )
-    assert config.security.key_protection == "auto" and config.security.integrity_check
+    assert config.security.key_protection == "file" and config.security.integrity_check
     assert not config.exports.encrypt and not config.license.enabled
     context = build_app_context(config)
     try:

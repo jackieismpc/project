@@ -22,7 +22,7 @@ jobs:
     env:
       UV_PYTHON: "3.11"
       QT_QPA_PLATFORM: offscreen
-      # CI 机器上不往系统钥匙串写条目；安装后的真实运行默认 auto（DPAPI / 钥匙串）。
+      # 默认及 CI 均使用 file 模式（install.secret 随 data/keys/ 便携迁移，不写系统钥匙串）。
       GELINSPECT_KEY_PROTECTION: file
     steps:
       - uses: actions/checkout@v4

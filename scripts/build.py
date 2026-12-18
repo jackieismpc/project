@@ -506,7 +506,7 @@ def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None
         # Resolve the default from the executable bundle location at runtime so
         # a portable folder can be moved without retaining the build machine path.
         config["data_dir"] = RUNTIME_DATA_DIRECTORY
-    config["security"] = {"key_protection": "auto", "integrity_check": True}
+    config["security"] = {"key_protection": "file", "integrity_check": True}
     import yaml
 
     text = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
@@ -527,7 +527,7 @@ def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None
             analysis_sec = prod_cfg.get("analysis")
             if isinstance(analysis_sec, dict):
                 analysis_sec["config_path"] = "config/analyzer.yolo_onnx.yaml"
-            prod_cfg["security"] = {"key_protection": "auto", "integrity_check": True}
+            prod_cfg["security"] = {"key_protection": "file", "integrity_check": True}
             prod_text = yaml.safe_dump(prod_cfg, allow_unicode=True, sort_keys=False)
             (config_dir / "production.yaml").write_text(prod_text, encoding="utf-8")
 
