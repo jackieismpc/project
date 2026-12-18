@@ -561,11 +561,17 @@ class NewExperimentPage(QWidget):
         self._sync_samples()
         self._show_step(STEP_REAGENTS)
 
-    def start_blank(self) -> None:
-        """以空白配置进入新建实验向导。"""
+    def start_blank(self) -> bool:
+        """以空白配置进入新建实验向导；用户取消或关闭配置弹窗时返回 False。"""
+        if self.is_dirty() and not self.confirm_leave():
+            return False
+        if not self.reset():
+            return False
         self._configure_blank()
         if self._draft.template is not None:
             self._show_step(STEP_REAGENTS)
+            return True
+        return False
 
     def current_step(self) -> int:
         """当前步骤序号（0–2）。
@@ -602,6 +608,8 @@ class NewExperimentPage(QWidget):
             可以离开时为 True。
         """
         if not self.is_dirty():
+            if not self._starting and self._draft.template is not None:
+                return self.reset()
             return True
         confirmed = ConfirmDialog.ask(
             self,

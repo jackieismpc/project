@@ -1619,3 +1619,33 @@ def test_template_editor_preserves_step2_to_4_fields_and_reagent_clear_resets_mo
     assert card._mode == "scan"
     assert card.batch_input.text() == ""
     assert card.input.text() == ""
+
+
+def test_cancel_blank_run_after_returning_from_template_stays_on_templates(
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_context.database.templates.save(SENSITIVITY, builtin=False)
+    sign_in(qapp, window, "admin")
+    assert window.navigate("templates")
+    # 1. 选中模板点击“运行”
+    window._use_template_in_experiment(SENSITIVITY)
+    settle(qapp)
+    page = window.page("new")
+    assert isinstance(page, NewExperimentPage)
+    assert window.current_route == "new"
+    assert page.draft().template is not None
+    # 2. 点击“返回模板管理”
+    click(qapp, page.reagent_back)
+    assert window.current_route == "templates"
+    assert page.draft().template is None
+    # 3. 点击“空白配置运行”并直接关闭/取消弹窗 -> 必须留在模板管理且不残留旧模板
+    monkeypatch.setattr(
+        TemplateEditorDialog, "exec", lambda _self: int(QDialog.DialogCode.Rejected)
+    )
+    window._start_blank_experiment()
+    settle(qapp)
+    assert window.current_route == "templates"
+    assert page.draft().template is None

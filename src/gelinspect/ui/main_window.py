@@ -640,10 +640,8 @@ class MainWindow(QMainWindow):
         if not self.navigate("new"):
             return
         page = self._pages.get("new")
-        if isinstance(page, NewExperimentPage):
-            page.start_blank()
-            if page.draft().template is None:
-                self.navigate("templates")
+        if isinstance(page, NewExperimentPage) and not page.start_blank():
+            self.navigate("templates")
 
     def _on_own_role_changed(self) -> None:
         """管理员改了自己的角色：会话已经换成新角色，立即刷新入口，当前页没有权限就回工作台。"""
