@@ -181,7 +181,7 @@ class DashboardService:
         )
 
     def attention(self, session: Session | None) -> list[AttentionItem]:
-        """需要处理的事项：待复核、异常的试验，临期和过期的试剂。
+        """需要处理的事项：待复核、异常的试验（不包含试剂校验记录的过期或未通过提醒）。
 
         Args:
             session: 调用者的会话，需要 ``experiment_view`` 权限。
@@ -213,15 +213,6 @@ class DashboardService:
             ExperimentQuery(state=ExperimentState.FAULTED), PageRequest(limit=10)
         )
         items += [AttentionItem(AttentionKind.FAULTED, s.experiment_id) for s in faulted.items]
-        dismissed = self._reagents.dismissed_batch_keys(session)
-        for batch in self._reagents.list_batches(session):
-            if (batch.kind, batch.batch_no) in dismissed:
-                continue
-            days = self._reagents.days_remaining(batch.expiry_date)
-            if days is None or days > EXPIRY_WARN_DAYS:
-                continue
-            kind = AttentionKind.REAGENT_EXPIRED if days < 0 else AttentionKind.REAGENT_EXPIRING
-            items.append(AttentionItem(kind, None, abs(days), batch.kind, batch.batch_no))
         return items
 
     def temperatures(self, session: Session | None) -> list[float]:

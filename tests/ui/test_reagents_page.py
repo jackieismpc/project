@@ -23,8 +23,8 @@ from tests.ui.test_new_experiment import audit_actions
 from tests.ui.wizard_helpers import choose_template, click, open_wizard, scan
 
 
-def test_dashboard_expired_batch_can_be_removed_after_confirmation(
-    qapp: QApplication, window: MainWindow, app_context: AppContext, monkeypatch: pytest.MonkeyPatch
+def test_dashboard_and_check_table_do_not_prompt_for_expired_or_failed_checks(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
     app_context.database.reagent_checks.add(
         ReagentCheckRecord(
@@ -38,53 +38,37 @@ def test_dashboard_expired_batch_can_be_removed_after_confirmation(
             expiry_date=FIXED_NOW.date() - timedelta(days=10),
         )
     )
+    app_context.database.reagent_checks.add(
+        ReagentCheckRecord(
+            checked_at=FIXED_NOW + timedelta(seconds=1),
+            actor="admin",
+            kind=ReagentKind.LAL_REAGENT,
+            batch_no="321321645",
+            product_code="P",
+            status=ReagentCheckStatus.NOT_REGISTERED,
+            registered=False,
+        )
+    )
     sign_in(qapp, window, "experimenter")
     dashboard = window.page("dashboard")
     assert isinstance(dashboard, DashboardPage)
-    links = [dashboard.attention_box.itemAt(i) for i in range(dashboard.attention_box.count())]
-    link = next(
-        widget
-        for item in links
-        if item is not None
-        if isinstance((widget := item.widget()), QAbstractButton)
-        and "LAL2501B" in widget.accessibleName()
-    )
-    link.click()
+    # 工作台“需要处理”不提示校验记录过期/未通过的试剂
+    assert all(item.batch_no not in ("LAL2501B", "321321645") for item in dashboard._attention)
+    for i in range(dashboard.attention_box.count()):
+        item = dashboard.attention_box.itemAt(i)
+        if item is not None and isinstance((widget := item.widget()), QAbstractButton):
+            assert "LAL2501B" not in widget.accessibleName()
+            assert "321321645" not in widget.accessibleName()
+    assert window.navigate("reagents")
     page = window.page("reagents")
     assert isinstance(page, ReagentsPage)
-    selected = page.check_table.view.selectionModel().selectedRows()
-    assert (
-        len(selected) == 1 and page.check_table.model.rows[selected[0].row()]["batch"] == "LAL2501B"
-    )
-    assert not hasattr(page, "action_card")
-    monkeypatch.setattr(
-        "gelinspect.ui.pages.reagents_page.ConfirmDialog.ask", lambda *a, **kw: True
-    )
-    page.check_table.view.clicked.emit(page.check_table.model.index(selected[0].row(), 0))
-    assert app_context.database.reagent_checks.query(PageRequest()).total == 1
-    assert app_context.reagents.attention_dismissed(
-        window.session, ReagentKind.LAL_REAGENT, "LAL2501B"
-    )
-    assert not app_context.reagents.dismiss_attention(
-        window.session, ReagentKind.LAL_REAGENT, "LAL2501B", 1
-    )
-    assert len(audit_actions(app_context, AuditAction.REAGENT_ATTENTION_DISMISSED)) == 1
-    assert window.navigate("dashboard")
-    assert all(item.batch_no != "LAL2501B" for item in dashboard._attention)
-    app_context.database.reagent_checks.add(
-        ReagentCheckRecord(
-            checked_at=FIXED_NOW,
-            actor="experimenter",
-            kind=ReagentKind.LAL_REAGENT,
-            batch_no="LAL2501B",
-            product_code="P",
-            status=ReagentCheckStatus.EXPIRED,
-            registered=True,
-            expiry_date=FIXED_NOW.date() - timedelta(days=10),
-        )
-    )
-    dashboard.refresh()
-    assert any(item.batch_no == "LAL2501B" for item in dashboard._attention)
+    rows = page.check_table.model.rows
+    assert len(rows) == 2
+    assert all(r["_tone"] == "danger" for r in rows)
+    # 点击未通过校验记录不弹出“关闭提醒”对话框（默认 forbid_modal_dialogs 会在弹窗时失败）
+    page.check_table.view.clicked.emit(page.check_table.model.index(0, 0))
+    page.check_table.view.clicked.emit(page.check_table.model.index(1, 0))
+    assert not hasattr(page, "_check_row_clicked")
 
 
 def open_reagents(app: QApplication, win: MainWindow, username: str) -> ReagentsPage:

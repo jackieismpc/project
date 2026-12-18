@@ -127,7 +127,6 @@ class ReagentsPage(QWidget):
         tables.addWidget(self.batch_card, 1)
         self.check_card = Card(" ")
         self.check_table = DataTable(self._check_columns())
-        self.check_table.view.clicked.connect(self._check_row_clicked)
         self.check_card.body.addWidget(self.check_table)
         tables.addWidget(self.check_card, 1)
         column.addLayout(tables)
@@ -240,41 +239,6 @@ class ReagentsPage(QWidget):
             return
         record = self._consumables[index.row()]
         self._open_dialog("edit" if self._can_manage() else "view", record)
-
-    def _check_row_clicked(self, index: QModelIndex) -> None:
-        if not index.isValid() or not (0 <= index.row() < len(self._checks)):
-            return
-        record = self._checks[index.row()]
-        if record.status is ReagentCheckStatus.VALID or record.record_id is None:
-            return
-        if not self._can_manage():
-            self._error = self.tr("当前账号没有关闭试剂提醒的权限。")
-            self.query_error.setText(self._error)
-            self.query_error.setVisible(True)
-            return
-        if not ConfirmDialog.ask(
-            self,
-            self.tr("关闭提醒"),
-            self.tr("关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。").format(
-                kind=reagent_kind_label(record.kind), batch=record.batch_no
-            ),
-            confirm_text=self.tr("关闭提醒"),
-        ):
-            return
-        try:
-            self._services.reagents.dismiss_attention(
-                self._session, record.kind, record.batch_no, record.record_id
-            )
-        except AuthError as error:
-            self.query_error.setText(describe_auth_error(error))
-            self.query_error.setVisible(True)
-            return
-        except StorageBusyError:
-            self.query_error.setText(describe_storage_busy())
-            self.query_error.setVisible(True)
-            return
-        self._focused_batch = None
-        self.refresh()
 
     def delete_selected_consumable(self) -> None:
         """删除选中的耗材记录。"""

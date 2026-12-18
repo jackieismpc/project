@@ -3437,18 +3437,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>当前账号没有关闭试剂提醒的权限。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>关闭提醒</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>关闭 {kind} {batch} 的处理提醒？批次、校验历史和实验记录保留。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>删除耗材</source>
         <translation type="unfinished"></translation>
     </message>
