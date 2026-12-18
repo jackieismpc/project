@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, QEvent, QObject, QTimer
 from PySide6.QtGui import QFont, QMouseEvent
 from PySide6.QtWidgets import QDateEdit, QWidget
 
@@ -33,6 +33,11 @@ class OptionalDateEdit(QDateEdit):
         self.setSpecialValueText(" ")
         self.setMinimumHeight(44)
         self.setDate(_EMPTY)
+        calendar = self.calendarWidget()
+        if calendar is not None:
+            calendar.installEventFilter(self)
+            today = QDate.currentDate()
+            calendar.setCurrentPage(today.year(), today.month())
 
     def value(self) -> date | None:
         """当前填的日期。
@@ -51,14 +56,38 @@ class OptionalDateEdit(QDateEdit):
         """
         self.setDate(_EMPTY if value is None else QDate(value.year, value.month, value.day))
 
+    def _sync_calendar_to_today(self) -> None:
+        """输入框留空时，把日历弹窗定位并高亮到当前日期（不改变输入框的空值状态）。"""
+        calendar = self.calendarWidget()
+        if self.value() is not None or calendar is None:
+            return
+        today = QDate.currentDate()
+        min_date = self.minimumDate()
+        max_date = self.maximumDate()
+        if min_date.isValid() and today < min_date:
+            today = min_date
+        if max_date.isValid() and today > max_date:
+            today = max_date
+        blocked = calendar.blockSignals(True)
+        try:
+            calendar.setSelectedDate(today)
+            calendar.setCurrentPage(today.year(), today.month())
+        finally:
+            calendar.blockSignals(blocked)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        """日历弹窗显示时（含鼠标和键盘 Alt+Down 打开）切到当前日期。"""
+        if watched is self.calendarWidget() and event.type() is QEvent.Type.Show:
+            self._sync_calendar_to_today()
+            QTimer.singleShot(0, self._sync_calendar_to_today)
+        return super().eventFilter(watched, event)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        """点开日历前，空白时把日历翻到当前月份（否则会停在 2000 年）。
+        """点开日历后，空白时把日历翻到当前日期（Qt 在 super 内会重置到 _EMPTY）。
 
         Args:
             event: 鼠标事件。
         """
-        calendar = self.calendarWidget()
-        if self.value() is None and calendar is not None:
-            today = QDate.currentDate()
-            calendar.setCurrentPage(today.year(), today.month())
         super().mousePressEvent(event)
+        self._sync_calendar_to_today()
+        QTimer.singleShot(0, self._sync_calendar_to_today)

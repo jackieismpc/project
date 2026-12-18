@@ -144,8 +144,9 @@ QLabel[role="status"] { font-size: ${small}px; color: $ink; }
 QLabel[role="status"][tone="ok"] { color: $success; font-weight: 500; }
 QLabel[role="status"][tone="bad"] { color: $danger; font-weight: 500; }
 
-QMenu { background: $surface; border: 1px solid $border; border-radius: ${button}px; padding: 4px; }
-QMenu::item { padding: 10px 18px 10px 12px; min-height: 24px; border-radius: ${tile}px; }
+QMenu { background: $surface; border: 1px solid $border; border-radius: ${button}px; padding: 6px; }
+QMenu::item { padding: 10px 20px 10px 36px; min-height: 24px; border-radius: ${tile}px; }
+QMenu::icon { padding-left: 12px; }
 QMenu::item:selected { background: $primary_soft; }
 QMenu::item:disabled { color: $ink_muted; background: transparent; }
 

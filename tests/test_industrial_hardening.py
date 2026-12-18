@@ -253,3 +253,38 @@ def test_engine_bridge_preview_gating_and_icon_cache_bound(qapp: QApplication) -
 
     IconLoader.clear_cache()
     assert IconLoader._MAX_CACHE == 256
+
+
+def test_optional_date_edit_calendar_defaults_to_today_and_banner_is_closable(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtCore import QDate, QEvent
+
+    from gelinspect.ui.pages.wizard_widgets import Banner
+    from gelinspect.ui.widgets.date_edit import OptionalDateEdit
+
+    edit = OptionalDateEdit()
+    assert edit.value() is None
+    cal = edit.calendarWidget()
+    assert cal is not None
+    # 模拟 Qt 弹窗打开时重置到 2000-01-01 后触发 Show 事件
+    cal.setSelectedDate(QDate(2000, 1, 1))
+    cal.setCurrentPage(2000, 1)
+    edit.eventFilter(cal, QEvent(QEvent.Type.Show))
+    qapp.processEvents()
+    today = QDate.currentDate()
+    assert (cal.yearShown(), cal.monthShown()) == (today.year(), today.month())
+    assert cal.selectedDate() == today
+    assert edit.value() is None  # 仍保持未填状态，直到用户真正点选
+    edit.close()
+
+    banner = Banner(closable=True)
+    closed_events: list[bool] = []
+    banner.closed.connect(lambda: closed_events.append(True))
+    banner.show_message("success", "shield-check", "校验通过", "哈希链完好")
+    assert banner.isVisibleTo(banner)
+    assert banner.close_button.isVisibleTo(banner)
+    banner.close_button.click()
+    assert not banner.isVisibleTo(banner)
+    assert closed_events == [True]
+    banner.close()

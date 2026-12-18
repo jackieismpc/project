@@ -697,6 +697,13 @@
     </message>
 </context>
 <context>
+    <name>Banner</name>
+    <message>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>BatchExportDialog</name>
     <message>
         <source>选择导出目录</source>

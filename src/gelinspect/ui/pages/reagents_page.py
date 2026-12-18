@@ -123,15 +123,13 @@ class ReagentsPage(QWidget):
         self.batch_table = DataTable(self._batch_columns())
         self.batch_table.view.selectionModel().selectionChanged.connect(self._sync_action_buttons)
         self.batch_table.view.doubleClicked.connect(self._on_row_double_clicked)
-        self.batch_card.body.addWidget(self.batch_table)
+        self.batch_card.body.addWidget(self.batch_table, 1)
         tables.addWidget(self.batch_card, 1)
         self.check_card = Card(" ")
         self.check_table = DataTable(self._check_columns())
-        self.check_card.body.addWidget(self.check_table)
+        self.check_card.body.addWidget(self.check_table, 1)
         tables.addWidget(self.check_card, 1)
-        column.addLayout(tables)
-
-        column.addStretch(1)
+        column.addLayout(tables, 1)
         self.retranslate()
 
     # ------------------------------------------------------------------ 列定义

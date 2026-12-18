@@ -36,11 +36,14 @@ from gelinspect.ui.widgets.util import repolish
 class Banner(QFrame):
     """整行的状态横幅：图标、标题和若干行说明；没有内容时隐藏。"""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    closed = Signal()
+
+    def __init__(self, parent: QWidget | None = None, *, closable: bool = False) -> None:
         """创建横幅，初始隐藏。
 
         Args:
             parent: 父控件。
+            closable: 是否在右侧显示关闭图标按钮。
         """
         super().__init__(parent)
         self.setProperty("role", "banner")
@@ -60,7 +63,18 @@ class Banner(QFrame):
         column.addWidget(self.title)
         column.addWidget(self.detail)
         outer.addLayout(column, 1)
+        self.close_button = Button("", ButtonVariant.SECONDARY, icon="x")
+        self.close_button.setFixedSize(32, 32)
+        self.close_button.setMinimumHeight(32)
+        self.close_button.setVisible(closable)
+        self.close_button.setAccessibleName(self.tr("关闭"))
+        self.close_button.clicked.connect(self._dismiss)
+        outer.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
         self.setVisible(False)
+
+    def _dismiss(self) -> None:
+        self.clear()
+        self.closed.emit()
 
     def show_message(self, tone: str, icon: str, title: str, detail: str = "") -> None:
         """显示横幅。

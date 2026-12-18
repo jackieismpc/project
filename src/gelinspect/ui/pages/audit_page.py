@@ -212,7 +212,8 @@ class AuditPage(QWidget):
         self.filter_card.body.addLayout(row)
         column.addWidget(self.filter_card)
 
-        self.banner = Banner()
+        self.banner = Banner(closable=True)
+        self.banner.closed.connect(self._dismiss_banner)
         column.addWidget(self.banner)
         self.progress_card = Card()
         progress_row = QHBoxLayout()
@@ -580,6 +581,10 @@ class AuditPage(QWidget):
             self.tr("校验未通过：审计记录可能被改动或删除"),
             f"{where}。{self._failure_text(result.failure)}",
         )
+
+    def _dismiss_banner(self) -> None:
+        self._banner_content = None
+        self.banner.clear()
 
     def _show_banner(self) -> None:
         if self._banner_content is None:
