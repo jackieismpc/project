@@ -17,9 +17,9 @@ from gelinspect.app_context import AppContext
 from gelinspect.domain.enums import ExperimentType, Interpretation, ReagentKind
 from gelinspect.domain.permissions import PermissionGroup
 from gelinspect.interfaces.storage import ChainType, ChainVerification, ReportRecord
+from gelinspect.interfaces.traceability import ReagentInput
 from gelinspect.services.auth import AuthError, AuthErrorCode
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
-from gelinspect.services.reagent_service import ReagentInput
 from gelinspect.services.template_service import TemplateDraft, TemplateItemInput
 from gelinspect.services.user_settings import SettingsProblem, SettingsProblemCode
 from gelinspect.ui.i18n import Language, LanguageManager, MemoryLanguageSettings
@@ -558,7 +558,7 @@ def test_misc_admin_and_widget_fixes(
     settle(qapp)
 
     def slow_verify(_s: object, _cb: object) -> ChainVerification:
-        return ChainVerification(True, 0, None, None, ChainType.SHA256, None)
+        return ChainVerification(ok=True, checked=0, chain_type=ChainType.SHA256)
 
     monkeypatch.setattr(app_context.audit, "verify_chain", slow_verify)
     audit.verify_integrity()

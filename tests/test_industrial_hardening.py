@@ -303,7 +303,7 @@ def test_lifecycle_resource_cleanup_on_applier_close_and_faulthandler_failure(
     real_open = Path.open
 
     def tracked_open(self: Path, *args: object, **kwargs: object) -> object:
-        stream = real_open(self, *args, **kwargs)  # type: ignore[arg-type]
+        stream = real_open(self, *args, **kwargs)  # type: ignore[call-overload]
         if self.name == FAULTHANDLER_LOG_NAME:
             orig_close = stream.close
 
@@ -352,10 +352,10 @@ def test_lifecycle_resource_cleanup_on_applier_close_and_faulthandler_failure(
     ctx = AppContext(
         config=old_cfg,
         database=SimpleNamespace(close=lambda: events.append("db")),  # type: ignore[arg-type]
-        device=SimpleNamespace(close=lambda: events.append("device")),  # type: ignore[arg-type]
-        video_source=SimpleNamespace(close=lambda: events.append("source")),  # type: ignore[arg-type]
+        device=SimpleNamespace(close=lambda: events.append("device")),
+        video_source=SimpleNamespace(close=lambda: events.append("source")),
         pipeline=SimpleNamespace(stop=lambda: events.append("pipeline")),  # type: ignore[arg-type]
-        analyzer=SimpleNamespace(),  # type: ignore[arg-type]
+        analyzer=SimpleNamespace(),
         engine=SimpleNamespace(shutdown=lambda _t: True),  # type: ignore[arg-type]
         recovered=[],
         auth=SimpleNamespace(),  # type: ignore[arg-type]

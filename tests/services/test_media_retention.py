@@ -248,7 +248,7 @@ def test_purge_hashes_outside_uow_clears_stale_intent_and_honors_stop_event(
                 in_uow = True
                 return self._inner.__enter__()
 
-            def __exit__(self, *args: object) -> object:
+            def __exit__(self, *args: Any) -> Any:
                 nonlocal in_uow
                 in_uow = False
                 return self._inner.__exit__(*args)

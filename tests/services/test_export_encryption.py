@@ -79,6 +79,7 @@ def test_encrypted_export_strips_zip_suffix_and_streams_history_and_audit(
 ) -> None:
     import types
 
+    import gelinspect.services.excel_export as excel_mod
     import gelinspect.services.export_service as export_mod
 
     exports = encrypted_exports(stack)
@@ -86,8 +87,8 @@ def test_encrypted_export_strips_zip_suffix_and_streams_history_and_audit(
     admin_session = stack.login("admin")
 
     seen_types: list[bool] = []
-    orig_write_history = export_mod.write_history
-    orig_write_audit = export_mod.write_audit
+    orig_write_history = excel_mod.write_history
+    orig_write_audit = excel_mod.write_audit
 
     def check_history(items: object, dest: Path, labels: object = None) -> tuple[Path, int]:
         seen_types.append(isinstance(items, types.GeneratorType) or hasattr(items, "__next__"))

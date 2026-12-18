@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -321,23 +322,24 @@ def test_experiment_create_rejects_duplicate_and_features_preserve_non_pair_list
     with pytest.raises(DuplicateError):
         database.experiments.create(exp)
 
+    raw_features: Any = {
+        "centroid": (10, 20),
+        "single": [1.0],
+        "triple": [1, 2, 3],
+        "bool_pair": [True, False],
+        "mixed": ["a", 2],
+    }
     result = TubeResult.from_analysis(
         tube_no=1,
         status=TubeAnalysisStatus.OK,
         state=GelState.FULLY_GELLED,
         mapping=GelStateMapping(),
-        features={
-            "centroid": (10, 20),
-            "single": [1.0],
-            "triple": [1, 2, 3],
-            "bool_pair": [True, False],
-            "mixed": ["a", 2],
-        },
+        features=raw_features,
     )
     database.experiments.save_results("E-DUP", [result])
     loaded = database.experiments.get("E-DUP")
     assert loaded is not None
-    feats = loaded.results[1].features
+    feats: dict[str, Any] = dict(loaded.results[1].features)
     assert feats["centroid"] == (10.0, 20.0)
     assert feats["single"] == [1.0]
     assert feats["triple"] == [1, 2, 3]

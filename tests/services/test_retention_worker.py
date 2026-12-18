@@ -16,13 +16,14 @@ def test_worker_stays_idle_when_disabled_and_retries_failure_then_tracks_changes
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     settings = SimpleNamespace(retention_days=None)
+    engine = SimpleNamespace(active_experiment_id=None)
     context = cast(
         "AppContext",
         SimpleNamespace(
             settings=settings,
             config=SimpleNamespace(data_dir=tmp_path, video=SimpleNamespace(device="")),
             database=SimpleNamespace(wal_checkpoint=lambda: None),
-            engine=SimpleNamespace(active_experiment_id=None),
+            engine=engine,
         ),
     )
     calls: list[int] = []
@@ -55,11 +56,11 @@ def test_worker_stays_idle_when_disabled_and_retries_failure_then_tracks_changes
             time.sleep(0.01)
         assert calls == [2, 2]
         # 有试验在运行时必须跳过清理，试验结束后补跑
-        context.engine.active_experiment_id = "EXP-RUNNING"
+        engine.active_experiment_id = "EXP-RUNNING"
         settings.retention_days = 3
         time.sleep(0.06)
         assert calls == [2, 2]
-        context.engine.active_experiment_id = None
+        engine.active_experiment_id = None
         assert done.wait(3)
         assert calls == [2, 2, 3]
     finally:
