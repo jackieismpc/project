@@ -765,3 +765,80 @@ def test_reports_page_zoom_controls(
     click(qapp, reports.fit_width_button)
     assert reports.preview_widget.zoomMode() == QPrintPreviewWidget.ZoomMode.FitToWidth
     assert reports.zoom_label.text() == f"{round(reports.preview_widget.zoomFactor() * 100)}%"
+
+
+def test_notification_banners_and_toast_are_closable(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    """外部 PDF 验签条、设置横幅、新建实验横幅及 Toast 均可点击关闭。"""
+    from PySide6.QtWidgets import QWidget
+
+    from gelinspect.ui.pages.history_page import HistoryPage
+    from gelinspect.ui.pages.new_experiment import STEP_REAGENTS
+    from gelinspect.ui.widgets.alert_stack import AlertStack
+    from gelinspect.ui.widgets.toast import Toast
+
+    wizard = open_wizard(qapp, window, "admin")
+    services = app_context.services()
+
+    # 1. HistoryPage 外部 PDF 验签提示条
+    history = HistoryPage(services)
+    history.show()
+    history.import_result.setText("数字签名有效，但不是本系统已知报告。")
+    history.import_open.setVisible(True)
+    history.import_card.setVisible(True)
+    assert history.import_card.isVisible() and history.import_close.isVisible()
+    click(qapp, history.import_close)
+    assert not history.import_card.isVisible()
+    assert history.import_result.text() == ""
+    assert not history.import_open.isVisible()
+    history.close()
+
+    # 2. SettingsPage 状态横幅
+    settings = SettingsPage(services)
+    settings.show()
+    settings._editable = False
+    settings._apply_enabled()
+    assert settings.banner.isVisible() and settings.banner.close_button.isVisible()
+    click(qapp, settings.banner.close_button)
+    assert not settings.banner.isVisible()
+    settings._apply_enabled()  # 同一状态重绘时不反复弹出
+    assert not settings.banner.isVisible()
+    settings.close()
+
+    # 3. NewExperimentPage start_banner & lock_banner
+    wizard._show_step(STEP_CONFIRM)
+    wizard._starting = True
+    wizard._render_start_state()
+    assert wizard.start_banner.isVisible() and not wizard.start_banner.close_button.isVisible()
+    wizard._starting = False
+    wizard._start_error = "设备未连接"
+    wizard._render_start_state()
+    assert wizard.start_banner.isVisible() and wizard.start_banner.close_button.isVisible()
+    click(qapp, wizard.start_banner.close_button)
+    assert not wizard.start_banner.isVisible()
+    assert wizard._start_error is None
+
+    wizard._show_step(STEP_REAGENTS)
+    wizard._show_banner_error("临时提示")
+    assert wizard.lock_banner.isVisible() and wizard.lock_banner.close_button.isVisible()
+    click(qapp, wizard.lock_banner.close_button)
+    assert not wizard.lock_banner.isVisible()
+
+    # 4. Toast 可手动关闭
+    host = QWidget()
+    host.resize(800, 600)
+    host.show()
+    toast = Toast.show_message(host, "可关闭提示", timeout_ms=0)
+    assert toast.isVisible() and toast.close_button.isVisible()
+    click(qapp, toast.close_button)
+    settle(qapp)
+    assert not toast.isVisible()
+    host.close()
+
+    # 5. AlertStack 横幅关闭按钮具备提示文本
+    stack = AlertStack()
+    stack.post("temp", "warning", "温度偏高")
+    banner = next(iter(stack._widgets.values()))
+    assert banner.close_button.toolTip() == "关闭"
+

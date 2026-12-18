@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QWidget
 from shiboken6 import isValid
 
+from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.icons import IconLoader
 from gelinspect.ui.widgets.label import Label
 from gelinspect.ui.widgets.util import repolish
@@ -53,7 +54,7 @@ class Toast(QFrame):
         self.setAccessibleName(message)
         self.setAccessibleDescription(kind.value)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 10, 16, 10)
+        layout.setContentsMargins(14, 10, 10, 10)
         layout.setSpacing(10)
         icon_name, color = _ICONS[kind]
         icon = Label()
@@ -61,8 +62,15 @@ class Toast(QFrame):
         self.message_label = Label(message, "body")
         self.message_label.setWordWrap(True)
         self.message_label.setMaximumWidth(420)
+        self.close_button = Button("", ButtonVariant.SECONDARY, icon="x")
+        self.close_button.setFixedSize(26, 26)
+        self.close_button.setMinimumHeight(26)
+        self.close_button.setAccessibleName(self.tr("关闭"))
+        self.close_button.setToolTip(self.tr("关闭"))
+        self.close_button.clicked.connect(self.dismiss)
         layout.addWidget(icon)
         layout.addWidget(self.message_label)
+        layout.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.dismiss)

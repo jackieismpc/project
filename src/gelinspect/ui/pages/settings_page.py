@@ -153,9 +153,12 @@ class SettingsPage(QWidget):
         super().__init__(parent)
         self._services = services
         self._session: Session | None = None
+        self._banner_key: str | None = None
+        self._dismissed_banner_key: str | None = None
         self._view: SettingsView | None = None
         self._editable = False
         self._locked = False
+        self._dismissed_banner_key = None
         self._loading_settings = False
         self._saved_draft: SettingsDraft | None = None
         self._loading_appearance = False
@@ -192,7 +195,8 @@ class SettingsPage(QWidget):
         top.addWidget(self.save_button)
         column.addLayout(top)
 
-        self.banner = Banner()
+        self.banner = Banner(closable=True)
+        self.banner.closed.connect(self._dismiss_banner)
         column.addWidget(self.banner)
 
         self.personal_card = Card(" ")
@@ -470,6 +474,7 @@ class SettingsPage(QWidget):
         self._view = None
         self._editable = False
         self._locked = False
+        self._dismissed_banner_key = None
         session = self._session
         if session is None:
             self._capacity_timer.stop()
@@ -841,14 +846,22 @@ class SettingsPage(QWidget):
             button.setEnabled(editable and not self._locked)
         self.readonly_badge.setVisible(not editable)
         view = self._view
+        banner_key: str | None = None
         if not editable:
+            banner_key = "readonly"
+        elif self._locked and view is not None:
+            banner_key = f"running:{view.running_experiment}"
+        self._banner_key = banner_key
+        if banner_key is None or banner_key == self._dismissed_banner_key:
+            self.banner.clear()
+        elif not editable:
             self.banner.show_message(
                 "info",
                 "info",
                 self.tr("只读"),
                 self.tr("当前账号只能查看设置，修改需要仪器与维护权限。"),
             )
-        elif self._locked and view is not None:
+        elif view is not None:
             self.banner.show_message(
                 "warning",
                 "triangle-alert",
@@ -857,8 +870,10 @@ class SettingsPage(QWidget):
                     "孵育、读数、温度和视频输入暂时不能修改；仪器编号、数据保留天数和版权方名称仍可修改。"
                 ),
             )
-        else:
-            self.banner.clear()
+
+    def _dismiss_banner(self) -> None:
+        self._dismissed_banner_key = self._banner_key
+        self.banner.clear()
 
     def _on_type_changed(self) -> None:
         kind = self.video_input()

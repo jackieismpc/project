@@ -1804,6 +1804,10 @@
         <translation>開啟吻合的報告</translation>
     </message>
     <message>
+        <source>关闭</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
         <source>批量导出…</source>
         <translation>批次匯出…</translation>
     </message>
@@ -5372,6 +5376,13 @@
     </message>
 </context>
 <context>
+    <name>Toast</name>
+    <message>
+        <source>关闭</source>
+        <translation>關閉</translation>
+    </message>
+</context>
+<context>
     <name>TubeDetailPage</name>
     <message>
         <source>单管详情</source>
@@ -6044,6 +6055,13 @@
     <message>
         <source>凝胶智检系统</source>
         <translation>凝膠智檢系統</translation>
+    </message>
+</context>
+<context>
+    <name>_Banner</name>
+    <message>
+        <source>关闭</source>
+        <translation>關閉</translation>
     </message>
 </context>
 <context>

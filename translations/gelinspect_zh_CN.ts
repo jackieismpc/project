@@ -1748,6 +1748,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>批量导出…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5370,6 +5374,13 @@
     </message>
 </context>
 <context>
+    <name>Toast</name>
+    <message>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>TubeDetailPage</name>
     <message>
         <source>单管详情</source>
@@ -6041,6 +6052,13 @@
     <name>_AuthFrame</name>
     <message>
         <source>凝胶智检系统</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>_Banner</name>
+    <message>
+        <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

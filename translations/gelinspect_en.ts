@@ -1748,6 +1748,10 @@
         <translation>Open Matched Report</translation>
     </message>
     <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
         <source>批量导出…</source>
         <translation>Batch Export…</translation>
     </message>
@@ -5372,6 +5376,13 @@ Correct the configuration file and restart the application.</translation>
     </message>
 </context>
 <context>
+    <name>Toast</name>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+</context>
+<context>
     <name>TubeDetailPage</name>
     <message>
         <source>单管详情</source>
@@ -6044,6 +6055,13 @@ Correct the configuration file and restart the application.</translation>
     <message>
         <source>凝胶智检系统</source>
         <translation>GelInspect</translation>
+    </message>
+</context>
+<context>
+    <name>_Banner</name>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
     </message>
 </context>
 <context>

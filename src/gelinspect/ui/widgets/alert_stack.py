@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QEvent, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
 from gelinspect.ui.widgets.button import Button, ButtonVariant
@@ -32,9 +32,20 @@ class _Banner(QFrame):
         self.close_button.setFixedSize(36, 36)
         self.close_button.setMinimumHeight(36)
         self.close_button.clicked.connect(lambda: self.dismissed.emit(self.key))
+        self._retranslate_close()
         row.addWidget(self._icon)
         row.addWidget(self.text, 1)
         row.addWidget(self.close_button)
+
+    def _retranslate_close(self) -> None:
+        text = self.tr("关闭")
+        self.close_button.setAccessibleName(text)
+        self.close_button.setToolTip(text)
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange:
+            self._retranslate_close()
 
     def set_content(self, tone: str, text: str) -> None:
         self.setProperty("tone", tone)

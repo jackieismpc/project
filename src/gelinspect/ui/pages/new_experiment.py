@@ -139,6 +139,8 @@ class NewExperimentPage(QWidget):
         self._start_error: str | None = None
         self._confirm_error: Callable[[], str] | None = None
         self._confirm_error_title: Callable[[], str] | None = None
+        self._lock_banner_key: tuple[object, ...] | None = None
+        self._dismissed_lock_key: tuple[object, ...] | None = None
         self._syncing = False
         self._batch_scan_active = False
         self._batch_scan_row_id: str | None = None
@@ -204,7 +206,8 @@ class NewExperimentPage(QWidget):
         layout = QVBoxLayout(step)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
-        self.lock_banner = Banner()
+        self.lock_banner = Banner(closable=True)
+        self.lock_banner.closed.connect(self._dismiss_lock_banner)
         layout.addWidget(self.lock_banner)
         self.reagent_intro = Label("", "meta")
         self.reagent_intro.setWordWrap(True)
@@ -378,7 +381,8 @@ class NewExperimentPage(QWidget):
         layout = QVBoxLayout(step)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
-        self.start_banner = Banner()
+        self.start_banner = Banner(closable=True)
+        self.start_banner.closed.connect(self._dismiss_start_banner)
         layout.addWidget(self.start_banner)
         work = QHBoxLayout()
         work.setSpacing(14)
@@ -649,6 +653,8 @@ class NewExperimentPage(QWidget):
         self._scans.clear()
         self._start_error = None
         self._clear_confirm_error()
+        self._lock_banner_key = None
+        self._dismissed_lock_key = None
         self._starting = False
         for card in self.reagent_cards.values():
             card.clear()
@@ -1208,6 +1214,7 @@ class NewExperimentPage(QWidget):
         else:
             self._draft.reagent_codes.pop(kind, None)
             self._draft.reagent_inputs.pop(kind, None)
+        self._dismissed_lock_key = None
         self._sync_lambda()
         self._render()
         if scan.valid:
@@ -1223,6 +1230,7 @@ class NewExperimentPage(QWidget):
         self._scans.pop(kind, None)
         self._draft.reagent_codes.pop(kind, None)
         self._draft.reagent_inputs.pop(kind, None)
+        self._dismissed_lock_key = None
         self._sync_lambda()
         self._render()
 
@@ -1271,7 +1279,20 @@ class NewExperimentPage(QWidget):
         return self.reagents_ok() and not self._draft.lambda_missing
 
     def _show_banner_error(self, text: str) -> None:
+        self._dismissed_lock_key = None
+        self._lock_banner_key = ("error", text)
         self.lock_banner.show_message("warning", "triangle-alert", text)
+
+    def _dismiss_lock_banner(self) -> None:
+        self._dismissed_lock_key = self._lock_banner_key
+        self.lock_banner.clear()
+
+    def _dismiss_start_banner(self) -> None:
+        if self._starting:
+            return
+        self._start_error = None
+        self._clear_confirm_error()
+        self._render_start_state()
 
     def _focus_next_empty(self, after: ReagentKind) -> None:
         kinds = list(ReagentKind)
@@ -1311,6 +1332,11 @@ class NewExperimentPage(QWidget):
         locked = self.locked_scans()
         if not locked:
             if self.reagents_ok() and self._draft.lambda_missing:
+                key: tuple[object, ...] = ("lambda_missing",)
+                self._lock_banner_key = key
+                if key == self._dismissed_lock_key:
+                    self.lock_banner.clear()
+                    return
                 self.lock_banner.show_message(
                     "danger",
                     "lock",
@@ -1321,7 +1347,20 @@ class NewExperimentPage(QWidget):
                     ),
                 )
             else:
+                self._lock_banner_key = None
+                self._dismissed_lock_key = None
                 self.lock_banner.clear()
+            return
+        key = (
+            "locked",
+            tuple(
+                (kind.value, scan.batch_no, scan.outcome.value)
+                for kind, scan in sorted(locked.items(), key=lambda pair: pair[0].value)
+            ),
+        )
+        self._lock_banner_key = key
+        if key == self._dismissed_lock_key:
+            self.lock_banner.clear()
             return
         lines = []
         for kind, scan in locked.items():
@@ -1886,6 +1925,7 @@ class NewExperimentPage(QWidget):
         )
 
     def _render_start_state(self) -> None:
+        self.start_banner.set_closable(not self._starting)
         if self._starting:
             self.start_banner.show_message(
                 "info",
@@ -1941,6 +1981,8 @@ class NewExperimentPage(QWidget):
             return
         self._start_error = None
         self._clear_confirm_error()
+        self._lock_banner_key = None
+        self._dismissed_lock_key = None
         self._go(STEP_SAMPLES)
 
     def _discard_created(self) -> bool:
@@ -2023,6 +2065,7 @@ class NewExperimentPage(QWidget):
             self._scans[kind] = scan
             self._draft.reagent_codes.pop(kind, None)
             self.reagent_cards[kind].set_scan(scan)
+        self._dismissed_lock_key = None
         self._go(STEP_REAGENTS)
         self.lock_banner.show_message(
             "danger",

@@ -67,10 +67,19 @@ class Banner(QFrame):
         self.close_button.setFixedSize(32, 32)
         self.close_button.setMinimumHeight(32)
         self.close_button.setVisible(closable)
-        self.close_button.setAccessibleName(self.tr("关闭"))
         self.close_button.clicked.connect(self._dismiss)
         outer.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
+        self._retranslate_close()
         self.setVisible(False)
+
+    def _retranslate_close(self) -> None:
+        text = self.tr("关闭")
+        self.close_button.setAccessibleName(text)
+        self.close_button.setToolTip(text)
+
+    def set_closable(self, closable: bool) -> None:
+        """设置右侧关闭按钮是否显示。"""
+        self.close_button.setVisible(closable)
 
     def _dismiss(self) -> None:
         self.clear()
@@ -100,6 +109,12 @@ class Banner(QFrame):
     def clear(self) -> None:
         """隐藏横幅。"""
         self.setVisible(False)
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        """语言切换时刷新关闭按钮提示。"""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange:
+            self._retranslate_close()
 
 
 class ReagentCard(QFrame):

@@ -186,8 +186,13 @@ class HistoryPage(QWidget):
         self.import_result.setWordWrap(True)
         self.import_open = Button("", ButtonVariant.SECONDARY)
         self.import_open.setVisible(False)
+        self.import_close = Button("", ButtonVariant.SECONDARY, icon="x")
+        self.import_close.setFixedSize(32, 32)
+        self.import_close.setMinimumHeight(32)
+        self.import_close.clicked.connect(self._clear_import_result)
         import_row.addWidget(self.import_result, 1)
         import_row.addWidget(self.import_open)
+        import_row.addWidget(self.import_close)
         self.import_card.body.addLayout(import_row)
         self.import_card.setVisible(False)
         column.addWidget(self.import_card)
@@ -489,12 +494,16 @@ class HistoryPage(QWidget):
         self.export_list_button.setToolTip(tip)
         self.import_pdf_button.setToolTip("" if can_report else self.tr("当前角色无此权限"))
 
-    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
-        """离开页面后清除临时外部 PDF 校验结果。"""
+    def _clear_import_result(self) -> None:
+        """清除外部 PDF 校验提示条。"""
         self._import_verification = None
         self.import_result.clear()
         self.import_open.setVisible(False)
         self.import_card.setVisible(False)
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
+        """离开页面后清除临时外部 PDF 校验结果。"""
+        self._clear_import_result()
         super().hideEvent(event)
 
     # ------------------------------------------------------------------ 打开
@@ -748,6 +757,9 @@ class HistoryPage(QWidget):
         self.refresh_button.setText(self.tr("刷新"))
         self.import_pdf_button.setText(self.tr("验证外部 PDF…"))
         self.import_open.setText(self.tr("打开匹配的报告"))
+        close_text = self.tr("关闭")
+        self.import_close.setAccessibleName(close_text)
+        self.import_close.setToolTip(close_text)
         self.batch_export_button.setText(self.tr("批量导出…"))
         self.open_button.setText(self.tr("打开所选实验"))
         self.open_report_button.setText(self.tr("打开所选报告"))
