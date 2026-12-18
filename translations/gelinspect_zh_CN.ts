@@ -3225,14 +3225,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>有效期 YYYY-MM-DD（可由备案记录补全）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>标示灵敏度 λ（仅鲎试剂）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>点击快捷填入并校验：{code}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3262,6 +3254,18 @@
     </message>
     <message>
         <source>手动录入</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>有效期</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>格式：YYYY-MM-DD（可由备案记录补全）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>标示灵敏度 λ</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
