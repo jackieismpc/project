@@ -68,7 +68,10 @@ def test_preview_is_real_paginated_and_matches_report_center(
     assert count >= (3 if tubes == 96 else 1)
     assert not hasattr(pane, "pages") and not hasattr(pane, "overview_button")
     assert pane.preview_widget.isVisible()
-    assert pane.preview_widget.viewMode() == QPrintPreviewWidget.ViewMode.AllPagesView
+    assert pane.preview_widget.viewMode() == QPrintPreviewWidget.ViewMode.SinglePageView
+    assert pane.preview_widget.zoomMode() == QPrintPreviewWidget.ZoomMode.FitToWidth
+    assert pane.toolbar.isVisible()
+    assert not pane.message.isVisible()
     # 检查实际纸面区域有文字笔画，不能仅断言pageCount存在。
     settle(qapp)
     view = pane.preview_widget.findChild(QGraphicsView)
@@ -128,6 +131,7 @@ def test_paint_failure_is_logged_and_retry_recovers(
     pane.set_active(True)
     assert pane.current_preview is None
     assert pane.preview_widget.isHidden()
+    assert pane.toolbar.isHidden()
     assert "刷新预览" in pane.message.text()
     assert "REPORT_PREVIEW_PAINT_FAILED" in caplog.text
     assert "injected paint failure" in caplog.text
@@ -136,7 +140,9 @@ def test_paint_failure_is_logged_and_retry_recovers(
     pane.refresh_button.click()
     assert pane.current_preview is not None
     assert not pane.preview_widget.isHidden() and pane.preview_widget.pageCount() > 0
+    assert not pane.toolbar.isHidden()
     assert not pane.message.text()
+    assert pane.message.isHidden()
 
 
 def test_failed_load_does_not_keep_old_preview(qtbot: QtBot, app_context: AppContext) -> None:
@@ -271,3 +277,64 @@ def test_monitor_report_export_pdf_unsigned_and_signed_and_print(
     settle(qapp)
     assert not monitor2.export_pdf_button.isEnabled()
     assert not monitor2.print_button.isEnabled()
+
+
+def test_monitor_report_pagination_and_zoom(
+    qtbot: QtBot, qapp: QApplication, app_context: AppContext
+) -> None:
+    session, experiment_id = prepare(app_context, tubes=96)
+    pane = MonitorReportPreview(app_context.reports)
+    qtbot.addWidget(pane)
+    pane.resize(850, 700)
+    pane.show()
+    pane.set_context(session, experiment_id, 1)
+    pane.set_active(True)
+    settle(qapp)
+
+    total = pane.preview_widget.pageCount()
+    assert total >= 3
+    assert pane.page_label.text() == f"1 / {total}"
+    assert not pane.prev_button.isEnabled()
+    assert pane.next_button.isEnabled()
+
+    pane.next_button.click()
+    settle(qapp)
+    assert pane.preview_widget.currentPage() == 2
+    assert pane.page_label.text() == f"2 / {total}"
+    assert pane.prev_button.isEnabled()
+
+    pane.prev_button.click()
+    settle(qapp)
+    assert pane.preview_widget.currentPage() == 1
+    assert pane.page_label.text() == f"1 / {total}"
+
+    base_zoom = pane.preview_widget.zoomFactor()
+    assert pane.zoom_label.text() == f"{round(base_zoom * 100)}%"
+
+    pane.zoom_in_button.click()
+    settle(qapp)
+    zoomed_in = pane.preview_widget.zoomFactor()
+    assert zoomed_in > base_zoom
+    assert pane.zoom_label.text() == f"{round(zoomed_in * 100)}%"
+
+    pane.zoom_out_button.click()
+    settle(qapp)
+    zoomed_out = pane.preview_widget.zoomFactor()
+    assert zoomed_out < zoomed_in
+    assert pane.zoom_label.text() == f"{round(zoomed_out * 100)}%"
+
+    pane.fit_width_button.click()
+    settle(qapp)
+    assert pane.preview_widget.zoomMode() == QPrintPreviewWidget.ZoomMode.FitToWidth
+    assert pane.zoom_label.text() == f"{round(pane.preview_widget.zoomFactor() * 100)}%"
+
+    for _ in range(20):
+        pane._zoom_in()
+    assert pane.preview_widget.zoomFactor() <= 3.0
+    for _ in range(30):
+        pane._zoom_out()
+    assert pane.preview_widget.zoomFactor() >= 0.35
+
+    pane.clear()
+    assert pane.toolbar.isHidden()
+    assert pane.message.isHidden()

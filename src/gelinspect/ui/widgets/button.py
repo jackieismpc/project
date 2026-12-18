@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 
 from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from gelinspect.ui.theme.tokens import current_tokens
@@ -46,6 +47,7 @@ class Button(QPushButton):
         self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self.setAccessibleName(text)
         self._icon_name = icon
+        self._variant = ButtonVariant(variant)
         self.set_variant(variant)
 
     def set_variant(self, variant: ButtonVariant | str) -> None:
@@ -55,9 +57,24 @@ class Button(QPushButton):
             variant: 新样式。
         """
         value = ButtonVariant(variant)
+        self._variant = value
         self.setProperty("variant", value.value)
-        if self._icon_name:
-            color = {"primary": "on_accent", "danger": "danger"}.get(value.value, "ink")
-            self.setIcon(IconLoader.icon(self._icon_name, 18, color))
-            self.setIconSize(QSize(18, 18))
+        self._apply_icon()
         repolish(self)
+
+    def set_icon(self, icon: str | None) -> None:
+        """切换按钮图标。
+
+        Args:
+            icon: Lucide 图标名，``None`` 时清除图标。
+        """
+        self._icon_name = icon
+        self._apply_icon()
+
+    def _apply_icon(self) -> None:
+        if not self._icon_name:
+            self.setIcon(QIcon())
+            return
+        color = {"primary": "on_accent", "danger": "danger"}.get(self._variant.value, "ink")
+        self.setIcon(IconLoader.icon(self._icon_name, 18, color))
+        self.setIconSize(QSize(18, 18))

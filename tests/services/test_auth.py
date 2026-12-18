@@ -24,6 +24,7 @@ from gelinspect.services.auth import (
     PasswordPolicyError,
     PermissionDeniedError,
     SetupNotAllowedError,
+    SigningLockedError,
 )
 from gelinspect.services.queries import QueryService
 from simulation.demo_accounts import DEMO_ACCOUNTS, DemoAccounts
@@ -688,3 +689,128 @@ def test_successful_login_resets_lockout_count(database: Database) -> None:
     assert service.login("analyst", "Gel@1234")
     creds = database.users.get_credentials("analyst")
     assert creds is not None and creds.lockout_count == 0 and creds.failed_login_attempts == 0
+
+
+def test_signing_lockout_is_isolated_from_login_and_persists_across_restart(
+    database: Database,
+) -> None:
+    from gelinspect.services.user_service import UserService
+    from gelinspect.ui.labels import describe_auth_error
+
+    now = [datetime(2026, 12, 18, 12, 0, tzinfo=UTC)]
+    policy = LoginPolicy(max_attempts=2, lockout_s=300.0, max_lockouts=2)
+
+    def make_auth() -> AuthService:
+        return AuthService(database, Argon2Hasher(), policy=policy, clock=lambda: now[0])
+
+    auth1 = make_auth()
+    session = auth1.login("analyst", "Gel@1234")
+
+    with pytest.raises(InvalidCredentialsError) as first_err:
+        auth1.confirm_password(session, "Wrong@1", purpose="签署")
+    assert first_err.value.remaining_attempts == 1
+
+    with pytest.raises(SigningLockedError) as lock_err:
+        auth1.confirm_password(session, "Wrong@2", purpose="签署")
+    assert 299.0 <= lock_err.value.retry_after_s <= 300.0
+    assert "5 分钟" in describe_auth_error(lock_err.value)
+
+    # Session remains valid, and login failure counters were NOT touched.
+    creds = database.users.get_credentials("analyst")
+    assert creds is not None
+    assert creds.failed_login_attempts == 0
+    assert creds.lockout_count == 0
+    assert creds.locked_until is None
+    assert creds.permanently_locked is False
+    assert creds.sign_failed_attempts == 0
+    assert creds.sign_locked_until is not None
+
+    # Normal login, lock/unlock, and a fresh AuthService instance (simulated restart) still allow
+    # login while signing stays locked even with the correct password.
+    now[0] += timedelta(seconds=60)
+    auth2 = make_auth()
+    fresh_session = auth2.login("analyst", "Gel@1234")
+    with pytest.raises(SigningLockedError) as persisted_err:
+        auth2.confirm_password(fresh_session, "Gel@1234", purpose="签署")
+    assert 239.0 <= persisted_err.value.retry_after_s <= 240.0
+
+    # Even repeating signing lockouts does not trigger permanent login lockout.
+    now[0] += timedelta(seconds=241)
+    with pytest.raises(InvalidCredentialsError):
+        auth2.confirm_password(fresh_session, "Wrong@3", purpose="签署")
+    with pytest.raises(SigningLockedError):
+        auth2.confirm_password(fresh_session, "Wrong@4", purpose="签署")
+    assert auth2.login("analyst", "Gel@1234")
+
+    # Admin unlock_user clears active signing lockout as well.
+    admin_session = auth2.login("admin", "Gel@1234")
+    analyst = database.users.get_by_username("analyst")
+    assert analyst is not None
+    UserService(auth2, database, clock=lambda: now[0]).unlock_user(admin_session, analyst.user_id)
+    verified = auth2.confirm_password(fresh_session, "Gel@1234", purpose="签署")
+    assert verified.username == "analyst"
+    cleared = database.users.get_credentials("analyst")
+    assert cleared is not None
+    assert cleared.sign_failed_attempts == 0
+    assert cleared.sign_locked_until is None
+
+
+def test_signing_lockout_expires_naturally_and_resets_counter_on_success(
+    database: Database,
+) -> None:
+    now = [datetime(2026, 12, 18, 13, 0, tzinfo=UTC)]
+    policy = LoginPolicy(max_attempts=2, lockout_s=60.0)
+    service = AuthService(database, Argon2Hasher(), policy=policy, clock=lambda: now[0])
+    session = service.login("analyst", "Gel@1234")
+
+    with pytest.raises(InvalidCredentialsError):
+        service.confirm_password(session, "Wrong@1", purpose="签署")
+    with pytest.raises(SigningLockedError):
+        service.confirm_password(session, "Wrong@2", purpose="签署")
+
+    now[0] += timedelta(seconds=61)
+    assert service.confirm_password(session, "Gel@1234", purpose="签署").username == "analyst"
+    creds = database.users.get_credentials("analyst")
+    assert creds is not None
+    assert creds.sign_failed_attempts == 0
+    assert creds.sign_locked_until is None
+
+
+def test_confirm_password_transparent_rehash_preserves_password_changed_at_and_auth_version(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import update
+
+    from gelinspect.infrastructure.db.models import UserRow
+
+    now = datetime(2026, 12, 18, 14, 0, tzinfo=UTC)
+    original_changed_at = now - timedelta(days=20)
+    with database.session() as db_session:
+        db_session.execute(
+            update(UserRow)
+            .where(UserRow.username == "analyst")
+            .values(password_changed_at=original_changed_at)
+        )
+    hasher = Argon2Hasher()
+    service = AuthService(database, hasher, clock=lambda: now)
+    session = service.login("analyst", "Gel@1234")
+    before = database.users.get_credentials("analyst")
+    assert before is not None
+
+    called = False
+
+    def needs_rehash_once(_encoded: str) -> bool:
+        nonlocal called
+        if not called:
+            called = True
+            return True
+        return False
+
+    monkeypatch.setattr(hasher, "needs_rehash", needs_rehash_once)
+    verified = service.confirm_password(session, "Gel@1234", purpose="签署")
+    after = database.users.get_credentials("analyst")
+    assert called and after is not None
+    assert after.password_hash != before.password_hash
+    assert after.password_changed_at == original_changed_at
+    assert after.user.auth_version == before.user.auth_version
+    assert verified.auth_version == before.user.auth_version

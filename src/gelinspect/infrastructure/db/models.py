@@ -74,6 +74,10 @@ class UserRow(Base):
     permanently_locked: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=sql_text("0")
     )
+    sign_failed_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=sql_text("0")
+    )
+    sign_locked_until: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
 
 class TemplateRow(Base):

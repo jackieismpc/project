@@ -210,18 +210,30 @@ class ReportsPage(QWidget):
         self.preview_widget.previewChanged.connect(self._update_pager)
         layout.addWidget(self.preview_widget, 1)
         pager = QHBoxLayout()
-        pager.setSpacing(8)
+        pager.setSpacing(6)
         self.prev_button = Button("", ButtonVariant.SECONDARY)
         self.next_button = Button("", ButtonVariant.SECONDARY)
         self.page_label = Label("", "meta", mono=True)
+        self.zoom_out_button = Button("", ButtonVariant.SECONDARY)
+        self.zoom_label = Label("", "meta", mono=True)
+        self.zoom_in_button = Button("", ButtonVariant.SECONDARY)
+        self.fit_width_button = Button("", ButtonVariant.SECONDARY)
         pager.addStretch(1)
         pager.addWidget(self.prev_button)
         pager.addWidget(self.page_label)
         pager.addWidget(self.next_button)
+        pager.addSpacing(8)
+        pager.addWidget(self.zoom_out_button)
+        pager.addWidget(self.zoom_label)
+        pager.addWidget(self.zoom_in_button)
+        pager.addWidget(self.fit_width_button)
         pager.addStretch(1)
         layout.addLayout(pager)
         self.prev_button.clicked.connect(lambda: self._turn(-1))
         self.next_button.clicked.connect(lambda: self._turn(1))
+        self.zoom_out_button.clicked.connect(self._zoom_out)
+        self.zoom_in_button.clicked.connect(self._zoom_in)
+        self.fit_width_button.clicked.connect(self._fit_width)
         return self.desk
 
     def _build_panel(self) -> QWidget:
@@ -501,12 +513,35 @@ class ReportsPage(QWidget):
         if 1 <= page <= self.preview_widget.pageCount():
             self.preview_widget.setCurrentPage(page)
 
+    def _zoom_in(self) -> None:
+        if self.preview_widget.zoomFactor() < 3.0:
+            self.preview_widget.zoomIn(1.15)
+            if self.preview_widget.zoomFactor() > 3.0:
+                self.preview_widget.setZoomFactor(3.0)
+        self._update_pager()
+
+    def _zoom_out(self) -> None:
+        if self.preview_widget.zoomFactor() > 0.35:
+            self.preview_widget.zoomOut(1.15)
+            if self.preview_widget.zoomFactor() < 0.35:
+                self.preview_widget.setZoomFactor(0.35)
+        self._update_pager()
+
+    def _fit_width(self) -> None:
+        self.preview_widget.fitToWidth()
+        self._update_pager()
+
     def _update_pager(self) -> None:
         total = self.preview_widget.pageCount()
         current = min(max(1, self.preview_widget.currentPage()), max(1, total))
+        has_preview = self._preview is not None and total > 0
         self.page_label.setText(self.tr("第 {page} / {total} 页").format(page=current, total=total))
         self.prev_button.setEnabled(current > 1)
         self.next_button.setEnabled(current < total)
+        self.zoom_label.setText(f"{round(self.preview_widget.zoomFactor() * 100)}%")
+        self.zoom_out_button.setEnabled(has_preview)
+        self.zoom_in_button.setEnabled(has_preview)
+        self.fit_width_button.setEnabled(has_preview)
 
     def _show_empty(self, empty: bool) -> None:
         self.empty_card.setVisible(empty)
@@ -914,6 +949,15 @@ class ReportsPage(QWidget):
         self.next_button.setToolTip(self.tr("下一页"))
         self.prev_button.setAccessibleName(self.tr("上一页"))
         self.next_button.setAccessibleName(self.tr("下一页"))
+        self.zoom_out_button.setText(self.tr("缩小"))
+        self.zoom_in_button.setText(self.tr("放大"))
+        self.fit_width_button.setText(self.tr("适应宽度"))
+        self.zoom_out_button.setToolTip(self.tr("缩小"))
+        self.zoom_in_button.setToolTip(self.tr("放大"))
+        self.fit_width_button.setToolTip(self.tr("适应宽度"))
+        self.zoom_out_button.setAccessibleName(self.tr("缩小"))
+        self.zoom_in_button.setAccessibleName(self.tr("放大"))
+        self.fit_width_button.setAccessibleName(self.tr("适应宽度"))
         for index in range(self.experiment_box.count()):
             experiment_id = self.experiment_box.itemData(index)
             match = next((e for e in self._experiments if e.experiment_id == experiment_id), None)

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from gelinspect.domain.plate import row_label
 from gelinspect.services.auth import Session
@@ -59,11 +59,13 @@ class _RowThumb(QWidget):
     def __init__(self, row_index: int, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.row_index = row_index
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         head = QHBoxLayout()
         self.title = Label(row_label(row_index), "val", mono=True)
+        self.title.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.warning = Label("", "danger")
         self.warning.setVisible(False)
         head.addWidget(self.title)
@@ -71,6 +73,7 @@ class _RowThumb(QWidget):
         layout.addLayout(head)
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(4)
         self.before = VideoView(min_height=150, max_height=260)
         self.after = VideoView(min_height=150, max_height=260)
         self.before_caption = Label("", "meta")
@@ -134,9 +137,11 @@ class ImagesTab(Card):
         self.empty = Label("", "meta")
         self.empty.setWordWrap(True)
         self.rows_box = QVBoxLayout()
+        self.rows_box.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.rows_box.setSpacing(16)
         self.body.addWidget(self.empty)
         self.body.addLayout(self.rows_box)
+        self.body.addStretch(1)
         self.retranslate()
 
     def set_experiment(self, session: Session | None, experiment_id: str | None) -> None:

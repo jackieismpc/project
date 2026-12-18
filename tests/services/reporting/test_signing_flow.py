@@ -17,7 +17,11 @@ from pyhanko.pdf_utils.reader import PdfFileReader
 from gelinspect.domain.enums import AuditAction, Interpretation, PermissionGroup, ReportScope
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.state_machine import ExperimentState
-from gelinspect.services.auth import InvalidCredentialsError, PermissionDeniedError
+from gelinspect.services.auth import (
+    InvalidCredentialsError,
+    PermissionDeniedError,
+    SigningLockedError,
+)
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.reporting.report_service import SigningNotAllowedError
 from gelinspect.services.reporting.texts import ReportLanguage
@@ -798,6 +802,39 @@ def test_tampered_disk_signature_is_rejected_at_sign_time(
     with pytest.raises(SigningNotAllowedError) as caught:
         service.sign(analyst, "EXP-SAMPLE-0001", PASSWORDS["analyst"])
     assert any(b.blocker is SigningBlocker.SIGNATURE_MISSING for b in caught.value.blocks)
+
+
+def test_signing_password_lockout_blocks_all_reports_without_blocking_login(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    stack = signing_stack
+    make_completed(stack, experiment_id="EXP-A")
+    make_completed(stack, experiment_id="EXP-B")
+    service, _ = make_service(stack, tmp_path)
+    analyst = stack.login("analyst")
+    max_attempts = stack.auth.policy.max_attempts
+
+    for _ in range(max_attempts - 1):
+        with pytest.raises(InvalidCredentialsError):
+            service.sign(analyst, "EXP-A", "wrong-password")
+    with pytest.raises(SigningLockedError):
+        service.sign(analyst, "EXP-A", "wrong-password")
+
+    # Signing lockout blocks signing ANY report for this account, even with the right password.
+    with pytest.raises(SigningLockedError):
+        service.sign(analyst, "EXP-B", PASSWORDS["analyst"])
+
+    # Normal login still works immediately during signing lockout.
+    fresh_session = stack.login("analyst")
+    assert fresh_session.user.username == "analyst"
+
+    # After admin unlocks user, signing ANY report works again.
+    from gelinspect.services.user_service import UserService
+
+    admin = stack.login("admin")
+    UserService(stack.auth, stack.database).unlock_user(admin, analyst.user.user_id)
+    signed_b = service.sign(fresh_session, "EXP-B", PASSWORDS["analyst"])
+    assert signed_b.record.signed_by == "analyst"
 
 
 def test_corrupt_keystore_does_not_crash_info_or_verification_and_archived_cert_verifies(

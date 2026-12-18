@@ -71,6 +71,7 @@ class AuthErrorCode(StrEnum):
 
     INVALID_CREDENTIALS = "invalid_credentials"
     LOCKED = "locked"
+    SIGNING_LOCKED = "signing_locked"
     PERMANENTLY_LOCKED = "permanently_locked"
     DISABLED = "disabled"
     USERNAME_INVALID = "username_invalid"
@@ -147,6 +148,25 @@ class AccountLockedError(AuthError):
             retry_after_s: 还需等待的秒数。
         """
         super().__init__("登录失败次数过多，账号已暂时锁定", retry_after_s=retry_after_s)
+        self.retry_after_s = retry_after_s
+
+
+class SigningLockedError(AuthError):
+    """签署密码失败次数过多，暂停签署功能。
+
+    Attributes:
+        retry_after_s: 还需等待的秒数。
+    """
+
+    code = AuthErrorCode.SIGNING_LOCKED
+
+    def __init__(self, retry_after_s: float) -> None:
+        """创建异常。
+
+        Args:
+            retry_after_s: 还需等待的秒数。
+        """
+        super().__init__("签署密码失败次数过多，已暂停签署功能", retry_after_s=retry_after_s)
         self.retry_after_s = retry_after_s
 
 
@@ -519,7 +539,8 @@ class AuthService:
     def confirm_password(self, session: Session, password: str, *, purpose: str) -> User:
         """再次验证当前用户的密码，用于签署这类要留下个人责任的操作。
 
-        和登录共用失败次数限制：连续输错会锁定账号，每次失败都写 ``login_failed`` 审计。
+        使用独立的签署失败计数与临时锁定状态：连续输错只暂停签署/取消签署功能，
+        不影响登录失败计数与登录状态；每次失败都写 ``login_failed`` 审计。
         调用者仍须先用 :meth:`authorize` 检查权限。
 
         Args:
@@ -533,7 +554,8 @@ class AuthService:
         Raises:
             PermissionDeniedError: 会话已失效或已锁屏。
             InvalidCredentialsError: 密码错误。
-            AccountLockedError: 失败次数过多。
+            SigningLockedError: 签署密码失败次数过多，签署功能暂时锁定。
+            AccountPermanentlyLockedError: 账号已永久锁定。
             AccountDisabledError: 账号已停用。
             AuthStorageBusyError: 数据库正忙（只在需要升级哈希参数的写入时可能出现）。
         """
@@ -541,7 +563,7 @@ class AuthService:
             known = self._sessions.get(session.session_id) is session
         if not known or session.locked:
             raise PermissionDeniedError("会话已失效或已锁屏", AuthErrorCode.SESSION_INVALID)
-        user, _ = self._verify(session.user.username, password, purpose=purpose)
+        user = self._verify_signing(session.user.username, password, purpose=purpose)
         with self._lock:
             session.user = user
         return user
@@ -781,6 +803,19 @@ class AuthService:
                 credentials.user, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号已停用"
             )
             raise AccountDisabledError("账号已停用，请联系管理员")
+        latest = self._rehash_and_reload(name, password, credentials)
+        expired = (
+            self._policy.password_expiry_days > 0
+            and latest.password_changed_at is not None
+            and (now - latest.password_changed_at)
+            >= timedelta(days=self._policy.password_expiry_days)
+        )
+        return latest.user, (latest.must_change_password or expired)
+
+    def _rehash_and_reload(
+        self, name: str, password: str, credentials: UserCredentials
+    ) -> UserCredentials:
+        """需要时透明升级密码哈希参数，并重新加载最新凭据确认未被并发修改。"""
         expected_hash = credentials.password_hash
         if self._hasher.needs_rehash(credentials.password_hash):
             try:
@@ -803,13 +838,93 @@ class AuthService:
         latest = self._storage.users.get_credentials(name)
         if latest is None or not latest.user.active or latest.password_hash != expected_hash:
             raise PermissionDeniedError("凭据已变更，请重新登录", AuthErrorCode.SESSION_INVALID)
-        expired = (
-            self._policy.password_expiry_days > 0
-            and latest.password_changed_at is not None
-            and (now - latest.password_changed_at)
-            >= timedelta(days=self._policy.password_expiry_days)
-        )
-        return latest.user, (latest.must_change_password or expired)
+        return latest
+
+    def _verify_signing(self, name: str, password: str, *, purpose: str) -> User:
+        """校验签署确认密码，使用独立的签署失败计数与临时锁定状态。"""
+        now = self._clock()
+        credentials = self._storage.users.get_credentials(name) if name else None
+        if credentials is None:
+            raise PermissionDeniedError("会话已失效，请重新登录", AuthErrorCode.SESSION_INVALID)
+        if credentials.permanently_locked:
+            self._audit_best_effort(
+                credentials.user, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号已永久锁定"
+            )
+            raise AccountPermanentlyLockedError()
+        if not credentials.user.active:
+            self._audit_best_effort(
+                credentials.user, AuditAction.LOGIN_FAILED, f"{purpose}被拒绝：账号已停用"
+            )
+            raise AccountDisabledError("账号已停用，请联系管理员")
+
+        expired_lockout = False
+        if credentials.sign_locked_until is not None:
+            if credentials.sign_locked_until > now:
+                remaining = (credentials.sign_locked_until - now).total_seconds()
+                self._audit_best_effort(
+                    credentials.user,
+                    AuditAction.LOGIN_FAILED,
+                    f"{purpose}被拒绝：签署功能锁定中",
+                )
+                raise SigningLockedError(remaining)
+            expired_lockout = True
+
+        if not self._hasher.verify(credentials.password_hash, password):
+            with self._lock:
+                max_attempts = self._policy.max_attempts
+                lockout_s = self._policy.lockout_s
+            base_failures = 0 if expired_lockout else credentials.sign_failed_attempts
+            count = base_failures + 1
+            if count >= max_attempts:
+                locked_until = now + timedelta(seconds=lockout_s)
+                self._persist_sign_lockout(
+                    credentials.user.user_id,
+                    sign_failed_attempts=0,
+                    sign_locked_until=locked_until,
+                )
+                self._audit_best_effort(
+                    credentials.user,
+                    AuditAction.LOGIN_FAILED,
+                    f"{purpose}失败：密码错误（第 {count} 次），暂停签署功能 {lockout_s:g} 秒",
+                )
+                raise SigningLockedError(lockout_s)
+            self._persist_sign_lockout(
+                credentials.user.user_id,
+                sign_failed_attempts=count,
+                sign_locked_until=None,
+            )
+            self._audit_best_effort(
+                credentials.user,
+                AuditAction.LOGIN_FAILED,
+                f"{purpose}失败：密码错误（第 {count} 次）",
+            )
+            raise InvalidCredentialsError(max_attempts - count)
+
+        if credentials.sign_failed_attempts > 0 or credentials.sign_locked_until is not None:
+            self._persist_sign_lockout(
+                credentials.user.user_id,
+                sign_failed_attempts=0,
+                sign_locked_until=None,
+            )
+        latest = self._rehash_and_reload(name, password, credentials)
+        return latest.user
+
+    def _persist_sign_lockout(
+        self,
+        user_id: str,
+        *,
+        sign_failed_attempts: int,
+        sign_locked_until: datetime | None,
+    ) -> None:
+        """持久化写入签署锁定状态；数据库忙时记日志不掩盖认证结果。"""
+        try:
+            self._storage.users.set_sign_lockout_state(
+                user_id,
+                sign_failed_attempts=sign_failed_attempts,
+                sign_locked_until=sign_locked_until,
+            )
+        except StorageBusyError:
+            _log.warning("数据库正忙，无法更新用户 %s 的签署锁定状态", user_id)
 
     def _persist_lockout(
         self,

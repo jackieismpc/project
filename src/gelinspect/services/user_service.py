@@ -608,6 +608,11 @@ class UserService:
                 locked_until=None,
                 permanently_locked=False,
             )
+            uow.users.set_sign_lockout_state(
+                user_id,
+                sign_failed_attempts=0,
+                sign_locked_until=None,
+            )
             uow.audit.append(self._event(actor, f"解除用户 {target.username} 的账号锁定"))
         self._auth.clear_lockout_cache(target.username)
         return target

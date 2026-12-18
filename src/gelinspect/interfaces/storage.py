@@ -120,6 +120,8 @@ class UserCredentials:
     lockout_count: int = 0
     locked_until: datetime | None = None
     permanently_locked: bool = False
+    sign_failed_attempts: int = 0
+    sign_locked_until: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -579,6 +581,16 @@ class UserRepository(Protocol):
         permanently_locked: bool,
     ) -> None:
         """持久化更新用户的登录失败计数与锁定状态。"""
+        ...
+
+    def set_sign_lockout_state(
+        self,
+        user_id: str,
+        *,
+        sign_failed_attempts: int,
+        sign_locked_until: datetime | None,
+    ) -> None:
+        """持久化更新用户的签署密码失败计数与签署锁定状态。"""
         ...
 
 

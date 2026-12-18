@@ -150,6 +150,11 @@ _AUTH_MESSAGES: dict[AuthErrorCode, str] = {
     AuthErrorCode.LOCKED: str(
         QT_TRANSLATE_NOOP("AuthError", "失败次数过多，已暂时锁定，请 {minutes} 分钟后再试")
     ),
+    AuthErrorCode.SIGNING_LOCKED: str(
+        QT_TRANSLATE_NOOP(
+            "AuthError", "签署密码失败次数过多，已暂停签署所有报告，请 {minutes} 分钟后再试"
+        )
+    ),
     AuthErrorCode.PERMANENTLY_LOCKED: str(
         QT_TRANSLATE_NOOP("AuthError", "失败次数过多，账号已永久锁定，请联系管理员解除锁定")
     ),
@@ -198,7 +203,7 @@ def describe_auth_error(error: AuthError) -> str:
         面向用户的提示。
     """
     params = dict(error.params)
-    if error.code is AuthErrorCode.LOCKED:
+    if error.code in (AuthErrorCode.LOCKED, AuthErrorCode.SIGNING_LOCKED):
         seconds = float(params.pop("retry_after_s", 0.0))
         params["minutes"] = max(1, math.ceil(seconds / 60))
     template = QCoreApplication.translate("AuthError", _AUTH_MESSAGES[error.code])

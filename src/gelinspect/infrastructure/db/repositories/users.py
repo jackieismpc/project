@@ -141,6 +141,8 @@ class SqlUserRepository(UserRepository):
                 lockout_count=row.lockout_count,
                 locked_until=row.locked_until,
                 permanently_locked=row.permanently_locked,
+                sign_failed_attempts=row.sign_failed_attempts,
+                sign_locked_until=row.sign_locked_until,
             )
 
     def list_all(self) -> list[User]:
@@ -167,6 +169,8 @@ class SqlUserRepository(UserRepository):
                     lockout_count=row.lockout_count,
                     locked_until=row.locked_until,
                     permanently_locked=row.permanently_locked,
+                    sign_failed_attempts=row.sign_failed_attempts,
+                    sign_locked_until=row.sign_locked_until,
                 )
                 for row in rows
             ]
@@ -268,3 +272,18 @@ class SqlUserRepository(UserRepository):
             row.lockout_count = max(0, lockout_count)
             row.locked_until = locked_until
             row.permanently_locked = permanently_locked
+
+    def set_sign_lockout_state(
+        self,
+        user_id: str,
+        *,
+        sign_failed_attempts: int,
+        sign_locked_until: datetime | None,
+    ) -> None:
+        """持久化更新用户的签署密码失败计数与签署锁定状态。"""
+        with translate_lock_errors(), self._sessions() as session:
+            row = session.get(UserRow, user_id)
+            if row is None:
+                raise NotFoundError(f"用户不存在：{user_id}")
+            row.sign_failed_attempts = max(0, sign_failed_attempts)
+            row.sign_locked_until = sign_locked_until

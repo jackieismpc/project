@@ -208,6 +208,7 @@ class ReplayPlayer(QWidget):
         for widget in (self.play_button, self.slider):
             widget.setEnabled(has_clip)
         self.play_button.setText(self.tr("暂停") if self.is_playing else self.tr("播放"))
+        self.play_button.set_icon("pause" if self.is_playing else "play")
         if clip is None:
             self.time_label.setText("")
             return

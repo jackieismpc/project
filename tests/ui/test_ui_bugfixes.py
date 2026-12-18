@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QWidget
+from pytestqt.qtbot import QtBot
 from shiboken6 import isValid
 
 from gelinspect.app_context import AppContext
@@ -631,3 +632,136 @@ def test_misc_admin_and_widget_fixes(
     lp.start_lockout(10)
     lp.reset()
     assert not lp.is_locked_out()
+
+
+def test_replay_player_pause_icon_switches_with_playback(
+    qapp: QApplication, qtbot: QtBot
+) -> None:
+    """pause.svg 存在，且 ReplayPlayer 播放/暂停时按钮图标在 play 与 pause 之间切换。"""
+    import numpy as np
+
+    from gelinspect.ui.widgets.button import Button, ButtonVariant
+    from gelinspect.ui.widgets.icons import ICON_DIR, IconLoader, available_icons
+
+    assert (ICON_DIR / "pause.svg").is_file()
+    assert "pause" in available_icons()
+    assert not IconLoader.pixmap("pause", 18, "ink").isNull()
+
+    btn = Button("test", ButtonVariant.PRIMARY, icon="play")
+    qtbot.addWidget(btn)
+    btn.set_icon("pause")
+    assert btn._icon_name == "pause" and not btn.icon().isNull()
+    btn.set_icon(None)
+    assert btn._icon_name is None and btn.icon().isNull()
+
+    class _FakeClip:
+        def __init__(self) -> None:
+            self.fps = 10.0
+            self.frame_count = 5
+            self.duration_s = 0.5
+            self.position = 0
+
+        def read_next(self) -> object:
+            if self.position >= self.frame_count:
+                return None
+            self.position += 1
+            return np.zeros((16, 16, 3), dtype=np.uint8)
+
+        def seek(self, index: int) -> None:
+            self.position = index
+
+        def close(self) -> None:
+            pass
+
+    player = ReplayPlayer()
+    qtbot.addWidget(player)
+    player.load(_FakeClip(), autoplay=False)
+    assert not player.is_playing
+    assert player.play_button._icon_name == "play"
+    assert player.play_button.text() == "播放"
+
+    player.play()
+    assert player.is_playing
+    assert player.play_button._icon_name == "pause"
+    assert player.play_button.text() == "暂停"
+
+    player.pause()
+    assert not player.is_playing
+    assert player.play_button._icon_name == "play"
+    assert player.play_button.text() == "播放"
+    player.unload()
+
+
+def test_images_tab_keeps_compact_vertical_spacing_for_single_row(
+    qapp: QApplication,
+    qtbot: QtBot,
+    live_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ImagesTab 在仅有单排时保持底部 stretch 与 Maximum 纵向策略，不拉大中间空白。"""
+    from PySide6.QtWidgets import QSizePolicy
+
+    from gelinspect.services.media_service import RowThumbnails
+
+    media = live_context.media
+    monkeypatch.setattr(media, "rows_with_images", lambda *_a, **_k: [1])
+    monkeypatch.setattr(
+        media,
+        "row_thumbnails",
+        lambda *_a, **_k: RowThumbnails(row_index=1, before=None, after=None, warnings=()),
+    )
+
+    tab = ImagesTab(media)
+    qtbot.addWidget(tab)
+    tab.resize(800, 900)
+    tab.show()
+    tab.set_experiment(None, "EXP-IMG-COMPACT")
+    settle(qapp)
+
+    thumb = tab.thumb(1)
+    assert thumb is not None
+    assert thumb.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Maximum
+    assert thumb.title.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Fixed
+    last_item = tab.body.itemAt(tab.body.count() - 1)
+    assert last_item is not None and last_item.spacerItem() is not None
+    assert wait_for(qapp, lambda: thumb.loaded)
+    settle(qapp)
+    assert thumb.height() < 400
+    tab.shutdown()
+
+
+def test_reports_page_zoom_controls(
+    qapp: QApplication,
+    fast_window: MainWindow,
+    fast_context: AppContext,
+) -> None:
+    """ReportsPage 分页栏中的缩放与适应宽度控件可正常联动预览缩放。"""
+    from PySide6.QtPrintSupport import QPrintPreviewWidget
+
+    exp_id = _finish_experiment(qapp, fast_window, fast_context)
+    sign_in(qapp, fast_window, "analyst")
+    assert fast_window.open_report(exp_id)
+    records = fast_window.page("history")
+    assert isinstance(records, RecordsPage)
+    reports: ReportsPage = records.reports_page
+
+    assert reports.zoom_out_button.text() == "缩小"
+    assert reports.zoom_in_button.text() == "放大"
+    assert reports.fit_width_button.text() == "适应宽度"
+
+    base_zoom = reports.preview_widget.zoomFactor()
+    assert reports.zoom_label.text() == f"{round(base_zoom * 100)}%"
+
+    click(qapp, reports.zoom_in_button)
+    zoomed_in = reports.preview_widget.zoomFactor()
+    assert zoomed_in > base_zoom
+    assert reports.zoom_label.text() == f"{round(zoomed_in * 100)}%"
+
+    click(qapp, reports.zoom_out_button)
+    zoomed_out = reports.preview_widget.zoomFactor()
+    assert zoomed_out < zoomed_in
+    assert reports.zoom_label.text() == f"{round(zoomed_out * 100)}%"
+
+    click(qapp, reports.fit_width_button)
+    assert reports.preview_widget.zoomMode() == QPrintPreviewWidget.ZoomMode.FitToWidth
+    assert reports.zoom_label.text() == f"{round(reports.preview_widget.zoomFactor() * 100)}%"

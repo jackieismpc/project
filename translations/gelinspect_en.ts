@@ -640,6 +640,10 @@
         <translation>Too many failed attempts. Locked, try again in {minutes} min.</translation>
     </message>
     <message>
+        <source>签署密码失败次数过多，已暂停签署所有报告，请 {minutes} 分钟后再试</source>
+        <translation>Too many failed signing password attempts. Report signing is suspended for {minutes} minutes.</translation>
+    </message>
+    <message>
         <source>失败次数过多，账号已永久锁定，请联系管理员解除锁定</source>
         <translation>Too many failed attempts. Account is permanently locked; contact an administrator to unlock it.</translation>
     </message>
@@ -2425,6 +2429,26 @@
         <source>刷新预览</source>
         <translation>Refresh preview</translation>
     </message>
+    <message>
+        <source>上一页</source>
+        <translation>Previous</translation>
+    </message>
+    <message>
+        <source>下一页</source>
+        <translation>Next</translation>
+    </message>
+    <message>
+        <source>缩小</source>
+        <translation>Zoom Out</translation>
+    </message>
+    <message>
+        <source>放大</source>
+        <translation>Zoom In</translation>
+    </message>
+    <message>
+        <source>适应宽度</source>
+        <translation>Fit Width</translation>
+    </message>
 </context>
 <context>
     <name>NewExperimentPage</name>
@@ -3902,6 +3926,18 @@
     <message>
         <source>下一页</source>
         <translation>Next</translation>
+    </message>
+    <message>
+        <source>缩小</source>
+        <translation>Zoom Out</translation>
+    </message>
+    <message>
+        <source>放大</source>
+        <translation>Zoom In</translation>
+    </message>
+    <message>
+        <source>适应宽度</source>
+        <translation>Fit Width</translation>
     </message>
     <message>
         <source>签署并生成 PDF</source>

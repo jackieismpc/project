@@ -640,6 +640,10 @@
         <translation>失敗次數過多，已暫時鎖定，請 {minutes} 分鐘後再試</translation>
     </message>
     <message>
+        <source>签署密码失败次数过多，已暂停签署所有报告，请 {minutes} 分钟后再试</source>
+        <translation>簽署密碼失敗次數過多，已暫停簽署所有報告，請 {minutes} 分鐘後再試</translation>
+    </message>
+    <message>
         <source>失败次数过多，账号已永久锁定，请联系管理员解除锁定</source>
         <translation>失敗次數過多，帳號已永久鎖定，請聯絡管理員解除鎖定</translation>
     </message>
@@ -2425,6 +2429,26 @@
         <source>刷新预览</source>
         <translation>重新整理預覽</translation>
     </message>
+    <message>
+        <source>上一页</source>
+        <translation>上一頁</translation>
+    </message>
+    <message>
+        <source>下一页</source>
+        <translation>下一頁</translation>
+    </message>
+    <message>
+        <source>缩小</source>
+        <translation>縮小</translation>
+    </message>
+    <message>
+        <source>放大</source>
+        <translation>放大</translation>
+    </message>
+    <message>
+        <source>适应宽度</source>
+        <translation>符合寬度</translation>
+    </message>
 </context>
 <context>
     <name>NewExperimentPage</name>
@@ -3902,6 +3926,18 @@
     <message>
         <source>下一页</source>
         <translation>下一頁</translation>
+    </message>
+    <message>
+        <source>缩小</source>
+        <translation>縮小</translation>
+    </message>
+    <message>
+        <source>放大</source>
+        <translation>放大</translation>
+    </message>
+    <message>
+        <source>适应宽度</source>
+        <translation>符合寬度</translation>
     </message>
     <message>
         <source>签署并生成 PDF</source>

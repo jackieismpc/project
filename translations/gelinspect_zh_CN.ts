@@ -640,6 +640,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>签署密码失败次数过多，已暂停签署所有报告，请 {minutes} 分钟后再试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>失败次数过多，账号已永久锁定，请联系管理员解除锁定</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2425,6 +2429,26 @@
         <source>刷新预览</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>上一页</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>下一页</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>缩小</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放大</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>适应宽度</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>NewExperimentPage</name>
@@ -3901,6 +3925,18 @@
     </message>
     <message>
         <source>下一页</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>缩小</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放大</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>适应宽度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
