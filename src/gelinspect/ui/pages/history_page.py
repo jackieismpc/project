@@ -753,19 +753,19 @@ class HistoryPage(QWidget):
         self.open_report_button.setText(self.tr("打开所选报告"))
         self.export_selected_button.setText(self.tr("导出所选结果…"))
         self.export_list_button.setText(self.tr("导出当前列表…"))
-        self.type_label.setText(self.tr("实验类型"))
+        self.type_label.setText(self.tr("试验类型"))
         self.start_label.setText(self.tr("开始日期"))
         self.end_label.setText(self.tr("结束日期"))
         self.state_label.setText(self.tr("状态"))
         self.operator_label.setText(self.tr("操作人"))
         self.sample_label.setText(self.tr("样品批号"))
         self.lal_label.setText(self.tr("鲎试剂批号"))
-        self.buffer_label.setText(self.tr("检测用水批号"))
+        self.buffer_label.setText(self.tr("检查用水批号"))
         self.endotoxin_label.setText(self.tr("内毒素批号"))
         for box, placeholder in (
             (self.sample_filter, self.tr("全部样品批号")),
             (self.lal_filter, self.tr("全部鲎试剂批号")),
-            (self.buffer_filter, self.tr("全部检测用水批号")),
+            (self.buffer_filter, self.tr("全部检查用水批号")),
             (self.endotoxin_filter, self.tr("全部内毒素批号")),
         ):
             line_edit = box.lineEdit()

@@ -1252,7 +1252,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>检测用水批号</source>
+        <source>检查用水批号</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1760,7 +1760,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>检测用水批号</source>
+        <source>检查用水批号</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1776,7 +1776,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>全部检测用水批号</source>
+        <source>全部检查用水批号</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1800,7 +1800,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>实验类型</source>
+        <source>试验类型</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2605,7 +2605,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>实验类型</source>
+        <source>试验类型</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3657,7 +3657,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>检测用水批号</source>
+        <source>检查用水批号</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5139,7 +5139,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>实验类型</source>
+        <source>试验类型</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5396,7 +5396,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source> · 外加内毒素 {v} EU/ml</source>
+        <source> · 外加内毒素 {v} EU/mL</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

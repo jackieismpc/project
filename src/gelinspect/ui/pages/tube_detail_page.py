@@ -789,7 +789,7 @@ class TubeDetailPage(QWidget):
         spike = (
             ""
             if row.spiked_endotoxin is None
-            else self.tr(" · 外加内毒素 {v} EU/ml").format(v=f"{row.spiked_endotoxin:g}")
+            else self.tr(" · 外加内毒素 {v} EU/mL").format(v=f"{row.spiked_endotoxin:g}")
         )
         name = experiment_title(view)
         self.meta.setText(

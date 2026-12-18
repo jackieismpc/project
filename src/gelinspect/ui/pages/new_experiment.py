@@ -1801,7 +1801,7 @@ class NewExperimentPage(QWidget):
         user = session.user
         facts: list[tuple[str, str, bool]] = [
             (self.tr("模板"), builtin_name_text(template.name), False),
-            (self.tr("实验类型"), experiment_type_label(template.experiment_type), False),
+            (self.tr("试验类型"), experiment_type_label(template.experiment_type), False),
             (
                 self.tr("试管"),
                 self.tr("{count} 管 · {rows}").format(count=draft.selected_count, rows=span),

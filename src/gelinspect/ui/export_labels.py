@@ -38,7 +38,7 @@ _SOURCES: tuple[str, ...] = (
     str(QT_TRANSLATE_NOOP("Export", "签署时间")),
     str(QT_TRANSLATE_NOOP("Export", "鲎试剂批号")),
     str(QT_TRANSLATE_NOOP("Export", "内毒素批号")),
-    str(QT_TRANSLATE_NOOP("Export", "检测用水批号")),
+    str(QT_TRANSLATE_NOOP("Export", "检查用水批号")),
     str(QT_TRANSLATE_NOOP("Export", "标示灵敏度 λ（EU/mL）")),
     str(QT_TRANSLATE_NOOP("Export", "MVD")),
     str(QT_TRANSLATE_NOOP("Export", "内毒素限值")),

@@ -113,7 +113,7 @@ class ReagentKind(StrEnum):
     ENDOTOXIN = "endotoxin"
     """内毒素。"""
     WATER = "water"
-    """检测用水。"""
+    """检查用水。"""
 
 
 class ReagentCheckStatus(StrEnum):

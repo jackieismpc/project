@@ -929,7 +929,7 @@ class MonitorPage(QWidget):
             "water": batches.get(ReagentKind.WATER, "–"),
             "lambda": "–"
             if view.labeled_sensitivity is None
-            else f"{view.labeled_sensitivity:g} EU/ml",
+            else f"{view.labeled_sensitivity:g} EU/mL",
             "operator": view.operator_name,
             "started": _clock(view.started_at),
         }

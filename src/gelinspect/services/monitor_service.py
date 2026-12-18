@@ -250,7 +250,7 @@ class ExperimentView:
         created_at: 创建时间。
         started_at: 开始孵育的时间，从未开始时为 None。
         reagent_batches: 三种试剂的批号。
-        labeled_sensitivity: 标示灵敏度 λ（EU/ml）。
+        labeled_sensitivity: 标示灵敏度 λ（EU/mL）。
         tubes: 全部试管，按管号升序。
         rows: 有样品的排，按排号升序。
         pending_review: 待复核的管号。

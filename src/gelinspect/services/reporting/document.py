@@ -72,7 +72,7 @@ class ExperimentSection:
         labeled_sensitivity: 标示灵敏度 λ（EU/mL）。
         lal_batch: 鲎试剂批号。
         endotoxin_batch: 内毒素批号。
-        water_batch: 检测用水批号。
+        water_batch: 检查用水批号。
         mvd: 最大有效稀释倍数（录入项，未录入为 None）。
         endotoxin_limit: 内毒素限值（录入项，未录入为 None）。
         rows: 结果表，按管号升序。

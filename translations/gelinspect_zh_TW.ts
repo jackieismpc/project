@@ -1252,8 +1252,8 @@
         <translation>內毒素批號</translation>
     </message>
     <message>
-        <source>检测用水批号</source>
-        <translation>檢測用水批號</translation>
+        <source>检查用水批号</source>
+        <translation>檢查用水批號</translation>
     </message>
     <message>
         <source>标示灵敏度 λ（EU/mL）</source>
@@ -1748,8 +1748,8 @@
         <translation>鱟試劑批號</translation>
     </message>
     <message>
-        <source>检测用水批号</source>
-        <translation>檢測用水批號</translation>
+        <source>检查用水批号</source>
+        <translation>檢查用水批號</translation>
     </message>
     <message>
         <source>内毒素批号</source>
@@ -1764,8 +1764,8 @@
         <translation>全部鱟試劑批號</translation>
     </message>
     <message>
-        <source>全部检测用水批号</source>
-        <translation>全部檢測用水批號</translation>
+        <source>全部检查用水批号</source>
+        <translation>全部檢查用水批號</translation>
     </message>
     <message>
         <source>全部内毒素批号</source>
@@ -1780,8 +1780,8 @@
         <translation>開啟所選實驗</translation>
     </message>
     <message>
-        <source>实验类型</source>
-        <translation>實驗類型</translation>
+        <source>试验类型</source>
+        <translation>試驗類型</translation>
     </message>
     <message>
         <source>打开所选报告</source>
@@ -2605,8 +2605,8 @@
         <translation>試管數量應與已選管位一致，且樣品名稱不可空白</translation>
     </message>
     <message>
-        <source>实验类型</source>
-        <translation>實驗類型</translation>
+        <source>试验类型</source>
+        <translation>試驗類型</translation>
     </message>
     <message>
         <source>启动失败，实验仍为就绪，可以重试</source>
@@ -3657,8 +3657,8 @@
         <translation>內毒素批號</translation>
     </message>
     <message>
-        <source>检测用水批号</source>
-        <translation>檢測用水批號</translation>
+        <source>检查用水批号</source>
+        <translation>檢查用水批號</translation>
     </message>
     <message>
         <source>样品批号</source>
@@ -5141,8 +5141,8 @@
         <translation>範本名稱</translation>
     </message>
     <message>
-        <source>实验类型</source>
-        <translation>實驗類型</translation>
+        <source>试验类型</source>
+        <translation>試驗類型</translation>
     </message>
     <message>
         <source>孵育时间（分钟）</source>
@@ -5398,8 +5398,8 @@
         <translation>{no} 號管</translation>
     </message>
     <message>
-        <source> · 外加内毒素 {v} EU/ml</source>
-        <translation> · 外加內毒素 {v} EU/ml</translation>
+        <source> · 外加内毒素 {v} EU/mL</source>
+        <translation> · 外加內毒素 {v} EU/mL</translation>
     </message>
     <message>
         <source>面积变化率 ΔA</source>

@@ -1252,7 +1252,7 @@
         <translation>Endotoxin standard lot</translation>
     </message>
     <message>
-        <source>检测用水批号</source>
+        <source>检查用水批号</source>
         <translation>BET water lot</translation>
     </message>
     <message>
@@ -1760,7 +1760,7 @@
         <translation>LAL Batch</translation>
     </message>
     <message>
-        <source>检测用水批号</source>
+        <source>检查用水批号</source>
         <translation>Water Batch</translation>
     </message>
     <message>
@@ -1776,7 +1776,7 @@
         <translation>All LAL batches</translation>
     </message>
     <message>
-        <source>全部检测用水批号</source>
+        <source>全部检查用水批号</source>
         <translation>All water batches</translation>
     </message>
     <message>
@@ -1800,7 +1800,7 @@
         <translation>Export current list…</translation>
     </message>
     <message>
-        <source>实验类型</source>
+        <source>试验类型</source>
         <translation>Test type</translation>
     </message>
     <message>
@@ -2605,7 +2605,7 @@
         <translation>Tube count must match the selected positions, and sample names cannot be empty</translation>
     </message>
     <message>
-        <source>实验类型</source>
+        <source>试验类型</source>
         <translation>Experiment type</translation>
     </message>
     <message>
@@ -3657,7 +3657,7 @@
         <translation>Endotoxin standard lot</translation>
     </message>
     <message>
-        <source>检测用水批号</source>
+        <source>检查用水批号</source>
         <translation>BET water lot</translation>
     </message>
     <message>
@@ -5141,7 +5141,7 @@ Correct the configuration file and restart the application.</translation>
         <translation>Template name</translation>
     </message>
     <message>
-        <source>实验类型</source>
+        <source>试验类型</source>
         <translation>Experiment type</translation>
     </message>
     <message>
@@ -5398,8 +5398,8 @@ Correct the configuration file and restart the application.</translation>
         <translation>Tube {no}</translation>
     </message>
     <message>
-        <source> · 外加内毒素 {v} EU/ml</source>
-        <translation> · spiked endotoxin {v} EU/ml</translation>
+        <source> · 外加内毒素 {v} EU/mL</source>
+        <translation> · spiked endotoxin {v} EU/mL</translation>
     </message>
     <message>
         <source>面积变化率 ΔA</source>

@@ -322,7 +322,7 @@ class TemplateEditorDialog(QDialog):
         self.setAccessibleName(title)
         self.heading.setText(title)
         self.name_label.setText(self.tr("模板名称"))
-        self.type_label.setText(self.tr("实验类型"))
+        self.type_label.setText(self.tr("试验类型"))
         self.incubation_label.setText(self.tr("孵育时间（分钟）"))
         self.temperature_label.setText(self.tr("目标温度（℃）"))
         for index, kind in enumerate(ExperimentType):

@@ -77,7 +77,7 @@ SOURCES: dict[S, str] = {
     S.SENSITIVITY: str(QT_TRANSLATE_NOOP("Report", "鲎试剂灵敏度")),
     S.LAL_BATCH: str(QT_TRANSLATE_NOOP("Report", "鲎试剂批号")),
     S.ENDOTOXIN_BATCH: str(QT_TRANSLATE_NOOP("Report", "内毒素批号")),
-    S.WATER_BATCH: str(QT_TRANSLATE_NOOP("Report", "检测用水批号")),
+    S.WATER_BATCH: str(QT_TRANSLATE_NOOP("Report", "检查用水批号")),
     S.SAMPLE_BATCH: str(QT_TRANSLATE_NOOP("Report", "样品批号")),
     S.MVD: str(QT_TRANSLATE_NOOP("Report", "MVD")),
     S.ENDOTOXIN_LIMIT: str(QT_TRANSLATE_NOOP("Report", "内毒素限值")),
