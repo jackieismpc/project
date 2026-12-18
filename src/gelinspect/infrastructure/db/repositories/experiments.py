@@ -726,17 +726,20 @@ class SqlExperimentRepository(ExperimentRepository):
                 .where(ReagentBatchRow.batch_no != "")
                 .distinct()
             ).all()
-        samples = tuple(sorted(str(v) for v in sample_rows if v))
+        samples = tuple(sorted({cleaned for v in sample_rows if (cleaned := str(v or "").strip())}))
         lal: set[str] = set()
         water: set[str] = set()
         endotoxin: set[str] = set()
         for kind_str, batch_no in reagent_rows:
+            cleaned = str(batch_no or "").strip()
+            if not cleaned:
+                continue
             if kind_str == ReagentKind.LAL_REAGENT.value:
-                lal.add(str(batch_no))
+                lal.add(cleaned)
             elif kind_str == ReagentKind.WATER.value:
-                water.add(str(batch_no))
+                water.add(cleaned)
             elif kind_str == ReagentKind.ENDOTOXIN.value:
-                endotoxin.add(str(batch_no))
+                endotoxin.add(cleaned)
         return samples, tuple(sorted(lal)), tuple(sorted(water)), tuple(sorted(endotoxin))
 
     def report_list_batches(

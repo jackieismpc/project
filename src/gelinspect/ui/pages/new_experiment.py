@@ -239,11 +239,10 @@ class NewExperimentPage(QWidget):
         self.summary_line = Label("", "body")
         self.summary_line.setWordWrap(True)
         self.change_template = Button("", ButtonVariant.SECONDARY)
-        self.change_template.setProperty("role", "link")
-        self.change_template.setMinimumHeight(32)
         self.change_template.clicked.connect(self.backToTemplatesRequested)
         info.addWidget(self.summary_lab)
         info.addWidget(self.summary_line)
+        info.addSpacing(6)
         info.addWidget(self.change_template, 0, Qt.AlignmentFlag.AlignLeft)
         info.addStretch(1)
         info_box = QWidget()
@@ -1299,10 +1298,14 @@ class NewExperimentPage(QWidget):
         try:
             self._draft.sort_rows(self._sample_sort_key, reverse=self._sample_sort_reverse)
             rows = self._draft.rows
+            display_no = {
+                item.row_id: idx
+                for idx, item in enumerate(sorted(rows, key=lambda r: r.sequence_no), start=1)
+            }
             self.sample_table.set_rows(
                 [
                     [
-                        str(row.sequence_no),
+                        str(display_no[row.row_id]),
                         row.name,
                         row.batch_no,
                         _format_number(row.lambda_multiple),
@@ -1801,7 +1804,7 @@ class NewExperimentPage(QWidget):
         self.summary_table.set_rows(
             [
                 {
-                    "i": row.sequence_no,
+                    "i": idx,
                     "name": row.name,
                     "batch": row.batch_no,
                     "spike": _format_number(row.spiked_endotoxin),
@@ -1812,7 +1815,9 @@ class NewExperimentPage(QWidget):
                         else ""
                     ),
                 }
-                for row in sorted(draft.rows, key=lambda item: item.sequence_no)
+                for idx, row in enumerate(
+                    sorted(draft.rows, key=lambda item: item.sequence_no), start=1
+                )
             ]
         )
         self._render_start_state()
