@@ -175,8 +175,7 @@ class SecuritySection(_Section):
         idle_lock_minutes: 空闲多久自动锁屏，0 表示不自动锁屏。
         max_login_attempts: 连续失败多少次后锁定。
         lockout_minutes: 锁定时长。
-        key_protection: 报告签名私钥和审计链密钥的保护方式：``app``（默认，应用内置长字符串密钥，
-            支持直接拷贝完整 ``data/`` 到其他机器继续使用）、``auto``（系统凭据可用就用，
+        key_protection: 报告签名私钥和审计链密钥的保护方式：``auto``（系统凭据可用就用，
             否则用安装密钥派生的口令）、``os``（只用 Windows DPAPI 或 macOS 钥匙串，不可用就报错）、
             ``file``（只用安装密钥）。环境变量 ``GELINSPECT_KEY_PROTECTION`` 可以覆盖。
         integrity_check: 发布包启动时是否校验程序文件清单（仓库模式总是跳过）。
@@ -187,7 +186,7 @@ class SecuritySection(_Section):
     password_expiry_days: int = Field(default=0, ge=0, le=3650)
     lockout_minutes: float = Field(default=5.0, gt=0)
     max_lockouts: int = Field(default=3, ge=1, le=20)
-    key_protection: Literal["app", "auto", "os", "file"] = "app"
+    key_protection: Literal["auto", "os", "file"] = "auto"
     integrity_check: bool = True
 
 

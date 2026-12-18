@@ -12,14 +12,11 @@ import pytest
 
 from gelinspect.infrastructure.security.protectors import (
     INSTALL_SECRET_FILE,
-    AppKeyProtector,
     DpapiKeyProtector,
     FileKeyProtector,
     KeychainKeyProtector,
-    app_key_version,
     create_key_protector,
     keychain_account,
-    parse_app_key_secrets,
     protected_kind,
 )
 from gelinspect.interfaces.security import KeyProtectionError, KeyProtector
@@ -178,90 +175,3 @@ def test_auto_mode_falls_back_when_the_keychain_can_be_read_but_not_written(
     assert create_key_protector(tmp_path, "auto", runner=fake, platform="darwin").kind == "file"
     with pytest.raises(KeyProtectionError):
         create_key_protector(tmp_path, "os", runner=fake, platform="darwin")
-
-
-def test_app_protector_round_trip_version_rotation_and_tampering() -> None:
-    v1 = AppKeyProtector({"v1": "secret-one-for-test"}, "v1")
-    assert isinstance(v1, KeyProtector)
-    blob = v1.protect(SECRET)
-    assert blob.startswith(b"GIKP1:app:v1:") and SECRET not in blob
-    assert protected_kind(blob) == "app"
-    assert app_key_version(blob) == "v1"
-    assert v1.unprotect(blob) == SECRET
-    assert v1.protect(SECRET) != blob
-    assert not v1.needs_upgrade(blob)
-
-    # 轮换到 v2：旧密文仍可解密且标记为需要升级
-    v2 = AppKeyProtector({"v1": "secret-one-for-test", "v2": "secret-two-for-test"}, "v2")
-    assert v2.unprotect(blob) == SECRET
-    assert v2.needs_upgrade(blob)
-    rotated = v2.protect(SECRET)
-    assert app_key_version(rotated) == "v2"
-    assert not v2.needs_upgrade(rotated)
-
-    # 缺少旧版本或密文被篡改必须报错
-    only_v2 = AppKeyProtector({"v2": "secret-two-for-test"}, "v2")
-    with pytest.raises(KeyProtectionError, match="缺少应用密钥版本"):
-        only_v2.unprotect(blob)
-
-    wrong = AppKeyProtector({"v1": "wrong-secret"}, "v1")
-    with pytest.raises(KeyProtectionError, match="密钥不匹配"):
-        wrong.unprotect(blob)
-
-    tampered = bytearray(blob)
-    tampered[-1] ^= 0x01
-    with pytest.raises(KeyProtectionError):
-        v1.unprotect(bytes(tampered))
-
-
-def test_app_mode_is_portable_across_dirs_and_platforms_and_migrates_old(tmp_path: Path) -> None:
-    secrets_map = {"v1": "portable-secret-for-cross-machine"}
-    old_file = create_key_protector(tmp_path / "machine_a", "file", platform="win32")
-    old_blob = old_file.protect(SECRET)
-
-    machine_a = create_key_protector(
-        tmp_path / "machine_a", "app", platform="win32", app_secrets=secrets_map, app_version="v1"
-    )
-    assert machine_a.kind == "app"
-    assert machine_a.unprotect(old_blob) == SECRET
-    assert machine_a.needs_upgrade(old_blob)
-    portable_blob = machine_a.protect(SECRET)
-
-    # 拷贝到完全不同的目录与操作系统（macOS），无需 install.secret 或钥匙串即可解密
-    machine_b = create_key_protector(
-        tmp_path / "machine_b",
-        "app",
-        runner=FakeSecurity(available=False),
-        platform="darwin",
-        app_secrets=secrets_map,
-        app_version="v1",
-    )
-    assert machine_b.unprotect(portable_blob) == SECRET
-    assert not machine_b.needs_upgrade(portable_blob)
-
-    # 升级到 v2 时 MultiKeyProtector.needs_upgrade 也应返回 True
-    machine_c = create_key_protector(
-        tmp_path / "machine_c",
-        "app",
-        platform="darwin",
-        app_secrets={**secrets_map, "v2": "newer-secret"},
-        app_version="v2",
-    )
-    assert machine_c.needs_upgrade(portable_blob)
-    assert machine_c.unprotect(portable_blob) == SECRET
-
-    # app 模式未提供密钥时拒绝启动
-    with pytest.raises(KeyProtectionError, match="未配置应用信封密钥"):
-        create_key_protector(tmp_path / "empty", "app")
-
-
-def test_parse_app_key_secrets_validates_and_merges() -> None:
-    assert parse_app_key_secrets() is None
-    assert parse_app_key_secrets(secret="abc", version="v2", secrets_json='{"v1":"old"}') == (
-        "v2",
-        {"v1": "old", "v2": "abc"},
-    )
-    with pytest.raises(KeyProtectionError, match="JSON"):
-        parse_app_key_secrets(secrets_json="{bad")
-    with pytest.raises(KeyProtectionError, match="不在密钥表中"):
-        parse_app_key_secrets(version="v3", secrets_json='{"v1":"old"}')

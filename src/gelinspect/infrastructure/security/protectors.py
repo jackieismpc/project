@@ -17,10 +17,8 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
-import json
 import logging
 import os
-import re
 import secrets
 import shutil
 import subprocess
@@ -47,29 +45,9 @@ INSTALL_SECRET_FILE = "install.secret"
 KEYCHAIN_SERVICE = "GelInspect"
 """钥匙串条目的服务名。"""
 
-APP_KEY_SECRET_ENV = "GELINSPECT_KEY_ENVELOPE_SECRET"
-"""当前应用信封密钥字符串的环境变量（用于 ``app`` 模式）。"""
-
-APP_KEY_VERSION_ENV = "GELINSPECT_KEY_ENVELOPE_VERSION"
-"""当前应用信封密钥版本号的环境变量（默认 ``v1``）。"""
-
-APP_KEY_SECRETS_ENV = "GELINSPECT_KEY_ENVELOPE_SECRETS"
-"""多版本应用信封密钥表（JSON 对象 ``{"v1": "...", "v2": "..."}``），用于平滑轮换。"""
-
-DEFAULT_APP_KEY_VERSION = "v1"
-"""应用信封密钥的默认版本号。"""
-
-DEV_APP_KEY_VERSION = "dev"
-"""仓库本地开发模式下的占位版本号（正式发布包不得使用）。"""
-
-DEV_APP_KEY_SECRET = "gelinspect-repository-dev-only-not-for-release-0000000000000000"
-"""仓库本地开发模式下的占位密钥（未设置环境变量时兜底，严禁用于正式发布包）。"""
-
-_APP_VERSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
-
-ProtectionMode = Literal["app", "auto", "os", "file"]
-"""保护方式：``app`` 应用内置长字符串密钥（支持跨机器拷贝 ``data/``）；
-``auto`` 系统凭据可用就用，否则回退到安装密钥；``os`` 只用系统凭据；``file`` 只用安装密钥。"""
+ProtectionMode = Literal["auto", "os", "file"]
+"""保护方式：``auto`` 系统凭据可用就用，否则回退到安装密钥；``os`` 只用系统凭据；
+``file`` 只用安装密钥。"""
 
 CommandRunner = Callable[[Sequence[str], str | None], "CommandResult"]
 """执行外部命令的函数：参数列表和标准输入，返回结果。测试替换成假的 ``security``。"""
@@ -117,7 +95,7 @@ def protected_kind(data: bytes) -> str | None:
         data: 磁盘上的内容。
 
     Returns:
-        ``app``、``dpapi``、``keychain``、``file``；不是受保护格式（例如明文 PEM）时为 None。
+        ``dpapi``、``keychain``、``file``；不是受保护格式（例如明文 PEM）时为 None。
     """
     if not data.startswith(MAGIC):
         return None
@@ -152,152 +130,6 @@ def _aes_open(key: bytes, payload: bytes, aad: bytes) -> bytes:
         return AESGCM(key).decrypt(payload[:12], payload[12:], aad)
     except InvalidTag as exc:
         raise KeyProtectionError("无法解密：密钥不匹配或数据已被改动") from exc
-
-
-def app_key_version(data: bytes) -> str | None:
-    """读出 ``GIKP1:app:<version>:`` 数据的密钥版本号。
-
-    Args:
-        data: 磁盘上的内容。
-
-    Returns:
-        版本号；不是 ``app`` 格式或缺少版本分隔符时为 None。
-    """
-    prefix = _header("app")
-    if not data.startswith(prefix):
-        return None
-    version_bytes, sep, _ = data[len(prefix) :].partition(b":")
-    if not sep or not version_bytes:
-        return None
-    try:
-        return version_bytes.decode("ascii")
-    except UnicodeDecodeError:
-        return None
-
-
-def parse_app_key_secrets(
-    *,
-    secret: str | None = None,
-    version: str | None = None,
-    secrets_json: str | None = None,
-) -> tuple[str, dict[str, str]] | None:
-    """解析应用信封密钥配置（单密钥环境变量与可选多版本 JSON 表合并）。
-
-    Args:
-        secret: 当前生效的密钥字符串。
-        version: 当前生效的版本号（省略时为 ``v1``）。
-        secrets_json: 可选 JSON 对象 ``{"v1": "...", "v2": "..."}``，用于保留历史版本以解密旧文件。
-
-    Returns:
-        ``(active_version, secrets_map)``；若未提供任何密钥则返回 None。
-
-    Raises:
-        KeyProtectionError: JSON 格式不合法、版本号非法或生效版本不在密钥表中。
-    """
-    table: dict[str, str] = {}
-    if secrets_json and secrets_json.strip():
-        try:
-            loaded = json.loads(secrets_json)
-        except json.JSONDecodeError as exc:
-            raise KeyProtectionError(f"{APP_KEY_SECRETS_ENV} 必须是合法的 JSON 对象") from exc
-        if not isinstance(loaded, dict):
-            raise KeyProtectionError(f"{APP_KEY_SECRETS_ENV} 必须是 JSON 对象")
-        for key, value in loaded.items():
-            ver = str(key).strip()
-            val = str(value) if value is not None else ""
-            if not _APP_VERSION_RE.match(ver) or not val:
-                raise KeyProtectionError(f"{APP_KEY_SECRETS_ENV} 中的版本或密钥不合法：{ver!r}")
-            table[ver] = val
-    active = (version or "").strip() or DEFAULT_APP_KEY_VERSION
-    if secret is not None and secret.strip():
-        if not _APP_VERSION_RE.match(active):
-            raise KeyProtectionError(f"应用密钥版本号不合法：{active!r}")
-        table[active] = secret.strip()
-    if not table:
-        return None
-    if not _APP_VERSION_RE.match(active):
-        raise KeyProtectionError(f"应用密钥版本号不合法：{active!r}")
-    if active not in table:
-        raise KeyProtectionError(f"应用密钥生效版本 {active!r} 不在密钥表中")
-    return active, table
-
-
-# ---------------------------------------------------------------------- 应用信封密钥
-
-
-class AppKeyProtector:
-    """用应用级长字符串密钥派生的 KEK 加密（AES-256-GCM，scrypt 派生，支持多版本轮换）。
-
-    格式：``GIKP1:app:<version>:`` + 盐（16 字节）+ AES-GCM 密文
-    （12 字节 nonce + 密文 + 16 字节 tag）。
-    密钥本身不存放在 ``data/`` 目录中，因此整包拷贝 ``data/`` 到另一台装有同密钥构建版本的机器
-    （Windows / macOS 互通）即可直接解密校验。
-    """
-
-    kind = "app"
-
-    def __init__(self, secrets_map: Mapping[str, str], active_version: str) -> None:
-        """初始化应用密钥保护器。
-
-        Args:
-            secrets_map: 版本号到密钥字符串的映射。
-            active_version: 加密时使用的版本号（必须在 ``secrets_map`` 中）。
-
-        Raises:
-            KeyProtectionError: 版本号非法、密钥为空或生效版本不存在。
-        """
-        if not secrets_map:
-            raise KeyProtectionError("应用密钥表不能为空")
-        if not _APP_VERSION_RE.match(active_version) or active_version not in secrets_map:
-            raise KeyProtectionError(f"应用密钥生效版本无效：{active_version!r}")
-        cleaned: dict[str, str] = {}
-        for ver, value in secrets_map.items():
-            if not _APP_VERSION_RE.match(ver) or not value:
-                raise KeyProtectionError(f"应用密钥版本号或内容无效：{ver!r}")
-            cleaned[ver] = value
-        self._secrets = cleaned
-        self._active_version = active_version
-
-    @property
-    def active_version(self) -> str:
-        """当前用于加密的版本号。"""
-        return self._active_version
-
-    @staticmethod
-    def _derive(secret: str, salt: bytes) -> bytes:
-        return Scrypt(salt=salt, length=32, n=2**14, r=8, p=1).derive(secret.encode("utf-8"))
-
-    def _aad(self, version: str) -> bytes:
-        return _header(self.kind) + version.encode("ascii") + b":"
-
-    def needs_upgrade(self, data: bytes) -> bool:
-        """密文使用的应用密钥版本是否不是当前生效版本。"""
-        return app_key_version(data) != self._active_version
-
-    def protect(self, key_pem: bytes) -> bytes:
-        """用当前生效版本的应用密钥加密。"""
-        aad = self._aad(self._active_version)
-        salt = secrets.token_bytes(16)
-        key = self._derive(self._secrets[self._active_version], salt)
-        return aad + salt + _aes_seal(key, key_pem, aad)
-
-    def unprotect(self, data: bytes) -> bytes:
-        """按头里的版本号解密。"""
-        body = _split(data, self.kind)
-        version_bytes, sep, rest = body.partition(b":")
-        if not sep or not version_bytes:
-            raise KeyProtectionError("应用密钥保护数据缺少版本号，可能已损坏")
-        try:
-            version = version_bytes.decode("ascii")
-        except UnicodeDecodeError as exc:
-            raise KeyProtectionError("应用密钥版本号格式不对") from exc
-        secret = self._secrets.get(version)
-        if secret is None:
-            raise KeyProtectionError(f"无法解密：当前程序缺少应用密钥版本 {version!r}")
-        if len(rest) < 16:
-            raise KeyProtectionError("受保护的数据太短，可能已损坏")
-        key = self._derive(secret, rest[:16])
-        return _aes_open(key, rest[16:], self._aad(version))
 
 
 # ---------------------------------------------------------------------- 安装密钥
@@ -665,7 +497,7 @@ class MultiKeyProtector:
         return reader.unprotect(data)
 
     def needs_upgrade(self, data: bytes) -> bool:
-        """文件是否用的不是首选方式或首选方式的最新版本（可以重新保护）。
+        """文件是否用的不是首选方式（可以重新保护）。
 
         Args:
             data: 磁盘上的内容。
@@ -673,38 +505,29 @@ class MultiKeyProtector:
         Returns:
             需要重新保护时为 True。
         """
-        if protected_kind(data) != self.kind:
-            return True
-        check = getattr(self._primary, "needs_upgrade", None)
-        return bool(check(data)) if callable(check) else False
+        return protected_kind(data) != self.kind
 
 
 def create_key_protector(
     keys_dir: Path,
-    mode: ProtectionMode = "app",
+    mode: ProtectionMode = "auto",
     *,
     runner: CommandRunner | None = None,
     platform: str | None = None,
-    app_secrets: Mapping[str, str] | None = None,
-    app_version: str | None = None,
 ) -> MultiKeyProtector:
     """按平台和配置选择密钥保护方式。
 
     Args:
         keys_dir: 密钥目录（安装密钥放在这里；钥匙串账户名由它派生）。
-        mode: ``app``、``auto``、``os`` 或 ``file``。
+        mode: ``auto``、``os`` 或 ``file``。
         runner: 执行命令的函数，测试注入假的 ``security``。
         platform: 平台名（``sys.platform`` 的取值），测试注入。
-        app_secrets: 应用信封密钥表（版本到密钥字符串），``app`` 模式必需；
-            其他模式下提供时也会注册为解密器，便于从 ``app`` 切换回其他模式。
-        app_version: ``app`` 模式的生效版本号（省略且 ``app_secrets`` 仅一项时自动取该项）。
 
     Returns:
-        组合后的保护器：加密用选中的方式，解密支持全部已注册方式。
+        组合后的保护器：加密用选中的方式，解密支持全部方式。
 
     Raises:
-        KeyProtectionError: ``mode`` 为 ``app`` 但未提供密钥，
-            或 ``mode`` 为 ``os`` 而系统凭据不可用。
+        KeyProtectionError: ``mode`` 为 ``os`` 而系统凭据不可用。
     """
     current = platform or sys.platform
     file_protector = FileKeyProtector(keys_dir / INSTALL_SECRET_FILE)
@@ -715,24 +538,8 @@ def create_key_protector(
         keychain.kind: keychain,
         dpapi.kind: dpapi,
     }
-    app_protector: AppKeyProtector | None = None
-    if app_secrets:
-        resolved_version = app_version
-        if not resolved_version:
-            if len(app_secrets) == 1:
-                resolved_version = next(iter(app_secrets))
-            else:
-                raise KeyProtectionError("提供了多个应用密钥版本，但未指定生效版本")
-        app_protector = AppKeyProtector(app_secrets, resolved_version)
-        readers[app_protector.kind] = app_protector
     primary: KeyProtector = file_protector
-    if mode == "app":
-        if app_protector is None:
-            raise KeyProtectionError(
-                "配置要求用应用密钥保护（security.key_protection: app），但未配置应用信封密钥"
-            )
-        primary = app_protector
-    elif mode != "file":
+    if mode != "file":
         system: KeyProtector | None = None
         if current == "win32":
             system = dpapi

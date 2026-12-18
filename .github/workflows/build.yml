@@ -22,7 +22,7 @@ jobs:
     env:
       UV_PYTHON: "3.11"
       QT_QPA_PLATFORM: offscreen
-      # CI 冒烟测试不依赖系统钥匙串；安装后的真实运行默认 app（跨机应用信封密钥）。
+      # CI 机器上不往系统钥匙串写条目；安装后的真实运行默认 auto（DPAPI / 钥匙串）。
       GELINSPECT_KEY_PROTECTION: file
     steps:
       - uses: actions/checkout@v4
@@ -44,10 +44,6 @@ jobs:
 
       - name: 构建
         shell: bash
-        env:
-          GELINSPECT_KEY_ENVELOPE_SECRET: ${{ secrets.GELINSPECT_KEY_ENVELOPE_SECRET }}
-          GELINSPECT_KEY_ENVELOPE_VERSION: ${{ secrets.GELINSPECT_KEY_ENVELOPE_VERSION }}
-          GELINSPECT_KEY_ENVELOPE_SECRETS: ${{ secrets.GELINSPECT_KEY_ENVELOPE_SECRETS }}
         run: uv run python scripts/build.py
 
       - name: 冒烟测试（Windows）
