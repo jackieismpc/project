@@ -266,7 +266,7 @@ class LoginPage(_AuthFrame):
         self._mode = LoginMode.LOGIN
         self._locked_user_label = ""
         self._error_factory: ErrorFactory | None = None
-        self._lock_remaining = 0
+        self._lockouts: dict[str, int] = {}
         self._account_rows: list[_AccountRow] = []
         self._account_card: Card | None = None
 
@@ -297,6 +297,7 @@ class LoginPage(_AuthFrame):
         self.submit_button.clicked.connect(self._submit)
         self.password.returnPressed.connect(self._submit)
         self.username.returnPressed.connect(self.password.setFocus)
+        self.username.textChanged.connect(self._on_username_changed)
         self.logout_button.clicked.connect(self.logoutRequested)
         self.retranslate()
 
@@ -406,45 +407,81 @@ class LoginPage(_AuthFrame):
         self.error_label.setVisible(False)
         self.error_label.setText("")
 
-    def start_lockout(self, seconds: int) -> None:
-        """锁定期间禁用输入并显示倒计时。
+    def start_lockout(self, seconds: int, *, username: str | None = None) -> None:
+        """针对指定账号（默认当前用户名）在锁定期间禁用密码与提交并显示倒计时。
+
+        登录模式下用户名输入框与账号快捷填入保持可用，允许直接切换其他账号登录。
 
         Args:
             seconds: 锁定秒数。
+            username: 被锁定的登录名；省略时取当前用户名输入框内容。
         """
-        self._lock_remaining = max(0, seconds)
-        self._set_inputs_enabled(self._lock_remaining == 0)
-        if self._lock_remaining > 0:
-            self._countdown.start()
+        key = self._lockout_key(username)
+        remaining = max(0, seconds)
+        if remaining > 0:
+            self._lockouts[key] = remaining
+            if not self._countdown.isActive():
+                self._countdown.start()
+        else:
+            self._lockouts.pop(key, None)
+            if not self._lockouts:
+                self._countdown.stop()
+        current_remaining = self._current_lock_remaining()
+        self._set_inputs_enabled(current_remaining == 0)
+        if current_remaining > 0:
             self._render_error()
 
-    def is_locked_out(self) -> bool:
-        """是否正处于失败次数过多的锁定倒计时中。
+    def is_locked_out(self, username: str | None = None) -> bool:
+        """指定账号（默认当前用户名）是否正处于失败次数过多的锁定倒计时中。
+
+        Args:
+            username: 要检查的登录名；省略时检查当前用户名输入框内容。
 
         Returns:
             锁定中为 True。
         """
-        return self._lock_remaining > 0
+        return self._lock_remaining_for(username) > 0
 
     def reset(self) -> None:
-        """清空密码和错误（退出登录后回到登录页时调用）。"""
+        """清空密码、错误和各账号倒计时（退出登录后回到登录页时调用）。"""
         self.password.clear()
         self.clear_error()
         self._countdown.stop()
-        self._lock_remaining = 0
+        self._lockouts.clear()
         self._set_inputs_enabled(True)
 
     # ------------------------------------------------------------------ 内部
 
-    def _fill(self, account: DemoAccount) -> None:
-        if self._lock_remaining > 0:
+    def _lockout_key(self, username: str | None = None) -> str:
+        raw = self.username.text() if username is None else username
+        return raw.strip()
+
+    def _lock_remaining_for(self, username: str | None = None) -> int:
+        return self._lockouts.get(self._lockout_key(username), 0)
+
+    def _current_lock_remaining(self) -> int:
+        return self._lock_remaining_for(None)
+
+    def _on_username_changed(self) -> None:
+        if self._mode is not LoginMode.LOGIN:
             return
+        remaining = self._current_lock_remaining()
+        self._set_inputs_enabled(remaining == 0)
+        if remaining > 0:
+            self._render_error()
+        else:
+            self.clear_error()
+
+    def _fill(self, account: DemoAccount) -> None:
         self.username.setText(account.username)
+        if self._current_lock_remaining() > 0:
+            self.password.clear()
+            return
         self.password.setText(account.password)
         self.submit_button.setFocus()
 
     def _submit(self) -> None:
-        if self._lock_remaining > 0:
+        if self._current_lock_remaining() > 0:
             return
         name = self.username.text().strip()
         if self._mode is LoginMode.LOGIN and not name:
@@ -458,22 +495,32 @@ class LoginPage(_AuthFrame):
         self.submitted.emit(name, self.password.text())
 
     def _tick(self) -> None:
-        self._lock_remaining -= 1
-        if self._lock_remaining <= 0:
+        current_key = self._lockout_key()
+        was_locked = current_key in self._lockouts
+        for key in list(self._lockouts):
+            remaining = self._lockouts[key] - 1
+            if remaining <= 0:
+                del self._lockouts[key]
+            else:
+                self._lockouts[key] = remaining
+        if not self._lockouts:
             self._countdown.stop()
-            self._lock_remaining = 0
+        if was_locked and current_key not in self._lockouts:
             self._set_inputs_enabled(True)
             self.clear_error()
             return
-        self._render_error()
+        if current_key in self._lockouts:
+            self._render_error()
 
     def _set_inputs_enabled(self, enabled: bool) -> None:
-        for widget in (self.username, self.password, self.submit_button):
+        self.username.setEnabled(True)
+        for widget in (self.password, self.submit_button):
             widget.setEnabled(enabled)
 
     def _render_error(self) -> None:
-        if self._lock_remaining > 0:
-            minutes, seconds = divmod(self._lock_remaining, 60)
+        remaining = self._current_lock_remaining()
+        if remaining > 0:
+            minutes, seconds = divmod(remaining, 60)
             text = self.tr("失败次数过多，已暂时锁定，{time} 后可再试").format(
                 time=f"{minutes:02d}:{seconds:02d}"
             )

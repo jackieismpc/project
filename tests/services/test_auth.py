@@ -18,6 +18,7 @@ from gelinspect.interfaces.storage import AuditQuery, PageRequest
 from gelinspect.services.auth import (
     AccountDisabledError,
     AccountLockedError,
+    AccountPermanentlyLockedError,
     AuthService,
     InvalidCredentialsError,
     LoginPolicy,
@@ -814,3 +815,46 @@ def test_confirm_password_transparent_rehash_preserves_password_changed_at_and_a
     assert after.password_changed_at == original_changed_at
     assert after.user.auth_version == before.user.auth_version
     assert verified.auth_version == before.user.auth_version
+
+
+def test_login_and_signing_lockouts_are_isolated_per_user(database: Database) -> None:
+    """单个用户的登录锁定（临时/永久）和签署锁定互不影响其他用户。"""
+    now = [datetime(2026, 12, 19, 10, 0, tzinfo=UTC)]
+    policy = LoginPolicy(max_attempts=2, lockout_s=120.0, max_lockouts=2)
+    service = AuthService(database, Argon2Hasher(), policy=policy, clock=lambda: now[0])
+
+    # 1. analyst 触发临时登录锁定后，admin 仍可正常登录
+    with pytest.raises(InvalidCredentialsError):
+        service.login("analyst", "Wrong@1")
+    with pytest.raises(AccountLockedError):
+        service.login("analyst", "Wrong@2")
+    admin_session = service.login("admin", "Gel@1234")
+    assert admin_session.user.username == "admin"
+
+    # 2. analyst 触发永久登录锁定后，admin 仍可正常登录
+    now[0] += timedelta(seconds=121)
+    with pytest.raises(InvalidCredentialsError):
+        service.login("analyst", "Wrong@3")
+    with pytest.raises(AccountPermanentlyLockedError):
+        service.login("analyst", "Wrong@4")
+    assert service.login("admin", "Gel@1234").user.username == "admin"
+
+    # 3. 解除 analyst 锁定后测试签署锁定隔离：analyst 签署锁定不影响 admin 签署确认
+    from gelinspect.services.user_service import UserService
+
+    analyst = database.users.get_by_username("analyst")
+    assert analyst is not None
+    UserService(service, database, clock=lambda: now[0]).unlock_user(admin_session, analyst.user_id)
+    analyst_session = service.login("analyst", "Gel@1234")
+    with pytest.raises(InvalidCredentialsError):
+        service.confirm_password(analyst_session, "Wrong@1", purpose="签署")
+    with pytest.raises(SigningLockedError):
+        service.confirm_password(analyst_session, "Wrong@2", purpose="签署")
+
+    # admin 的签署确认完全不受 analyst 签署锁定影响
+    verified_admin = service.confirm_password(admin_session, "Gel@1234", purpose="签署")
+    assert verified_admin.username == "admin"
+    admin_creds = database.users.get_credentials("admin")
+    assert admin_creds is not None
+    assert admin_creds.sign_failed_attempts == 0
+    assert admin_creds.sign_locked_until is None

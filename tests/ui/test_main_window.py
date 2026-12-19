@@ -148,6 +148,65 @@ def test_lockout_disables_the_form_with_a_countdown(
         context.close()
 
 
+def test_lockout_on_one_account_does_not_block_other_users_on_login_page(
+    qapp: QApplication, tmp_path: Path, language: LanguageManager
+) -> None:
+    """登录页某账号触发锁定后，用户名框与快捷填入仍可用，可直接切换其他账号登录。"""
+    config = make_config(tmp_path, security={"max_login_attempts": 2, "lockout_minutes": 2})
+    context = build_app_context(parse_config(config))
+    win = MainWindow(
+        context.services(),
+        language,
+        shell_settings=MemoryShellSettings(),
+        animations_enabled=False,
+        idle_timeout_s=0,
+    )
+    win.show()
+    try:
+        page = win.login_page
+        for _ in range(2):
+            page.username.setText("analyst")
+            page.password.setText("bad-password")
+            page.submit_button.click()
+        settle(qapp)
+
+        assert page.is_locked_out()
+        assert page.is_locked_out("analyst")
+        assert not page.is_locked_out("admin")
+        # 用户名框保持可编辑，密码与登录按钮仅对当前被锁定账号禁用
+        assert page.username.isEnabled()
+        assert not page.password.isEnabled()
+        assert not page.submit_button.isEnabled()
+
+        # 切换到其他用户名后立即可输入密码并解除按钮禁用
+        page.username.setText("admin")
+        settle(qapp)
+        assert not page.is_locked_out()
+        assert page.password.isEnabled()
+        assert page.submit_button.isEnabled()
+        assert not page.error_label.isVisible()
+
+        # 切回被锁定账号后仍显示倒计时并保持密码/提交禁用
+        page.username.setText("analyst")
+        settle(qapp)
+        assert page.is_locked_out()
+        assert not page.password.isEnabled()
+        assert not page.submit_button.isEnabled()
+
+        # 切换到 admin 并成功登录
+        page.username.setText("admin")
+        page.password.setText(DEMO_PASSWORDS["admin"])
+        page.submit_button.click()
+        settle(qapp)
+        assert screen_of(win) is Screen.SHELL
+        assert win.session is not None
+        assert win.session.user.username == "admin"
+    finally:
+        win.bridge.close()
+        win.close()
+        context.close()
+
+
 def test_lock_policy_comes_from_the_config(tmp_path: Path) -> None:
     config = parse_config(make_config(tmp_path, security={"max_login_attempts": 7}))
     context = build_app_context(config)
