@@ -331,7 +331,7 @@ class DashboardPage(QWidget):
         return [
             Column("id", self.tr("实验"), mono=True),
             Column("type", self.tr("类型")),
-            Column("tubes", self.tr("试管"), mono=True, align_right=True),
+            Column("tubes", self.tr("试管"), mono=True),
             Column("result", self.tr("结果")),
             Column("state", self.tr("状态")),
             Column("completed", self.tr("完成时间"), mono=True),

@@ -273,7 +273,7 @@ class ReportSection(_Section):
 
     copyright_holder: str = Field(default=CLIENT_COMPANY, min_length=1, max_length=120)
     certificate_common_name: str = Field(
-        default="GelInspect Report Signing", min_length=1, max_length=64
+        default="凝胶智检系统电子签名", min_length=1, max_length=64
     )
     certificate_organization: str = Field(default="GelInspect", min_length=1, max_length=64)
     certificate_valid_days: int = Field(default=3650, ge=30, le=36500)

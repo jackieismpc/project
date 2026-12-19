@@ -3880,6 +3880,18 @@
         <translation>已取消簽署，報告退回未簽署狀態</translation>
     </message>
     <message>
+        <source>导出签名证书</source>
+        <translation>匯出簽章憑證</translation>
+    </message>
+    <message>
+        <source>证书文件 (*.cer *.crt *.pem)</source>
+        <translation>憑證檔案 (*.cer *.crt *.pem)</translation>
+    </message>
+    <message>
+        <source>签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。</source>
+        <translation>簽章憑證已匯出。如需在 WPS / Adobe 中顯示“簽章有效”，請在閱讀器的“受信任憑證清單”（或雙擊安裝至本機受信任的根憑證授權單位）中匯入此憑證；亦可直接在本軟體“實驗記錄 → 驗證外部 PDF”中驗簽。</translation>
+    </message>
+    <message>
         <source>返回实验记录</source>
         <translation>返回實驗紀錄</translation>
     </message>
@@ -3916,8 +3928,20 @@
         <translation>重新驗章</translation>
     </message>
     <message>
+        <source>外部阅读器（如 WPS）首次打开需导入一次签名证书，才能显示绿色“签名有效”；也可直接在本软件内验签。</source>
+        <translation>外部閱讀器（如 WPS）首次開啟需匯入一次簽章憑證，才能顯示綠色“簽章有效”；亦可直接在本軟體內驗簽。</translation>
+    </message>
+    <message>
+        <source>点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。</source>
+        <translation>點選下方“匯出簽章憑證…”儲存憑證，並在閱讀器的受信任憑證中匯入即可。</translation>
+    </message>
+    <message>
         <source>签署和导出</source>
         <translation>簽署和匯出</translation>
+    </message>
+    <message>
+        <source>导出签名证书…</source>
+        <translation>匯出簽章憑證…</translation>
     </message>
     <message>
         <source>查看实验数据</source>

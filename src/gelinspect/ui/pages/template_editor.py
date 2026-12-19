@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gelinspect.domain.enums import ExperimentType, TubeRole
+from gelinspect.domain.enums import VISIBLE_EXPERIMENT_TYPES, ExperimentType, TubeRole
 from gelinspect.domain.plate import TUBE_COUNT
 from gelinspect.domain.templates import ExperimentTemplate
 from gelinspect.interfaces.storage import StorageBusyError
@@ -112,9 +112,12 @@ class TemplateEditorDialog(QDialog):
         self.type_label = Label("", "lab")
         self.type_box = QComboBox()
         self.type_box.setMinimumHeight(44)
-        for kind in ExperimentType:
+        for kind in VISIBLE_EXPERIMENT_TYPES:
             self.type_box.addItem("", kind.value)
-        self.type_box.setCurrentIndex(self.type_box.findData(draft.experiment_type.value))
+        type_index = self.type_box.findData(draft.experiment_type.value)
+        if type_index < 0:
+            type_index = max(self.type_box.findData(ExperimentType.LIMIT.value), 0)
+        self.type_box.setCurrentIndex(type_index)
         type_col.addWidget(self.type_label)
         type_col.addWidget(self.type_box)
         form.addLayout(name_col, 2)
@@ -325,7 +328,7 @@ class TemplateEditorDialog(QDialog):
         self.type_label.setText(self.tr("试验类型"))
         self.incubation_label.setText(self.tr("孵育时间（分钟）"))
         self.temperature_label.setText(self.tr("目标温度（℃）"))
-        for index, kind in enumerate(ExperimentType):
+        for index, kind in enumerate(VISIBLE_EXPERIMENT_TYPES):
             self.type_box.setItemText(index, experiment_type_label(kind))
         self.table.set_columns(self._columns())
         for r in range(self.table.rowCount()):

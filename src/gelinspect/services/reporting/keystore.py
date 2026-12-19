@@ -121,7 +121,7 @@ def certificate_fingerprint(certificate: x509.Certificate) -> str:
 
 
 def certificate_subject(certificate: x509.Certificate) -> str:
-    """证书主题的可读文字，例如 ``GelInspect Report Signing (GelInspect)``。
+    """证书主题的可读文字，例如 ``凝胶智检系统电子签名 (GelInspect)``。
 
     Args:
         certificate: 证书。

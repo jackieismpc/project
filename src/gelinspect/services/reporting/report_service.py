@@ -29,6 +29,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Protocol
 
 import numpy as np
+from cryptography.hazmat.primitives import serialization
 from numpy.typing import NDArray
 from pyhanko.pdf_utils.reader import PdfFileReader
 from PySide6.QtGui import QImage, QPagedPaintDevice, QPaintEngine
@@ -1183,6 +1184,49 @@ class ReportService:
                 action=AuditAction.REPORT_EXPORTED,
                 detail=f"导出未签署报告 {experiment_id} → {destination.name}（{pages} 页）",
                 experiment_id=experiment_id,
+            )
+        )
+        return destination
+
+    def export_signing_certificate(self, session: Session | None, destination: Path) -> Path:
+        """导出本机报告签名公钥证书（不含私钥），供 WPS / Adobe 等阅读器导入信任。
+
+        Args:
+            session: 调用者的会话，需要 ``report_view`` 权限。
+            destination: 目标证书文件路径（``.pem`` 写 PEM，``.cer``/``.crt`` 等写 DER）。
+
+        Returns:
+            写出的文件路径。
+
+        Raises:
+            PermissionDeniedError: 没有权限。
+            ServiceError: 证书不可用或写入失败（``EXPORT_FAILED``）。
+        """
+        user = self._auth.authorize(session, Permission.REPORT_VIEW)
+        try:
+            certificate = self._keystore.trusted_certificate()
+            if certificate is None:
+                certificate = self._keystore.load_or_create().certificate
+        except KeyStoreError as exc:
+            raise ServiceError(
+                f"无法读取或生成签名证书：{exc}",
+                ServiceErrorCode.EXPORT_FAILED,
+                reason=str(exc),
+            ) from exc
+        encoding = (
+            serialization.Encoding.PEM
+            if destination.suffix.lower() == ".pem"
+            else serialization.Encoding.DER
+        )
+        data = certificate.public_bytes(encoding)
+        self._write_file_atomically(destination, data)
+        self._audit_best_effort(
+            AuditEvent(
+                occurred_at=self._clock(),
+                actor=user.username,
+                actor_role=user.role,
+                action=AuditAction.DATA_EXPORTED,
+                detail=f"导出签名证书：{destination.name}",
             )
         )
         return destination

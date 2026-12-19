@@ -23,6 +23,15 @@ class ExperimentType(StrEnum):
     """通用检测：每支管按凝固状态直接给出阴阳性，没有试验级的判定规则。"""
 
 
+VISIBLE_EXPERIMENT_TYPES: tuple[ExperimentType, ...] = (
+    ExperimentType.SENSITIVITY_CONFIRMATION,
+    ExperimentType.INTERFERENCE,
+    ExperimentType.SEMI_QUANTITATIVE,
+    ExperimentType.LIMIT,
+)
+"""界面中展示与可选的试验类型（保留 ``GENERAL`` 仅用于兼容旧库反序列化）。"""
+
+
 class TubeRole(StrEnum):
     """模板中一支试管的用途。"""
 

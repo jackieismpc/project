@@ -6,7 +6,7 @@ from datetime import date
 
 from PySide6.QtCore import QDate, QEvent, QObject, QTimer
 from PySide6.QtGui import QFont, QMouseEvent
-from PySide6.QtWidgets import QDateEdit, QWidget
+from PySide6.QtWidgets import QCalendarWidget, QDateEdit, QWidget
 
 _EMPTY = QDate(2000, 1, 1)
 """代表“没有填”的日期：显示为空白。"""
@@ -36,8 +36,8 @@ class OptionalDateEdit(QDateEdit):
         calendar = self.calendarWidget()
         if calendar is not None:
             calendar.installEventFilter(self)
-            today = QDate.currentDate()
-            calendar.setCurrentPage(today.year(), today.month())
+            calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
+            self._sync_calendar_to_today()
 
     def value(self) -> date | None:
         """当前填的日期。
@@ -55,6 +55,8 @@ class OptionalDateEdit(QDateEdit):
             value: 日期，None 表示清空。
         """
         self.setDate(_EMPTY if value is None else QDate(value.year, value.month, value.day))
+        if value is None:
+            self._sync_calendar_to_today()
 
     def _sync_calendar_to_today(self) -> None:
         """输入框留空时，把日历弹窗定位并高亮到当前日期（不改变输入框的空值状态）。"""

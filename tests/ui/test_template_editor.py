@@ -2,7 +2,7 @@
 
 from pytestqt.qtbot import QtBot
 
-from gelinspect.domain.enums import ExperimentType
+from gelinspect.domain.enums import VISIBLE_EXPERIMENT_TYPES, ExperimentType
 from gelinspect.services.template_service import (
     TemplateDraft,
     TemplateItemInput,
@@ -35,3 +35,23 @@ def test_sparse_tube_numbers_survive_edit_delete_and_add(qtbot: QtBot) -> None:
     result = dialog.draft()
     assert result.tube_numbers == (25, 26)
     assert [dialog.table.cell_text(row, COL_NO) for row in range(2)] == ["25", "26"]
+
+
+def test_type_box_excludes_general_and_falls_back_for_legacy_draft(qtbot: QtBot) -> None:
+    legacy = TemplateDraft(
+        "旧通用模板",
+        ExperimentType.GENERAL,
+        (TemplateItemInput("样品"),),
+    )
+    dialog = TemplateEditorDialog(
+        lambda draft: build_template_config("test-template", draft),
+        initial=legacy,
+        editing=True,
+    )
+    qtbot.addWidget(dialog)
+
+    options = [dialog.type_box.itemData(i) for i in range(dialog.type_box.count())]
+    assert options == [kind.value for kind in VISIBLE_EXPERIMENT_TYPES]
+    assert ExperimentType.GENERAL.value not in options
+    assert dialog.type_box.currentIndex() >= 0
+    assert dialog.draft().experiment_type is ExperimentType.LIMIT

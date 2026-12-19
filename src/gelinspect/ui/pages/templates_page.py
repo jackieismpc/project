@@ -128,7 +128,7 @@ class TemplatesPage(QWidget):
         return [
             Column("name", self.tr("名称")),
             Column("type", self.tr("类型")),
-            Column("count", self.tr("管数"), mono=True, align_right=True),
+            Column("count", self.tr("管数"), mono=True),
             Column("created_by", self.tr("创建人")),
             Column("created_at", self.tr("创建时间"), mono=True),
         ]

@@ -102,6 +102,41 @@ QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDate
 QTextEdit, QPlainTextEdit { padding: 8px 10px; }
 QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QDateEdit:focus { border: 2px solid $primary; }
 
+QCalendarWidget {
+    background: $surface; border: 1px solid $border; border-radius: ${card}px;
+}
+QCalendarWidget QWidget { alternate-background-color: $surface_alt; }
+QCalendarWidget QWidget#qt_calendar_navigationbar {
+    background: $surface_alt; border-bottom: 1px solid $border; padding: 4px 6px; min-height: 36px;
+}
+QCalendarWidget QToolButton {
+    color: $ink; background: transparent; border: 1px solid transparent;
+    border-radius: ${button}px; padding: 4px 8px; min-height: 28px; font-weight: 600;
+}
+QCalendarWidget QToolButton:hover { background: $primary_soft; color: $primary_hover; }
+QCalendarWidget QToolButton:pressed { background: $primary_tint; }
+QCalendarWidget QToolButton#qt_calendar_prevmonth,
+QCalendarWidget QToolButton#qt_calendar_nextmonth { min-width: 28px; padding: 4px; }
+QCalendarWidget QToolButton::menu-indicator { image: none; width: 0; }
+QCalendarWidget QSpinBox {
+    background: $input_bg; color: $ink; border: 1px solid $border_strong;
+    border-radius: ${button}px; padding: 2px 6px; min-height: 26px;
+    selection-background-color: $primary; selection-color: $on_accent;
+}
+QCalendarWidget QSpinBox::up-button, QCalendarWidget QSpinBox::down-button { width: 16px; }
+QCalendarWidget QLineEdit { min-height: 0; padding: 0; border: 0; background: transparent; }
+QCalendarWidget QAbstractItemView:enabled {
+    background: $surface; color: $ink; outline: 0; border: 0;
+    selection-background-color: $primary; selection-color: $on_accent;
+}
+QCalendarWidget QAbstractItemView:disabled { color: $ink_muted; }
+QCalendarWidget QAbstractItemView::item:hover {
+    background: $primary_soft; color: $primary_hover; border-radius: ${button}px;
+}
+QCalendarWidget QAbstractItemView::item:selected {
+    background: $primary; color: $on_accent; border-radius: ${button}px;
+}
+
 QTableView {
     background: $surface; border: 0; outline: 0; gridline-color: $border_soft;
     selection-background-color: $primary_soft; selection-color: $ink;

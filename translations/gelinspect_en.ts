@@ -3880,6 +3880,18 @@
         <translation>Signature cancelled; report reverted to unsigned state</translation>
     </message>
     <message>
+        <source>导出签名证书</source>
+        <translation>Export Signing Certificate</translation>
+    </message>
+    <message>
+        <source>证书文件 (*.cer *.crt *.pem)</source>
+        <translation>Certificate Files (*.cer *.crt *.pem)</translation>
+    </message>
+    <message>
+        <source>签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。</source>
+        <translation>Signing certificate exported. To show a valid signature in WPS or Adobe Reader, import this certificate into the reader's trusted certificate list (or install it into the local Trusted Root Certification Authorities store). You can also verify signed PDFs directly via Experiment Records → Verify External PDF.</translation>
+    </message>
+    <message>
         <source>返回实验记录</source>
         <translation>Back to Experiment Records</translation>
     </message>
@@ -3916,8 +3928,20 @@
         <translation>Verify again</translation>
     </message>
     <message>
+        <source>外部阅读器（如 WPS）首次打开需导入一次签名证书，才能显示绿色“签名有效”；也可直接在本软件内验签。</source>
+        <translation>External readers such as WPS require importing the signing certificate once to display a green valid signature; you can also verify directly inside this software.</translation>
+    </message>
+    <message>
+        <source>点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。</source>
+        <translation>Click "Export Signing Certificate…" below to save the certificate and import it into your PDF reader's trusted certificates.</translation>
+    </message>
+    <message>
         <source>签署和导出</source>
         <translation>Sign and export</translation>
+    </message>
+    <message>
+        <source>导出签名证书…</source>
+        <translation>Export Signing Certificate…</translation>
     </message>
     <message>
         <source>查看实验数据</source>

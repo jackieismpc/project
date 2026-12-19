@@ -318,3 +318,63 @@ def test_wheel_guard_blocks_accidental_switching_and_scrolls_parent(
 
     send_wheel(tabs._bar)
     assert tabs.current() == 0
+
+
+def test_data_table_header_alignment_matches_column_config(qtbot: QtBot) -> None:
+    from PySide6.QtCore import Qt
+
+    table = DataTable(
+        [
+            Column("left_col", "左对齐"),
+            Column("right_col", "右对齐", align_right=True),
+        ]
+    )
+    qtbot.addWidget(table)
+    assert table.model.headerData(
+        0, Qt.Orientation.Horizontal, Qt.ItemDataRole.TextAlignmentRole
+    ) == int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    assert table.model.headerData(
+        1, Qt.Orientation.Horizontal, Qt.ItemDataRole.TextAlignmentRole
+    ) == int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+
+def test_optional_date_edit_blank_and_highlights_today_on_popup(
+    qapp: QApplication, qtbot: QtBot
+) -> None:
+    from datetime import date
+
+    from PySide6.QtCore import QDate, QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QCalendarWidget
+
+    edit = OptionalDateEdit()
+    edit.resize(180, 44)
+    qtbot.addWidget(edit)
+    edit.show()
+    qapp.processEvents()
+
+    assert edit.value() is None
+    calendar = edit.calendarWidget()
+    assert calendar is not None
+    assert (
+        calendar.verticalHeaderFormat()
+        == QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader
+    )
+    assert calendar.selectedDate() == QDate.currentDate()
+
+    QTest.mouseClick(
+        edit,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(edit.width() - 10, edit.height() // 2),
+    )
+    qapp.processEvents()
+    assert edit.value() is None
+    assert calendar.selectedDate() == QDate.currentDate()
+    calendar.hide()
+
+    edit.set_value(date(2026, 5, 1))
+    assert edit.value() == date(2026, 5, 1)
+    edit.set_value(None)
+    assert edit.value() is None
+    assert calendar.selectedDate() == QDate.currentDate()

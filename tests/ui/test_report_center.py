@@ -351,3 +351,55 @@ def test_external_verification_selects_match_and_resets_on_navigation(
     assert not page.import_open.isVisibleTo(page)
     assert window.navigate("dashboard")
     assert page.import_result.text() == "" and page._import_verification is None
+
+
+def test_export_signing_certificate_button_and_hint(
+    qapp: QApplication,
+    fast_window: MainWindow,
+    fast_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from cryptography import x509
+
+    from tests.signature_helper import make_test_signature_png
+
+    window, context = fast_window, fast_context
+    experiment_id = finish_experiment(qapp, window, context)
+
+    # 未签署时：导出签名证书按钮可用，WPS 提示隐藏
+    sign_in(qapp, window, "analyst")
+    assert window.session is not None
+    context.users.set_own_signature(
+        window.session, make_test_signature_png("分析员"), source="upload"
+    )
+    assert window.open_report(experiment_id)
+    page = reports_of(window)
+    assert page.export_cert_button.isEnabled()
+    assert page.export_cert_button.text() == "导出签名证书…"
+    assert not page.cert_hint.isVisibleTo(page)
+
+    # 签署后：显示 WPS 友好提示
+    assert page.sign_button.isEnabled()
+    auto_sign(monkeypatch, DEMO_PASSWORDS["analyst"])
+    click(qapp, page.sign_button)
+    assert page.current_record is not None
+    assert page.cert_hint.isVisibleTo(page)
+    assert "WPS" in page.cert_hint.text()
+
+    # 点击导出签名证书：默认文件名、写入有效 DER 证书、弹出指导 Toast
+    cert_dest = tmp_path / "凝胶智检系统签名证书.cer"
+    captured_args: list[tuple[object, ...]] = []
+
+    def fake_save(*args: object, **_kwargs: object) -> tuple[str, str]:
+        captured_args.append(args)
+        return (str(cert_dest), "证书文件 (*.cer *.crt *.pem)")
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(fake_save))
+    click(qapp, page.export_cert_button)
+    assert captured_args and captured_args[0][2] == "凝胶智检系统签名证书.cer"
+    cert = x509.load_der_x509_certificate(cert_dest.read_bytes())
+    assert b"PRIVATE" not in cert_dest.read_bytes()
+    assert cert.subject is not None
+    toast = getattr(window, "_gel_toast", None)
+    assert toast is not None and "WPS" in toast.message_label.text()

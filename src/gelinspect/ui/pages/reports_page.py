@@ -280,8 +280,12 @@ class ReportsPage(QWidget):
         self.verify_result = Label("", "body")
         self.verify_result.setWordWrap(True)
         self.verify_result.setVisible(False)
+        self.cert_hint = Label("", "meta")
+        self.cert_hint.setWordWrap(True)
+        self.cert_hint.setVisible(False)
         self.status_card.body.addWidget(self.verify_button)
         self.status_card.body.addWidget(self.verify_result)
+        self.status_card.body.addWidget(self.cert_hint)
         column.addWidget(self.status_card)
 
         # 签署和导出
@@ -294,6 +298,7 @@ class ReportsPage(QWidget):
         self.sign_hint.setWordWrap(True)
         self.print_button = Button("", ButtonVariant.SECONDARY, icon="printer")
         self.export_button = Button("", ButtonVariant.SECONDARY)
+        self.export_cert_button = Button("", ButtonVariant.SECONDARY)
         self.excel_button = Button("", ButtonVariant.SECONDARY)
         self.experiment_data_button = Button("", ButtonVariant.SECONDARY)
         for action_widget in (
@@ -303,6 +308,7 @@ class ReportsPage(QWidget):
             self.sign_hint,
             self.print_button,
             self.export_button,
+            self.export_cert_button,
             self.excel_button,
             self.experiment_data_button,
         ):
@@ -321,6 +327,7 @@ class ReportsPage(QWidget):
         self.verify_button.clicked.connect(self.verify_current)
         self.print_button.clicked.connect(self.request_print)
         self.export_button.clicked.connect(self.export_current)
+        self.export_cert_button.clicked.connect(self.export_certificate)
         self.excel_button.clicked.connect(self.export_excel)
         self.experiment_data_button.clicked.connect(self.open_experiment_data)
         return panel
@@ -566,10 +573,12 @@ class ReportsPage(QWidget):
             self.unsign_button.setVisible(False)
             self.print_button.setEnabled(False)
             self.export_button.setEnabled(False)
+            self.export_cert_button.setEnabled(self._can(Permission.REPORT_VIEW))
             self.excel_button.setEnabled(False)
             self.experiment_data_button.setEnabled(False)
             self.verify_button.setEnabled(False)
             self.verify_result.setVisible(False)
+            self.cert_hint.setVisible(False)
             self.reasons_label.setVisible(False)
             for value in self._kv_values.values():
                 value.setText("–")
@@ -631,6 +640,7 @@ class ReportsPage(QWidget):
             "–" if record is None else _LANGUAGE_NAMES[report_language_of(record.language)]
         )
         self.verify_button.setEnabled(signed)
+        self.cert_hint.setVisible(signed)
         self._render_verification()
 
     def _display_name(self, username: str) -> str:
@@ -677,7 +687,10 @@ class ReportsPage(QWidget):
             self._session is not None and self._session.can(Permission.REPORT_PRINT)
         )
         can_export = self._can(Permission.DATA_EXPORT)
+        can_view = self._can(Permission.REPORT_VIEW)
         self.export_button.setEnabled(signed and can_export)
+        self.export_cert_button.setEnabled(can_view)
+        self.export_cert_button.setToolTip("" if can_view else self.tr("当前角色无此权限"))
         self.excel_button.setEnabled(can_export)
         self.excel_button.setToolTip("" if can_export else self.tr("当前角色无此权限"))
 
@@ -842,6 +855,36 @@ class ReportsPage(QWidget):
             QApplication.restoreOverrideCursor()
         self._toast(self.tr("已导出：{name}").format(name=written.name), ToastKind.SUCCESS)
 
+    def export_certificate(self) -> None:
+        """导出本机签名公钥证书，供 WPS / Adobe 等阅读器导入信任。"""
+        if self._session is None:
+            return
+        target, _ = QFileDialog.getSaveFileName(
+            self,
+            self.tr("导出签名证书"),
+            "凝胶智检系统签名证书.cer",
+            self.tr("证书文件 (*.cer *.crt *.pem)"),
+        )
+        if not target:
+            return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            self._services.reports.export_signing_certificate(self._session, Path(target))
+        except (AuthError, ServiceError, OSError) as error:
+            self._fail(error)
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._toast(
+            self.tr(
+                "签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，"
+                "请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）"
+                "中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。"
+            ),
+            ToastKind.SUCCESS,
+            timeout_ms=8000,
+        )
+
     def export_excel(self) -> None:
         """选择文件并把当前试验的逐管结果、特征和复核记录导出为 Excel。"""
         experiment_id = self.experiment_id
@@ -908,8 +951,8 @@ class ReportsPage(QWidget):
         _log.info("报告中心操作失败：%s", error)
         self._toast(self._error_text(error), ToastKind.WARNING)
 
-    def _toast(self, text: str, kind: ToastKind) -> None:
-        Toast.show_message(self.window(), text, kind)
+    def _toast(self, text: str, kind: ToastKind, *, timeout_ms: int = 3000) -> None:
+        Toast.show_message(self.window(), text, kind, timeout_ms=timeout_ms)
 
     # ------------------------------------------------------------------ 文字
 
@@ -935,12 +978,22 @@ class ReportsPage(QWidget):
         ):
             self._kv_labels[key].setText(text)
         self.verify_button.setText(self.tr("重新验签"))
+        self.cert_hint.setText(
+            self.tr(
+                "外部阅读器（如 WPS）首次打开需导入一次签名证书，才能显示绿色“签名有效”；"
+                "也可直接在本软件内验签。"
+            )
+        )
+        self.cert_hint.setToolTip(
+            self.tr("点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。")
+        )
         self.actions_card.set_title(self.tr("签署和导出"))
         self.sign_button.setText(self.tr("签署并生成 PDF"))
         self.configure_signature_button.setText(self.tr("配置我的电子签名…"))
         self.unsign_button.setText(self.tr("取消签署"))
         self.print_button.setText(self.tr("打印"))
         self.export_button.setText(self.tr("导出已签名 PDF"))
+        self.export_cert_button.setText(self.tr("导出签名证书…"))
         self.excel_button.setText(self.tr("导出 Excel 数据…"))
         self.experiment_data_button.setText(self.tr("查看实验数据"))
         self.prev_button.setText(self.tr("上一页"))

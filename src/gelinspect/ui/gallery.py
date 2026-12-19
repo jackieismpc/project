@@ -382,7 +382,7 @@ class GalleryPage(QWidget):
             [
                 Column("run", "试验", mono=True),
                 Column("kind", "类型"),
-                Column("tubes", "试管", mono=True, align_right=True),
+                Column("tubes", "试管", mono=True),
                 Column("result", "结果", kind="state"),
                 Column("done", "完成时间", mono=True),
             ],

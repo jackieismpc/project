@@ -83,6 +83,7 @@ def test_starts_empty_without_builtin_templates_or_source_or_hide_button(
         "created_by",
         "created_at",
     ]
+    assert all(not c.align_right for c in page.list_table.model.columns)
     assert not hasattr(page, "lifecycle_button")
     assert page.detail_table.row_count() == 0
 

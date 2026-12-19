@@ -196,11 +196,17 @@ def test_ad_hoc_configuration_runs_without_persisting_a_template(stack: Stack) -
 
 
 def test_ad_hoc_configuration_accepts_exactly_96_tubes(stack: Stack) -> None:
-    template = BUILTIN_TEMPLATES[ExperimentType.GENERAL]
+    from gelinspect.domain.templates import TemplateTubeItem
+
+    template = ExperimentTemplate(
+        "draft.ninety-six",
+        "96 管配置",
+        ExperimentType.LIMIT,
+        tuple(TemplateTubeItem(n, f"样品{n}", TubeRole.SAMPLE) for n in range(1, TUBE_COUNT + 1)),
+    )
     source = request_for(template)
-    snapshot = dataclasses.replace(template, template_id="draft.ninety-six")
     request = dataclasses.replace(
-        source, template_id=snapshot.template_id, template_snapshot=snapshot
+        source, template_id=template.template_id, template_snapshot=template
     )
     experiment_id = stack.experiments.create_experiment(stack.login("experimenter"), request)
     experiment = stack.database.experiments.get(experiment_id)

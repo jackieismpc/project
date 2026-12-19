@@ -140,7 +140,7 @@ class ReagentsPage(QWidget):
             Column("batch", self.tr("批号"), mono=True),
             Column("product", self.tr("产品编码"), mono=True),
             Column("expiry", self.tr("效期"), mono=True),
-            Column("days", self.tr("剩余天数"), mono=True, align_right=True),
+            Column("days", self.tr("剩余天数"), mono=True),
             Column("status", self.tr("状态")),
         ]
 

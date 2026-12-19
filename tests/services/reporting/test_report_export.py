@@ -10,6 +10,8 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
 
 from gelinspect.domain.enums import AuditAction
 from gelinspect.domain.state_machine import ExperimentState
@@ -222,3 +224,47 @@ def test_single_report_export_uses_atomic_replace_and_wraps_oserror_and_resolve_
     with pytest.raises(ServiceError) as bad_path:
         service.resolve(bad_record)
     assert bad_path.value.code is ServiceErrorCode.REPORT_FILE_MISSING
+
+
+def test_export_signing_certificate_der_and_pem_without_private_key(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    from gelinspect.domain.enums import Role
+    from gelinspect.services.reporting.keystore import certificate_fingerprint
+
+    from .conftest import add_user
+
+    stack = signing_stack
+    service, keystore = make_service(stack, tmp_path)
+    add_user(stack, "no_perm", "无权限用户", Role.USER)
+    no_perm = stack.auth.login("no_perm", "no_perm-Pass1")
+    analyst = stack.login("analyst")
+    experimenter = stack.login("experimenter")  # 仅含实验组（含 report_view，不含 data_export）
+
+    with pytest.raises(PermissionDeniedError):
+        service.export_signing_certificate(None, tmp_path / "no-session.cer")
+    with pytest.raises(PermissionDeniedError):
+        service.export_signing_certificate(no_perm, tmp_path / "denied.cer")
+
+    # 尚未生成证书时自动创建，再导出 DER (.cer)
+    assert keystore.trusted_certificate() is None
+    cer_path = tmp_path / "cert.cer"
+    written = service.export_signing_certificate(experimenter, cer_path)
+    assert written == cer_path
+    cer_bytes = cer_path.read_bytes()
+    loaded_der = x509.load_der_x509_certificate(cer_bytes)
+    active_cert = keystore.trusted_certificate()
+    assert active_cert is not None
+    assert certificate_fingerprint(loaded_der) == certificate_fingerprint(active_cert)
+    assert b"PRIVATE" not in cer_bytes
+
+    # 再导出 PEM (.pem)，且绝不含私钥内容
+    pem_path = tmp_path / "cert.pem"
+    service.export_signing_certificate(analyst, pem_path)
+    pem_bytes = pem_path.read_bytes()
+    loaded_pem = x509.load_pem_x509_certificate(pem_bytes)
+    assert certificate_fingerprint(loaded_pem) == certificate_fingerprint(active_cert)
+    assert b"PRIVATE KEY" not in pem_bytes
+    assert pem_bytes == active_cert.public_bytes(serialization.Encoding.PEM)
+
+    assert any("导出签名证书：cert.cer" in d for d in stack.audit(AuditAction.DATA_EXPORTED))

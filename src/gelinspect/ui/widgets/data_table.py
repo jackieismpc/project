@@ -164,7 +164,7 @@ class RecordTableModel(QAbstractTableModel):
         orientation: Qt.Orientation,
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:  # noqa: ANN401
-        """表头文字。
+        """表头文字与对齐方式。
 
         Args:
             section: 列序号。
@@ -172,10 +172,19 @@ class RecordTableModel(QAbstractTableModel):
             role: 数据角色。
 
         Returns:
-            横向表头返回列标题。
+            横向表头返回列标题或对齐方式。
         """
-        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            return self.columns[section].title
+        if orientation == Qt.Orientation.Horizontal and 0 <= section < len(self.columns):
+            column = self.columns[section]
+            if role == Qt.ItemDataRole.DisplayRole:
+                return column.title
+            if role == Qt.ItemDataRole.TextAlignmentRole:
+                horizontal = (
+                    Qt.AlignmentFlag.AlignRight
+                    if column.align_right
+                    else Qt.AlignmentFlag.AlignLeft
+                )
+                return int(horizontal | Qt.AlignmentFlag.AlignVCenter)
         return None
 
 

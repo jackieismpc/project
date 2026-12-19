@@ -708,7 +708,7 @@ class NewExperimentPage(QWidget):
             if source is not None
             else TemplateDraft(
                 self.tr("本次实验配置"),
-                ExperimentType.GENERAL,
+                ExperimentType.LIMIT,
                 [TemplateItemInput(self.tr("样品"))],
             )
         )

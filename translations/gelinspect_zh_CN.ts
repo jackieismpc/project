@@ -3880,6 +3880,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>导出签名证书</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>证书文件 (*.cer *.crt *.pem)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>返回实验记录</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3916,7 +3928,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>外部阅读器（如 WPS）首次打开需导入一次签名证书，才能显示绿色“签名有效”；也可直接在本软件内验签。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>签署和导出</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出签名证书…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

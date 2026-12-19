@@ -12,10 +12,18 @@ UI = Path(__file__).resolve().parents[2] / "src" / "gelinspect" / "ui"
 
 
 def test_stylesheet_has_no_unresolved_placeholders() -> None:
-    qss = build_stylesheet(LIGHT)
-    assert not re.findall(r"\$\{?\w+\}?", qss)
-    assert "#0E5A66" in qss
-    assert "Noto Sans SC" in qss
+    from gelinspect.services.appearance_service import AppearancePreferences
+    from gelinspect.ui.theme.appearance import tokens_for_preferences
+
+    for palette in ("teal", "blue"):
+        qss = build_stylesheet(tokens_for_preferences(AppearancePreferences(palette=palette)))
+        assert not re.findall(r"\$\{?\w+\}?", qss)
+        assert "QCalendarWidget" in qss
+        assert "qt_calendar_navigationbar" in qss
+        assert "QCalendarWidget QAbstractItemView:enabled" in qss
+    light_qss = build_stylesheet(LIGHT)
+    assert "#0E5A66" in light_qss
+    assert "Noto Sans SC" in light_qss
 
 
 def test_no_hardcoded_colors_in_widgets() -> None:

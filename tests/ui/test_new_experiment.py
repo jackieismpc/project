@@ -302,9 +302,9 @@ def test_templates_are_listed_with_type_and_count(
         "半定量试验",
         "限度试验",
         "限度试验（复试）",
-        "通用检测（96 管）",
     ):
         assert name in names
+    assert "通用检测（96 管）" not in names
     page = open_wizard(qapp, window)
     choose_template(qapp, page, "干扰试验")
     assert page.current_step() == STEP_REAGENTS and page.draft().expected_count == 28
@@ -1336,6 +1336,7 @@ def test_blank_configuration_is_a_per_run_draft(
     page._configure_blank()
     template = page.draft().template
     assert template is not None and template.template_id.startswith("draft.")
+    assert template.experiment_type is ExperimentType.LIMIT
     assert template.tube_count == 1 and template.items[0].sample_name == "样品甲"
     assert app_context.database.templates.get(template.template_id) is None
 

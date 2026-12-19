@@ -16,9 +16,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, Qt, Signal
 from PySide6.QtGui import QHideEvent
-from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QWidget
+from PySide6.QtWidgets import QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, QWidget
 
-from gelinspect.domain.enums import ExperimentType
+from gelinspect.domain.enums import VISIBLE_EXPERIMENT_TYPES, ExperimentType
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.interfaces.storage import ExperimentQuery, ExperimentSummary, PageRequest
@@ -50,6 +50,14 @@ _log = logging.getLogger(__name__)
 
 PAGE_SIZE = 50
 """每页显示的试验数。"""
+
+_HISTORY_STATES: tuple[ExperimentState, ...] = (
+    ExperimentState.PENDING_REVIEW,
+    ExperimentState.COMPLETED,
+    ExperimentState.SIGNED,
+    ExperimentState.STOPPED,
+    ExperimentState.FAULTED,
+)
 
 
 def _local(value: datetime) -> str:
@@ -112,7 +120,7 @@ class HistoryPage(QWidget):
             top.addWidget(button)
         column.addLayout(top)
 
-        # 筛选卡片（2 行规整卡片，按钮右下对齐）
+        # 筛选卡片（5 列网格，按钮右下对齐）
         self.filter_card = Card()
         self.type_label = Label("", "lab")
         self.type_box = QComboBox()
@@ -127,18 +135,6 @@ class HistoryPage(QWidget):
         self.operator_label = Label("", "lab")
         self.operator_box = QComboBox()
         self.operator_box.setMinimumHeight(44)
-
-        row1 = QHBoxLayout()
-        row1.setSpacing(12)
-        for label, field in (
-            (self.type_label, self.type_box),
-            (self.start_label, self.start_edit),
-            (self.end_label, self.end_edit),
-            (self.state_label, self.state_box),
-            (self.operator_label, self.operator_box),
-        ):
-            row1.addLayout(labeled(label, field), 1)
-        self.filter_card.body.addLayout(row1)
 
         self.sample_label = Label("", "lab")
         self.sample_filter = QComboBox()
@@ -160,22 +156,38 @@ class HistoryPage(QWidget):
         self.batch_edit = QLineEdit()
         self.batch_edit.setVisible(False)
 
-        row2 = QHBoxLayout()
-        row2.setSpacing(12)
-        for label, field in (
-            (self.sample_label, self.sample_filter),
-            (self.lal_label, self.lal_filter),
-            (self.buffer_label, self.buffer_filter),
-            (self.endotoxin_label, self.endotoxin_filter),
+        self.filter_grid = QGridLayout()
+        self.filter_grid.setHorizontalSpacing(12)
+        self.filter_grid.setVerticalSpacing(10)
+        for col in range(5):
+            self.filter_grid.setColumnStretch(col, 1)
+        for col, (label, field) in enumerate(
+            (
+                (self.type_label, self.type_box),
+                (self.start_label, self.start_edit),
+                (self.end_label, self.end_edit),
+                (self.state_label, self.state_box),
+                (self.operator_label, self.operator_box),
+            )
         ):
-            row2.addLayout(labeled(label, field), 1)
+            self.filter_grid.addLayout(labeled(label, field), 0, col)
+        for col, (label, field) in enumerate(
+            (
+                (self.sample_label, self.sample_filter),
+                (self.lal_label, self.lal_filter),
+                (self.buffer_label, self.buffer_filter),
+                (self.endotoxin_label, self.endotoxin_filter),
+            )
+        ):
+            self.filter_grid.addLayout(labeled(label, field), 1, col)
         self.search_button = Button("", ButtonVariant.PRIMARY, icon="search")
         self.reset_button = Button("")
-        row2.addWidget(self.search_button, 0)
-        row2.addWidget(self.reset_button, 0)
-        row2.setAlignment(self.search_button, Qt.AlignmentFlag.AlignBottom)
-        row2.setAlignment(self.reset_button, Qt.AlignmentFlag.AlignBottom)
-        self.filter_card.body.addLayout(row2)
+        filter_actions = QHBoxLayout()
+        filter_actions.setSpacing(8)
+        filter_actions.addWidget(self.search_button, 1)
+        filter_actions.addWidget(self.reset_button, 1)
+        self.filter_grid.addLayout(filter_actions, 1, 4, Qt.AlignmentFlag.AlignBottom)
+        self.filter_card.body.addLayout(self.filter_grid)
         column.addWidget(self.filter_card)
 
         # 外部 PDF 验签提示条（默认隐藏）
@@ -717,7 +729,7 @@ class HistoryPage(QWidget):
         return [
             Column("id", self.tr("实验"), mono=True),
             Column("type", self.tr("类型")),
-            Column("tubes", self.tr("试管"), mono=True, align_right=True),
+            Column("tubes", self.tr("试管"), mono=True),
             Column("sample_batches", self.tr("样品批号"), mono=True),
             Column("reagent_batches", self.tr("试剂批号"), mono=True),
             Column("state", self.tr("状态")),
@@ -733,12 +745,12 @@ class HistoryPage(QWidget):
             (
                 self.type_box,
                 self.tr("全部类型"),
-                [(experiment_type_label(t), t.value) for t in ExperimentType],
+                [(experiment_type_label(t), t.value) for t in VISIBLE_EXPERIMENT_TYPES],
             ),
             (
                 self.state_box,
                 self.tr("全部状态"),
-                [(experiment_state_label(s), s.value) for s in ExperimentState],
+                [(experiment_state_label(s), s.value) for s in _HISTORY_STATES],
             ),
         ):
             keep = box.currentData()

@@ -361,3 +361,32 @@ def test_history_fits_with_pinned_navigation(
     window.shell.set_mode(NavMode.PINNED)
     settle(qapp)
     assert overflow_report(page) == []
+
+
+def test_filter_grid_layout_and_simplified_dropdowns(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from gelinspect.domain.enums import VISIBLE_EXPERIMENT_TYPES
+
+    page = open_history(qapp, window, app_context, count=2)
+    assert page.filter_grid.columnCount() == 5
+    assert page.filter_grid.rowCount() == 2
+    assert page.filter_grid.horizontalSpacing() == 12
+    assert page.filter_grid.verticalSpacing() == 10
+    for col in range(5):
+        assert page.filter_grid.columnStretch(col) == 1
+
+    type_values = [page.type_box.itemData(i) for i in range(page.type_box.count())]
+    assert type_values == [None, *(t.value for t in VISIBLE_EXPERIMENT_TYPES)]
+    assert ExperimentType.GENERAL.value not in type_values
+
+    state_values = [page.state_box.itemData(i) for i in range(page.state_box.count())]
+    assert state_values == [
+        None,
+        ExperimentState.PENDING_REVIEW.value,
+        ExperimentState.COMPLETED.value,
+        ExperimentState.SIGNED.value,
+        ExperimentState.STOPPED.value,
+        ExperimentState.FAULTED.value,
+    ]
+    assert all(not col.align_right for col in page.table.model.columns)

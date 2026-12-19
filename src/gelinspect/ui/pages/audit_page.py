@@ -707,7 +707,7 @@ class AuditPage(QWidget):
 
     def _columns(self) -> list[Column]:
         return [
-            Column("seq", self.tr("序号"), mono=True, align_right=True),
+            Column("seq", self.tr("序号"), mono=True),
             Column("actor", self.tr("操作者")),
             Column("time", self.tr("时间"), mono=True),
             Column("role", self.tr("权限")),

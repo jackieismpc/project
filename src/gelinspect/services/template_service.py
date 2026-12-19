@@ -328,6 +328,7 @@ class TemplateService:
         infos = [
             TemplateInfo(template, builtin, hidden)
             for template, builtin, hidden in repo.list_all_with_flags(include_hidden=include_hidden)
+            if template.experiment_type is not ExperimentType.GENERAL
         ]
         infos.sort(
             key=lambda i: (
@@ -514,7 +515,9 @@ class TemplateService:
         return [
             template
             for template in hidden
-            if repo.is_builtin(template.template_id) and template.template_id not in visible_ids
+            if repo.is_builtin(template.template_id)
+            and template.template_id not in visible_ids
+            and template.experiment_type is not ExperimentType.GENERAL
         ]
 
     def _set_lifecycle(
