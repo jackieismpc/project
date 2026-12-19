@@ -613,6 +613,42 @@ def test_build_install_data_bundles_production_without_inspection(tmp_path: Path
     assert not (app_dir / "config" / "hikvision.yaml").exists()
 
 
+def test_build_install_demo_data_clears_audit_chain_state(tmp_path: Path) -> None:
+    import sqlite3
+
+    from tests.infrastructure.db.conftest import make_event, make_experiment
+
+    source = tmp_path / "demo-data"
+    source.mkdir()
+    db = open_database(source / "gelinspect.db")
+    try:
+        db.experiments.save(make_experiment("E1"))
+        db.audit.append(make_event())
+    finally:
+        db.close()
+    with sqlite3.connect(source / "gelinspect.db") as conn:
+        conn.execute(
+            "INSERT INTO audit_chain_segments (from_seq, key_id, algorithm, is_anchor) "
+            "VALUES (2, 'deadbeef00000000', 'hmac-sha256', 1)"
+        )
+        conn.execute(
+            "INSERT INTO audit_chain_rebuilds (rebuilt_at, actor, actor_role, reason, "
+            "previous_failure, previous_first_bad_seq, sealed_through_seq, new_from_seq, "
+            "new_key_id) VALUES (?, 'admin', 'admin', '历史重建', 'hash_mismatch', 1, 1, 2, "
+            "'deadbeef00000000')",
+            ("2026-12-19T00:00:00.000000Z",),
+        )
+    target = tmp_path / "app" / "data"
+    build.install_demo_data(source, target)
+    with sqlite3.connect(target / "gelinspect.db") as conn:
+        for table in ("audit_events", "audit_chain_segments", "audit_chain_rebuilds"):
+            assert conn.execute(f'SELECT count(*) FROM "{table}"').fetchone() == (0,)
+        assert conn.execute("SELECT id, last_seq, last_hash FROM audit_chain_head").fetchall() == [
+            (1, 0, "0" * 64)
+        ]
+        assert conn.execute("SELECT count(*) FROM experiments").fetchone() == (1,)
+
+
 def test_diagnose_survives_missing_yolo_onnx_config_file(tmp_path: Path) -> None:
     missing_cfg = tmp_path / "missing_analyzer.yaml"
     cfg_path = tmp_path / "broken_prod.yaml"

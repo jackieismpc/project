@@ -1060,9 +1060,7 @@ class EngineRun:
         flip_angle_deg = None if capture.flip is None else capture.flip.actual_angle_deg
         if capture.record is not None:
             self._pending_media.append(
-                segment_to_media_file(
-                    capture.record, created_at=now, flip_angle_deg=flip_angle_deg
-                )
+                segment_to_media_file(capture.record, created_at=now, flip_angle_deg=flip_angle_deg)
             )
         if capture.snapshot is not None:
             self._pending_media.extend(

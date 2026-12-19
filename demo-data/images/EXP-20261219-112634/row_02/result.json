@@ -1,0 +1,355 @@
+{
+  "summary": {
+    "total_images": 1,
+    "total_instances": 8,
+    "positive": 0,
+    "negative": 8,
+    "review": 0,
+    "score_threshold": 0.6
+  },
+  "images": [
+    {
+      "stem": "row_02_act1",
+      "image_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\frames\\row_02_act1\\t2.jpg",
+      "t0_image_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\frames\\row_02_act1\\t0.jpg",
+      "vis_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\row_02_act1_judge.jpg",
+      "instances": [
+        {
+          "position": 1,
+          "tube_instance": 0,
+          "orig_instance": 5,
+          "gel_area": 1191,
+          "fill_ratio_t0": 0.069,
+          "height_norm_t2": 0.2529,
+          "curvature_t2": 0.092,
+          "fill_score": 0.6903,
+          "height_score": 0.0144,
+          "flatness_score": 0.387,
+          "score": 0.2986,
+          "t2_instance": 6,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.30 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst5.png",
+          "x_center": 304.8
+        },
+        {
+          "position": 2,
+          "tube_instance": 3,
+          "orig_instance": 2,
+          "gel_area": 1031,
+          "fill_ratio_t0": 0.0618,
+          "height_norm_t2": 0.25,
+          "curvature_t2": 0.119,
+          "fill_score": 0.6183,
+          "height_score": 0.0,
+          "flatness_score": 0.2063,
+          "score": 0.2062,
+          "t2_instance": 2,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.21 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst2.png",
+          "x_center": 426.1
+        },
+        {
+          "position": 3,
+          "tube_instance": 1,
+          "orig_instance": 3,
+          "gel_area": 1218,
+          "fill_ratio_t0": 0.1265,
+          "height_norm_t2": 0.2619,
+          "curvature_t2": 0.0833,
+          "fill_score": 1.0,
+          "height_score": 0.0595,
+          "flatness_score": 0.4444,
+          "score": 0.4016,
+          "t2_instance": 4,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.40 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst3.png",
+          "x_center": 549.2
+        },
+        {
+          "position": 4,
+          "tube_instance": 4,
+          "orig_instance": 1,
+          "gel_area": 1309,
+          "fill_ratio_t0": 0.1036,
+          "height_norm_t2": 0.2791,
+          "curvature_t2": 0.1395,
+          "fill_score": 1.0,
+          "height_score": 0.1453,
+          "flatness_score": 0.0698,
+          "score": 0.286,
+          "t2_instance": 0,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.29 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst1.png",
+          "x_center": 671.3
+        },
+        {
+          "position": 5,
+          "tube_instance": 2,
+          "orig_instance": 0,
+          "gel_area": 1055,
+          "fill_ratio_t0": 0.0731,
+          "height_norm_t2": 0.3103,
+          "curvature_t2": 0.092,
+          "fill_score": 0.7308,
+          "height_score": 0.3017,
+          "flatness_score": 0.387,
+          "score": 0.4216,
+          "t2_instance": 1,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.42 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst0.png",
+          "x_center": 781.2
+        },
+        {
+          "position": 6,
+          "tube_instance": 6,
+          "orig_instance": 6,
+          "gel_area": 1972,
+          "fill_ratio_t0": 0.1201,
+          "height_norm_t2": 0.2841,
+          "curvature_t2": 0.125,
+          "fill_score": 1.0,
+          "height_score": 0.1705,
+          "flatness_score": 0.1667,
+          "score": 0.3348,
+          "t2_instance": 5,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.33 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst6.png",
+          "x_center": 900.4
+        },
+        {
+          "position": 7,
+          "tube_instance": 5,
+          "orig_instance": 4,
+          "gel_area": 1507,
+          "fill_ratio_t0": 0.0811,
+          "height_norm_t2": 0.2766,
+          "curvature_t2": 0.0745,
+          "fill_score": 0.8109,
+          "height_score": 0.133,
+          "flatness_score": 0.5035,
+          "score": 0.4168,
+          "t2_instance": 3,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.42 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst4.png",
+          "x_center": 1003.9
+        },
+        {
+          "position": 8,
+          "tube_instance": 7,
+          "orig_instance": 7,
+          "gel_area": 1472,
+          "fill_ratio_t0": 0.1219,
+          "height_norm_t2": 0.3191,
+          "curvature_t2": 0.117,
+          "fill_score": 1.0,
+          "height_score": 0.3457,
+          "flatness_score": 0.2199,
+          "score": 0.4262,
+          "t2_instance": 7,
+          "prediction": "negative",
+          "review_required": false,
+          "note": "综合得分 0.43 不大于判定阈值 0.60，判为阴性",
+          "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_gel_inst7.png",
+          "x_center": 1119.4
+        }
+      ]
+    }
+  ],
+  "csv_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\judge_result.csv",
+  "sorted_csv_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\judge_result_sorted.csv",
+  "output_dir": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02",
+  "result_json_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\result.json",
+  "tube_correspondence": [
+    {
+      "stem": "row_02_act1",
+      "matching_method": "left_to_right",
+      "status": "count_mismatch",
+      "t_pre_image_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\frames\\row_02_act1\\t_pre.jpg",
+      "tubes": [
+        {
+          "position": 1,
+          "t_pre": {
+            "instance": 7,
+            "x_center": 214.7,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst7.png"
+          },
+          "t0": {
+            "instance": 0,
+            "x_center": 301.0,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst0.png"
+          },
+          "t2": {
+            "instance": 0,
+            "x_center": 301.1,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t2_tube_inst0.png"
+          },
+          "crop_paths": {
+            "t_pre": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_01\\t_pre.jpg",
+            "t2": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_01\\t2.jpg"
+          }
+        },
+        {
+          "position": 2,
+          "t_pre": {
+            "instance": 0,
+            "x_center": 375.1,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst0.png"
+          },
+          "t0": {
+            "instance": 3,
+            "x_center": 425.9,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst3.png"
+          },
+          "t2": {
+            "instance": 3,
+            "x_center": 426.5,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t2_tube_inst3.png"
+          },
+          "crop_paths": {
+            "t_pre": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_02\\t_pre.jpg",
+            "t2": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_02\\t2.jpg"
+          }
+        },
+        {
+          "position": 3,
+          "t_pre": {
+            "instance": 1,
+            "x_center": 520.9,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst1.png"
+          },
+          "t0": {
+            "instance": 1,
+            "x_center": 550.0,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst1.png"
+          },
+          "t2": {
+            "instance": 1,
+            "x_center": 551.3,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t2_tube_inst1.png"
+          },
+          "crop_paths": {
+            "t_pre": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_03\\t_pre.jpg",
+            "t2": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_03\\t2.jpg"
+          }
+        },
+        {
+          "position": 4,
+          "t_pre": {
+            "instance": 2,
+            "x_center": 667.8,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst2.png"
+          },
+          "t0": {
+            "instance": 4,
+            "x_center": 674.0,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst4.png"
+          },
+          "t2": {
+            "instance": 6,
+            "x_center": 673.2,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t2_tube_inst6.png"
+          },
+          "crop_paths": {
+            "t_pre": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_04\\t_pre.jpg",
+            "t2": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_04\\t2.jpg"
+          }
+        },
+        {
+          "position": 5,
+          "t_pre": {
+            "instance": 4,
+            "x_center": 797.3,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst4.png"
+          },
+          "t0": {
+            "instance": 2,
+            "x_center": 785.6,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst2.png"
+          },
+          "t2": {
+            "instance": 2,
+            "x_center": 786.4,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t2_tube_inst2.png"
+          },
+          "crop_paths": {
+            "t_pre": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_05\\t_pre.jpg",
+            "t2": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_05\\t2.jpg"
+          }
+        },
+        {
+          "position": 6,
+          "t_pre": {
+            "instance": 3,
+            "x_center": 923.0,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst3.png"
+          },
+          "t0": {
+            "instance": 6,
+            "x_center": 897.4,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst6.png"
+          },
+          "t2": {
+            "instance": 5,
+            "x_center": 896.9,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t2_tube_inst5.png"
+          },
+          "crop_paths": {
+            "t_pre": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_06\\t_pre.jpg",
+            "t2": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_06\\t2.jpg"
+          }
+        },
+        {
+          "position": 7,
+          "t_pre": {
+            "instance": 5,
+            "x_center": 1048.1,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst5.png"
+          },
+          "t0": {
+            "instance": 5,
+            "x_center": 1008.9,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst5.png"
+          },
+          "t2": {
+            "instance": 4,
+            "x_center": 1009.2,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t2_tube_inst4.png"
+          },
+          "crop_paths": {
+            "t_pre": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_07\\t_pre.jpg",
+            "t2": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\vis\\tubes\\row_02_act1\\tube_07\\t2.jpg"
+          }
+        },
+        {
+          "position": 8,
+          "t_pre": {
+            "instance": 6,
+            "x_center": 1168.7,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t_pre_tube_inst6.png"
+          },
+          "t0": {
+            "instance": 7,
+            "x_center": 1117.9,
+            "mask_path": "D:\\project\\build\\demo-work\\data\\images\\EXP-20261219-112634\\row_02\\masks\\row_02_act1_t0_tube_inst7.png"
+          },
+          "t2": null,
+          "crop_paths": null
+        }
+      ]
+    }
+  ]
+}

@@ -330,9 +330,7 @@ def test_lifecycle_resource_cleanup_on_applier_close_and_faulthandler_failure(
     new_source = SimpleNamespace(close=lambda: closed_sources.append("new"))
     monkeypatch.setattr(ac, "_create_video_source", lambda _cfg: new_source)
     old_cfg = parse_config({**DEFAULT_CONFIG, "data_dir": str(tmp_path / "d1")})
-    new_cfg = old_cfg.model_copy(
-        update={"video": old_cfg.video.model_copy(update={"fps": 12.0})}
-    )
+    new_cfg = old_cfg.model_copy(update={"video": old_cfg.video.model_copy(update={"fps": 12.0})})
     applier = _RuntimeApplier(
         engine=SimpleNamespace(update_config=lambda _c: None),  # type: ignore[arg-type]
         pipeline=SimpleNamespace(

@@ -409,7 +409,7 @@ def _relative_demo_path(value: str, data_dir: Path) -> Path:
 
 
 def install_demo_data(source: Path, target: Path) -> None:
-    """把精选演示数据库与媒体复制到发布包的 data/，并清掉本机审计和日志。"""
+    """把精选演示数据库与媒体复制到发布包的 data/，并清掉审计链状态、日志和报告。"""
     source = source.expanduser().resolve()
     database = source / "gelinspect.db"
     if not database.is_file():
@@ -458,21 +458,33 @@ def install_demo_data(source: Path, target: Path) -> None:
 
     with sqlite3.connect(target / "gelinspect.db") as bundled_db:
         bundled_db.execute("PRAGMA foreign_keys = OFF")
+        existing_tables = {
+            str(row[0])
+            for row in bundled_db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
         for table in (
             "audit_events",
-            "audit_chain_head",
             "audit_chain_segments",
+            "audit_chain_rebuilds",
+            "audit_chain_head",
             "device_log",
             "temperature_log",
             "media_purge_records",
             "reports",
             "experiment_conclusions",
         ):
-            bundled_db.execute(f'DELETE FROM "{table}"')
+            if table in existing_tables:
+                bundled_db.execute(f'DELETE FROM "{table}"')
         bundled_db.execute(
             "INSERT INTO audit_chain_head (id, last_seq, last_hash) VALUES (1, 0, ?)",
             ("0" * 64,),
         )
+        for table in ("audit_events", "audit_chain_segments", "audit_chain_rebuilds"):
+            if (
+                table in existing_tables
+                and bundled_db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+            ):
+                raise SystemExit(f"演示数据库清理后仍残留 {table} 记录")
         bundled_db.commit()
         bundled_db.execute("VACUUM")
 

@@ -109,9 +109,7 @@ def classify_score(score):
 
 
 def _masks_overlap(gel_mask, tube_mask) -> bool:
-    return bool(
-        gel_mask.shape == tube_mask.shape and np.any(np.logical_and(gel_mask, tube_mask))
-    )
+    return bool(gel_mask.shape == tube_mask.shape and np.any(np.logical_and(gel_mask, tube_mask)))
 
 
 def run_judge(mask_dir, output_csv, sample_stems):

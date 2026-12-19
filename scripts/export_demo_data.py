@@ -35,7 +35,8 @@ _README = """GelInspect 演示数据目录
 数据库媒体路径相对本目录保存，不需要路径重定位脚本。
 Windows 发布包构建时可直接用作 --demo-data-dir，内容会内置到程序旁的 data/。
 
-演示包不包含审计事件、设备日志、温度日志、报告、密钥或其他实验的媒体。
+演示包不包含审计事件、审计链分段与重建记录、设备日志、温度日志、
+报告、密钥或其他实验的媒体。
 """
 
 
@@ -134,9 +135,14 @@ def _prune_and_normalize_db(
                     keep,
                 )
 
+        existing_tables = {
+            str(row[0])
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
         for table in (
             "audit_events",
             "audit_chain_segments",
+            "audit_chain_rebuilds",
             "audit_chain_head",
             "device_log",
             "temperature_log",
@@ -144,7 +150,8 @@ def _prune_and_normalize_db(
             "reports",
             "experiment_conclusions",
         ):
-            conn.execute(f'DELETE FROM "{table}"')
+            if table in existing_tables:
+                conn.execute(f'DELETE FROM "{table}"')
 
         media_rows = conn.execute("SELECT file_id, experiment_id, path FROM media_files").fetchall()
         for file_id, experiment_id, path in media_rows:
@@ -166,6 +173,12 @@ def _prune_and_normalize_db(
             "INSERT INTO audit_chain_head (id, last_seq, last_hash) VALUES (1, 0, ?)",
             ("0" * 64,),
         )
+        for table in ("audit_events", "audit_chain_segments", "audit_chain_rebuilds"):
+            if (
+                table in existing_tables
+                and conn.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+            ):
+                raise RuntimeError(f"演示数据库清理后仍残留 {table} 记录")
         conn.commit()
         integrity = conn.execute("PRAGMA integrity_check").fetchone()
         violations = conn.execute("PRAGMA foreign_key_check").fetchall()

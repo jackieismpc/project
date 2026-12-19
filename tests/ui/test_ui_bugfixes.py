@@ -431,9 +431,7 @@ def test_reports_page_failed_load_clears_stale_state_and_pager_buttons(
     assert not reports.export_button.isEnabled()
 
 
-def test_batch_export_dialog_catches_oserror_cleanly(
-    qapp: QApplication, tmp_path: Path
-) -> None:
+def test_batch_export_dialog_catches_oserror_cleanly(qapp: QApplication, tmp_path: Path) -> None:
     """M-6: BatchExportDialog 捕获 OSError 且恢复导出按钮状态。"""
     record = ReportRecord(
         report_id="R1",
@@ -634,9 +632,7 @@ def test_misc_admin_and_widget_fixes(
     assert not lp.is_locked_out()
 
 
-def test_replay_player_pause_icon_switches_with_playback(
-    qapp: QApplication, qtbot: QtBot
-) -> None:
+def test_replay_player_pause_icon_switches_with_playback(qapp: QApplication, qtbot: QtBot) -> None:
     """pause.svg 存在，且 ReplayPlayer 播放/暂停时按钮图标在 play 与 pause 之间切换。"""
     import numpy as np
 
@@ -841,4 +837,3 @@ def test_notification_banners_and_toast_are_closable(
     stack.post("temp", "warning", "温度偏高")
     banner = next(iter(stack._widgets.values()))
     assert banner.close_button.toolTip() == "关闭"
-

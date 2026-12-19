@@ -371,9 +371,7 @@ def test_query_temperatures_descending_and_template_visibility_preserves_deleted
         (TemplateTubeItem(1, "供试品", TubeRole.TEST),),
     )
     database.templates.save(tpl, builtin=False)
-    database.templates.set_visibility(
-        "custom.vis", deleted=True, deleted_at=T0, deleted_by="admin"
-    )
+    database.templates.set_visibility("custom.vis", deleted=True, deleted_at=T0, deleted_by="admin")
     assert database.templates.is_deleted("custom.vis")
     # 默认 deleted=None 仅修改 hidden，不清除 deleted_at/deleted_by
     database.templates.set_visibility("custom.vis", hidden=True)

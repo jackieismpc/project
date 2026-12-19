@@ -614,9 +614,9 @@ def test_grab_auto_flip_survives_reconnect_sequence_reset_and_respects_since(
     pipeline.start()
     try:
         wait_for_sequence(pipeline, 14)
-        snap = pipeline.grab_auto_flip_async(
-            1, 3, experiment_id="EXP-RECONN", since=since
-        ).result(timeout=5.0)
+        snap = pipeline.grab_auto_flip_async(1, 3, experiment_id="EXP-RECONN", since=since).result(
+            timeout=5.0
+        )
         assert snap.frames_before[0].captured_at >= since
         assert snap.frames_before[-1].captured_at < snap.frames_after[0].captured_at
     finally:

@@ -5,15 +5,20 @@
 
 .. code-block:: json
 
-    {"version": 1, "keys": [{"id": "…16 位…", "secret": "Base64 或 null", "from_seq": 123}]}
+    {"version": 1, "keys": [
+        {"id": "…16 位…", "secret": "Base64 或 null", "from_seq": 123, "is_anchor": false}
+    ]}
 
 ``from_seq`` 是这把密钥开始使用的序号（切换事件的序号）；``null`` 表示密钥已生成、切换事件
 还没写入（两步之间进程被杀）。``secret`` 为 ``null`` 表示密钥已丢失，只保留记录，这一段
-校验时报“密钥不可用”。
+校验时报“密钥不可用”。``is_anchor`` 为真表示该段是 :func:`rebuild_audit_hmac` 在受损后建立
+的新纪元锚点：历史记录原样封存保留，新纪元从锚点事件按 ``GENESIS_HASH`` 重新起链。
 
 :func:`activate_audit_hmac` 在启动时调用：没有分段时追加切换事件，从此用 HMAC；
 数据库里的分段与密钥环不一致时**不会**改密钥环去迁就数据库（那正是篡改的迹象），
-而是照常写入，由校验报告不一致。
+而是照常写入，由校验报告不一致。审计链校验失败且经管理员或开发人员批准后，
+:func:`rebuild_audit_hmac` 会追加 ``audit_chain_rebuilt`` 锚点事件、新密钥分段和
+``audit_chain_rebuilds`` 重建记录。
 """
 
 from __future__ import annotations
@@ -175,8 +180,7 @@ def chain_keys_of(entries: list[RingEntry]) -> ChainKeys:
     active = sorted((e for e in entries if e.from_seq is not None), key=lambda e: e.from_seq or 0)
     return ChainKeys(
         tuple(
-            ChainSegment(e.from_seq or 0, e.key_id, e.secret, is_anchor=e.is_anchor)
-            for e in active
+            ChainSegment(e.from_seq or 0, e.key_id, e.secret, is_anchor=e.is_anchor) for e in active
         )
     )
 
@@ -342,9 +346,7 @@ def rebuild_audit_hmac(
                 f"{ring.path.name}.unreadable-{stamp}-{secrets.token_hex(4)}"
             )
         ring.path.rename(backup)
-        _log.error(
-            "重建审计链时原密钥文件无法解密（%s），已改名为 %s", exc, backup.name
-        )
+        _log.error("重建审计链时原密钥文件无法解密（%s），已改名为 %s", exc, backup.name)
         entries = None
 
     stored = database.audit.segment_entries()
@@ -373,13 +375,9 @@ def rebuild_audit_hmac(
     k = len(database.audit.list_rebuilds()) + 1
     top = database.audit.query(AuditQuery(), PageRequest(limit=1))
     sealed_through = top.items[0].seq if top.items else 0
-    failure_part = (
-        "未知异常" if verification.failure is None else verification.failure.value
-    )
+    failure_part = "未知异常" if verification.failure is None else verification.failure.value
     bad_part = (
-        "链头异常"
-        if verification.first_bad_seq is None
-        else f"序号 {verification.first_bad_seq}"
+        "链头异常" if verification.first_bad_seq is None else f"序号 {verification.first_bad_seq}"
     )
     range_part = f"1–{sealed_through}" if sealed_through > 0 else "无"
     detail = (

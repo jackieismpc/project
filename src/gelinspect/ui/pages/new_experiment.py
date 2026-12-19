@@ -1443,9 +1443,7 @@ class NewExperimentPage(QWidget):
             sample.batch_no = text
         elif col == COL_LAMBDA:
             multiple = _parse_number(text)
-            if text.strip() and (
-                multiple is None or not math.isfinite(multiple) or multiple < 0
-            ):
+            if text.strip() and (multiple is None or not math.isfinite(multiple) or multiple < 0):
                 sample.lambda_multiple = None
                 sample.spiked_endotoxin = None
                 self.sample_table.set_cell_text(row, COL_LAMBDA, "")

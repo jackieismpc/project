@@ -356,10 +356,7 @@ def test_optional_date_edit_blank_and_highlights_today_on_popup(
     assert edit.value() is None
     calendar = edit.calendarWidget()
     assert calendar is not None
-    assert (
-        calendar.verticalHeaderFormat()
-        == QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader
-    )
+    assert calendar.verticalHeaderFormat() == QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader
     assert calendar.selectedDate() == QDate.currentDate()
 
     QTest.mouseClick(

@@ -107,8 +107,9 @@ def test_runtime_profile_switching_in_settings_page(qapp: QApplication, window: 
     assert page.save_button.isEnabled()
     page.save_button.click()
     assert page._services.settings.runtime_selection()["profile"] == "simulation"
-    assert page._services.settings.runtime_selection()["config_path"].endswith(
-        "packaging/config/release.yaml"
+    assert (
+        Path(page._services.settings.runtime_selection()["config_path"]).resolve()
+        == (Path(__file__).parents[2] / "packaging" / "config" / "release.yaml").resolve()
     )
 
     prod_index = page.runtime_profile_box.findData("production")

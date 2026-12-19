@@ -717,9 +717,7 @@ class AuditPage(QWidget):
         self.export_button.setEnabled(can_export and not self._exporting and self._total > 0)
         self.export_button.setToolTip("" if can_export else self.tr("当前角色无此权限"))
         can_rebuild = session is not None and session.can(Permission.AUDIT_REBUILD)
-        verification_failed = (
-            self._last_verification is not None and not self._last_verification.ok
-        )
+        verification_failed = self._last_verification is not None and not self._last_verification.ok
         show_rebuild = can_rebuild and verification_failed
         self.rebuild_button.setVisible(show_rebuild)
         self.rebuild_button.setEnabled(

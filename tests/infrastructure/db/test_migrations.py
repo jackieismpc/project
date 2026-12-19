@@ -321,9 +321,7 @@ def test_migration_0022_to_0023_upgrade_and_downgrade(tmp_path: Path) -> None:
             r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         assert "audit_chain_rebuilds" in tables
-        rebuild_cols = {
-            r[1] for r in connection.execute("PRAGMA table_info(audit_chain_rebuilds)")
-        }
+        rebuild_cols = {r[1] for r in connection.execute("PRAGMA table_info(audit_chain_rebuilds)")}
         assert {
             "rebuild_id",
             "rebuilt_at",

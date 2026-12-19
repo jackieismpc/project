@@ -159,9 +159,7 @@ def verify_pdf_bytes(
     trusted_fingerprints = {certificate_fingerprint(cert) for cert in trusted_certs}
     if not trusted_certs:
         failures.append(VerifyFailure.NO_LOCAL_CERTIFICATE)
-    elif fingerprint not in trusted_fingerprints or (
-        intact and valid and not status.trusted
-    ):
+    elif fingerprint not in trusted_fingerprints or (intact and valid and not status.trusted):
         failures.append(VerifyFailure.UNTRUSTED_CERTIFICATE)
     subject = None
     with contextlib.suppress(ValueError):

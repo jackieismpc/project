@@ -1,6 +1,12 @@
 # 未完成任务与验证记录
 
-更新日期：2026-12-16。本文件登记当前仍需完成的工作、目标机器跳过项及实际验证证据；接口资料和外部接入约定见[待接入文档](internal-integration-checklist.md)。此前的阶段计划、收尾记录、截图和设计稿已删除，历史由Git保存，不再维护重复的完成状态。
+更新日期：2026-12-19。本文件登记当前仍需完成的工作、目标机器跳过项及实际验证证据；接口资料和外部接入约定见[待接入文档](internal-integration-checklist.md)。此前的阶段计划、收尾记录、截图和设计稿已删除，历史由Git保存，不再维护重复的完成状态。
+
+> **审计链重建与演示数据刷新（2026-12-19）**：
+> - 审计链支持多纪元重建：新增 `audit_chain_segments.is_anchor` 与 `audit_chain_rebuilds`（迁移 `0023`）；校验针对当前生效纪元并报告历史重建次数/最近记录，历史记录原样封存保留。审计追踪页仅对管理员和 `developer` 显示“重建审计链…”，须填写原因并再次输入登录密码，仅在当前校验失败且无试验运行时可用；`audit_chain_rebuilt` 事件与 `audit_rebuild` 权限已接入服务层、三语翻译和回归测试。
+> - `demo-data/` 已按当前代码重建为迁移 `0023`：实验标识更新为 `EXP-20261219-112634`（已完成）与 `EXP-20261219-112724`（2 管待复核），并包含通过模板服务保存的可复用自定义模板“灵敏度复核 (2λ:1)”（18 管）；媒体路径全部相对 `data/`，审计事件、分段与重建记录清空且链头重置。`scripts/build_demo_data.py` 已适配模板入库要求与模拟加速时序。
+> - `scripts/export_demo_data.py`、`scripts/build.py` 的演示数据清理同步覆盖 `audit_chain_rebuilds`；README 与接入文档补充重建审计链权限及演示数据流程；`tests/infrastructure/db/test_demo_export.py`、`tests/test_packaging.py` 增加对应回归断言。
+> - 验证：`ruff check`、`ruff format --check`、`mypy`、`update_translations.py --check` 通过；重建后的 `demo-data/` 用当前源码首次隔离启动 `--smoke-test` 通过，启动后审计链校验 `ok=True`、`rebuild_count=0`，2 条实验、1 个自定义模板、384 个媒体文件及相对路径核对通过；关联回归 312 项通过。全量 `pytest` 发现 3 处既有非本轮改动失败：`test_mock_analyzer.py::test_passes_existing_contract_tests` 两个子进程用例在全量并发下波动、仿真目录 201 项重跑通过；`test_settings_page.py::test_runtime_profile_switching_in_settings_page` 的 Windows 反斜杠路径断言已改为 `Path` 解析比较，该文件 26 项通过。
 
 > **0.3.0 版本更新摘要（2026-12-16）**：
 > - 版本号升级至 `0.3.0`（含 `gelinspect/__init__.py`、`packaging/windows/gelinspect.iss` 与冒烟测试）。
@@ -15,7 +21,7 @@
 > - 弃用报告中心独立列表页签，将批号筛选、批量导出、外部 PDF 验签及试剂批号/报告状态列去重合并入「实验记录」，并参考「审计追踪」页美化布局；侧边栏「实验记录」移至「试剂记录」下方；表格多选由 `MultiSelection` 改为 `ExtendedSelection`。
 
 > **演示数据重建与 0.2.0 发布包（2026-12-12，提交 `cb558b3` 之上）**：
-> - 演示数据改为仓库内 `demo-data/`，由 `scripts/build_demo_data.py` 用既有录像回放（`scripts/demo_replay.py`）驱动真实引擎重建：两条灵敏度复核（各 18 管、3 排）全新生成，实验标识为 `EXP-20261212-233104`（已完成）与 `EXP-20261212-233209`（1 管待复核）。
+> - 演示数据改为仓库内 `demo-data/`，由 `scripts/build_demo_data.py` 用既有录像回放（`scripts/demo_replay.py`）驱动真实引擎重建：两条灵敏度复核（各 18 管、3 排）全新生成，实验标识为 `EXP-20261212-233104`（已完成）与 `EXP-20261212-233209`（1 管待复核）；该批旧演示数据已在 2026-12-19 按最新代码整体重建，见上方摘要。
 > - 重建后媒体路径全部为相对 `data/` 的路径，`scripts/export_demo_data.py` 导出的数据库通过 `PRAGMA integrity_check` 与外键检查；单管裁剪图、掩码、`frames/`、`result.json` 均由 `yolo_onnx` 判读产出并归档，未引用临时目录。
 > - `simulation/` 已无历史实验残留（旧 `inspection/` 回放样本与相关配置在 `cb558b3` 删除），现有 `analyzer.example.yaml`、`analyzer.measurement.yaml`、`config.example.yaml` 仍被构建、验收脚本与测试引用，不能删除。
 > - Windows 发布包构建前必须先移走上一版 `dist/GelInspect/data/`（`scripts/build.py` 检测到已有运行数据会主动中止）；本次构建开启 Nuitka/clcache 缓存，2032 个 C 文件命中 1998 次，编译耗时 700.8 秒（无缓存基准 1962.9 秒）。

@@ -229,9 +229,7 @@ class UsersPage(QWidget):
             or (record.locked_until is not None and record.locked_until > now)
         )
         self.unlock_button.setEnabled(manageable and not is_self and is_locked)
-        self.unlock_button.setToolTip(
-            "" if is_locked else self.tr("仅对已锁定的账号可用")
-        )
+        self.unlock_button.setToolTip("" if is_locked else self.tr("仅对已锁定的账号可用"))
         self.toggle_button.setEnabled(manageable and not is_self)
         self.toggle_button.setToolTip(self.tr("不能删除自己的账号") if is_self else "")
         self.toggle_button.setText(self.tr("删除用户"))

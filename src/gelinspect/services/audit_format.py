@@ -340,9 +340,7 @@ _CONTENT_DIGEST_RE = re.compile(r"[，,；;]?\s*内容摘要\s+[0-9a-fA-F]+")
 _CERT_FP_RE = re.compile(r"[，,；;]?\s*证书指纹\s+[0-9a-fA-F]+")
 _BRACKET_ID_RE = re.compile(r"［[^］]+］")
 _STATE_WORD_RE = re.compile(r"\b(" + "|".join(_STATE_NAMES) + r")\b")
-_REAGENT_OUTCOME_RE = re.compile(
-    r"(?<=：)(" + "|".join(_REAGENT_OUTCOMES) + r")(?=[（(，,。]|$)"
-)
+_REAGENT_OUTCOME_RE = re.compile(r"(?<=：)(" + "|".join(_REAGENT_OUTCOMES) + r")(?=[（(，,。]|$)")
 _PERM_DENIED_RE = re.compile(r"^拒绝\s+([a-z_]+)(?=[：:]|$)")
 _EXP_QUERY_RE = re.compile(
     r"^结果=(?P<outcome>[^，,]+)[，,]\s*筛选=(?P<filters>\{.*\})"
@@ -523,8 +521,10 @@ def _format_experiment_signed(text: str) -> str:
 def _format_common_outcomes_and_reasons(text: str) -> str:
     text = _OUTCOME_KV_RE.sub(lambda m: f"结果={_OUTCOME_NAMES[m.group(2)]}", text)
     text = _WARNING_KV_RE.sub(
-        lambda m: "提示="
-        + "、".join(_IMAGE_WARNING_NAMES.get(part, part) for part in m.group(1).split(",")),
+        lambda m: (
+            "提示="
+            + "、".join(_IMAGE_WARNING_NAMES.get(part, part) for part in m.group(1).split(","))
+        ),
         text,
     )
     text = _REASON_KV_RE.sub(lambda m: f"原因={_translate_reason(m.group(1))}", text)

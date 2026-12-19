@@ -252,7 +252,9 @@ def split_video(video_path: str | Path, out_dir: str | Path, save_debug: bool = 
             [(index, diffs[index]) for index in pre_candidates], key=lambda item: item[1]
         )
         stable_indices = sorted(index for index, _ in pre_diffs[:STABLE_FRAMES])
-        t_pre_idx = stable_indices[len(stable_indices) // 2] if stable_indices else pre_candidates[0]
+        t_pre_idx = (
+            stable_indices[len(stable_indices) // 2] if stable_indices else pre_candidates[0]
+        )
 
         sample_name = f"{video_path.stem}_act1"
         sample_dir = out_dir / sample_name

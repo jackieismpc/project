@@ -4,14 +4,18 @@
 本条内容”做 SHA-256 或 HMAC-SHA256；序号参与哈希，所以删除、重排和改动都会被发现。
 链头表 ``audit_chain_head`` 记录最后一条的序号和哈希，用来发现尾部被删除。
 
-**分段**：只用 SHA-256 时，能改库的人重算整条链和链头，校验就发现不了。所以链可以从
-某个序号起改用 HMAC-SHA256，密钥由 ``KeyProtector`` 保护、不在数据库里（见
-``infrastructure/security/audit_keys.py``）。``audit_chain_segments`` 记录每段的起点和密钥标识，
-校验时以密钥文件（受系统凭据保护）里的分段为准：
+**分段与重建锚点**：只用 SHA-256 时，能改库的人重算整条链和链头，校验就发现不了。所以链
+可以从某个序号起改用 HMAC-SHA256，密钥由 ``KeyProtector`` 保护、不在数据库里（见
+``infrastructure/security/audit_keys.py``）。``audit_chain_segments`` 记录每段的起点、密钥标识和
+``is_anchor`` 锚点标记，校验时以密钥文件（受系统凭据保护）里的分段为准：
 
-* 起点之前的旧记录仍按 SHA-256 校验（兼容旧链）；起点那条是切换事件，它的 ``prev_hash``
-  链接着旧链的最后一条，所以旧记录被改动同样会被发现。
-* 数据库里的分段与密钥文件不符（被降级回 SHA-256、切换点被挪动）报 ``segment_mismatch``。
+* 首次启用或密钥轮换产生的普通分段按序号顺序衔接前一段；起点之前的旧记录按 SHA-256 校验
+  （兼容旧链），切换事件的 ``prev_hash`` 链接着上一条，所以旧记录被改动同样会被发现。
+* 校验失败后经授权的重建会追加 ``is_anchor`` 分段和 ``audit_chain_rebuilt`` 事件：新锚点事件
+  以 ``GENESIS_HASH`` 开始新纪元，之前的历史记录原样封存保留，不再参与当前纪元校验。
+  ``audit_chain_rebuilds`` 只追加记录每次重建的原因、操作者、失败原因、封存边界和新锚点起点。
+* 数据库里的分段（含 ``is_anchor``）与密钥文件不符（被降级回 SHA-256、切换点被挪动、
+  伪造锚点）报 ``segment_mismatch``。
 * 某段的密钥不可用报 ``key_unavailable``。
 """
 
@@ -408,8 +412,7 @@ class SqlAuditRepository(AuditRepository):
                 ).order_by(AuditChainSegmentRow.from_seq)
             ).all()
         return [
-            (int(from_seq), str(key_id), bool(is_anchor))
-            for from_seq, key_id, is_anchor in rows
+            (int(from_seq), str(key_id), bool(is_anchor)) for from_seq, key_id, is_anchor in rows
         ]
 
     @staticmethod
@@ -507,9 +510,7 @@ class SqlAuditRepository(AuditRepository):
                 actor=event.actor,
                 actor_role=None if event.actor_role is None else event.actor_role.value,
                 reason=reason,
-                previous_failure=(
-                    None if previous_failure is None else previous_failure.value
-                ),
+                previous_failure=(None if previous_failure is None else previous_failure.value),
                 previous_first_bad_seq=previous_first_bad_seq,
                 sealed_through_seq=sealed_through_seq,
                 new_from_seq=new_from_seq,

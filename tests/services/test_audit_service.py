@@ -282,9 +282,7 @@ def test_verify_chain_still_returns_result_when_audit_append_fails(
     assert result.failure is ChainFailure.HASH_MISMATCH
 
 
-def _wired_audit(
-    stack: Stack, tmp_path: Path, *, busy: list[bool] | None = None
-) -> AuditService:
+def _wired_audit(stack: Stack, tmp_path: Path, *, busy: list[bool] | None = None) -> AuditService:
     keys_dir = tmp_path / "keys"
     ring = AuditKeyRing(keys_dir / AUDIT_KEY_FILE, FileKeyProtector(keys_dir / INSTALL_SECRET_FILE))
     activate_audit_hmac(stack.database, ring, clock=lambda: NOW)

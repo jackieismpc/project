@@ -1,9 +1,9 @@
 """用已有录像重建可移植演示数据目录 ``demo-data/``。
 
 做法：把录像当成相机（``scripts.demo_replay``），用**真实的试验引擎**跑两次灵敏度复核
-（各 18 管、3 排），由引擎自己生成试验记录、逐管结果、掩码、裁剪图和每排录像；跑完再用
-``scripts/export_demo_data`` 导出成相对路径的演示包。因此数据天然符合当前版本的数据库结构、
-媒体路径与判读口径，不需要手工改库。
+（各 18 管、3 排）：先用模板服务保存一个可复用的演示模板，再由引擎自己生成试验记录、
+逐管结果、掩码、裁剪图和每排录像；跑完再用 ``scripts/export_demo_data`` 导出成相对路径
+的演示包。因此数据天然符合当前版本的数据库结构、媒体路径与判读口径，不需要手工改库。
 
 用法::
 
@@ -32,16 +32,17 @@ sys.path.insert(0, str(ROOT / "src"))
 from gelinspect.app_context import AppContext, build_app_context  # noqa: E402
 from gelinspect.domain.enums import ExperimentType, ReagentKind  # noqa: E402
 from gelinspect.domain.state_machine import ExperimentState  # noqa: E402
-from gelinspect.domain.templates import BUILTIN_TEMPLATES  # noqa: E402
+from gelinspect.domain.templates import BUILTIN_TEMPLATES, ExperimentTemplate  # noqa: E402
 from gelinspect.services.config import DEFAULT_CONFIG, parse_config  # noqa: E402
 from gelinspect.services.experiment_draft import ExperimentDraft  # noqa: E402
+from gelinspect.services.template_service import draft_of  # noqa: E402
 from scripts.demo_replay import DemoReplayVideoSource  # noqa: E402
 from scripts.export_demo_data import export_demo_bundle  # noqa: E402
 from simulation.demo_accounts import DEMO_ACCOUNTS  # noqa: E402
 from simulation.reagents import SAMPLE_CODES  # noqa: E402
 
-TEMPLATE = BUILTIN_TEMPLATES[ExperimentType.SENSITIVITY_CONFIRMATION]
-"""内置灵敏度复核模板（18 管、3 排）。"""
+TEMPLATE_START = BUILTIN_TEMPLATES[ExperimentType.SENSITIVITY_CONFIRMATION]
+"""灵敏度复核起始配置（18 管、3 排），用于创建演示模板。"""
 
 TUBES = list(range(1, 19))
 """每份演示记录跑满 18 管。"""
@@ -53,7 +54,8 @@ CODES: dict[ReagentKind, str] = {
 }
 
 FINISHED = (ExperimentState.PENDING_REVIEW, ExperimentState.COMPLETED)
-PASSWORD = next(account.password for account in DEMO_ACCOUNTS if account.username == "experimenter")
+PASSWORDS = {account.username: account.password for account in DEMO_ACCOUNTS}
+PASSWORD = PASSWORDS["experimenter"]
 
 
 def log(message: str) -> None:
@@ -106,7 +108,7 @@ def build_config(work: Path) -> dict[str, object]:
             "settle_duration_s": 2.0,
         },
     }
-    config["engine"] = {"incubation_minutes": 0.05, "time_scale": 1.0}
+    config["engine"] = {"incubation_minutes": 60.0, "time_scale": 600.0}
     config["analysis"] = {
         "backend": "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer",
         "config_path": "packaging/config/analyzer.yolo_onnx.yaml",
@@ -115,7 +117,29 @@ def build_config(work: Path) -> dict[str, object]:
     return config
 
 
-def run_experiment(context: AppContext, row_videos: Sequence[Path], timeout_s: float) -> str:
+def create_demo_template(context: AppContext) -> ExperimentTemplate:
+    """通过模板服务创建并保存演示模板。
+
+    当前版本不再预置内置模板，创建试验必须引用模板库中已保存的模板。
+
+    Args:
+        context: 应用上下文。
+
+    Returns:
+        已保存的自定义模板。
+    """
+    admin = context.auth.login("admin", PASSWORDS["admin"])
+    template = context.templates.create_template(admin, draft_of(TEMPLATE_START))
+    log(f"已创建演示模板 {template.name}（{template.template_id}，{len(template.items)} 管）")
+    return template
+
+
+def run_experiment(
+    context: AppContext,
+    row_videos: Sequence[Path],
+    template: ExperimentTemplate,
+    timeout_s: float,
+) -> str:
     """用指定录像跑一次 18 管灵敏度复核，等它跑完。"""
     log(f"回放录像：{[path.name for path in row_videos]}")
     DemoReplayVideoSource.set_row_videos(list(row_videos))
@@ -127,7 +151,7 @@ def run_experiment(context: AppContext, row_videos: Sequence[Path], timeout_s: f
 
     session = context.auth.login("experimenter", PASSWORD)
     draft = ExperimentDraft()
-    draft.choose_template(TEMPLATE)
+    draft.choose_template(template)
     draft.set_selected(TUBES)
     request = replace(draft.to_request(), reagent_codes=CODES)
     experiment_id = context.experiments.create_experiment(session, request)
@@ -201,9 +225,10 @@ def main(argv: Iterable[str] | None = None) -> int:
     context = build_app_context(parse_config(build_config(work)))
     experiment_ids: list[str] = []
     try:
+        template = create_demo_template(context)
         for index, rows in enumerate(groups, start=1):
             log(f"第 {index}/{len(groups)} 次试验")
-            experiment_ids.append(run_experiment(context, rows, args.timeout))
+            experiment_ids.append(run_experiment(context, rows, template, args.timeout))
     finally:
         context.close()
 

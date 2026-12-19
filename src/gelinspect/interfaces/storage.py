@@ -231,7 +231,7 @@ class ChainVerification:
     """哈希链校验结果。
 
     Attributes:
-        ok: 整条链是否完好。
+        ok: 当前生效纪元的链是否完好（重建前的历史记录仍封存保留在库中）。
         checked: 已校验的记录条数。
         first_bad_seq: 第一处异常的序号。记录被删除时是缺失的序号；
             链头缺失时为 None。

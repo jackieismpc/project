@@ -406,9 +406,7 @@ class SqlExperimentRepository(ExperimentRepository):
                 row.template_snapshot = _template_payload(experiment.template_snapshot)
                 session.flush()
                 for table in (TubeAssignmentRow, ReagentBatchRow, TubeResultRow):
-                    session.execute(
-                        delete(table).where(table.experiment_id == row.experiment_id)
-                    )
+                    session.execute(delete(table).where(table.experiment_id == row.experiment_id))
                 if experiment.conclusion is not None:
                     _write_conclusion(session, experiment.experiment_id, experiment.conclusion)
                 session.add_all(

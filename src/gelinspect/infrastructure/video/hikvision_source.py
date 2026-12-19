@@ -322,9 +322,7 @@ class HikvisionCameraSource:
             sequence = self._sequence
         else:
             delta = (hw_frame_num - self._last_hw_frame_num) & 0xFFFFFFFF
-            sequence = (
-                self._last_sequence + delta if 0 < delta < 0x80000000 else self._sequence
-            )
+            sequence = self._last_sequence + delta if 0 < delta < 0x80000000 else self._sequence
         self._last_hw_frame_num = hw_frame_num
         self._last_sequence = sequence
         self._sequence = sequence + 1
