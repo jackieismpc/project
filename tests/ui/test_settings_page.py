@@ -78,7 +78,7 @@ def test_shows_every_setting_with_the_effective_values(
     assert page.runtime_profile_box.currentData() == "production"
     assert [
         page.runtime_profile_box.itemData(i) for i in range(page.runtime_profile_box.count())
-    ] == ["production", "custom"]
+    ] == ["production", "simulation", "custom"]
     assert not page.runtime_custom_row.isVisibleTo(page)
     assert all(page.fields[n].edit.isEnabled() == (n != "copyright_holder") for n in page.fields)
 
@@ -97,6 +97,19 @@ def test_runtime_profile_switching_in_settings_page(qapp: QApplication, window: 
     assert page.save_button.isEnabled()
     page.save_button.click()
     assert page._services.settings.runtime_selection()["profile"] == "custom"
+
+    sim_index = page.runtime_profile_box.findData("simulation")
+    assert sim_index >= 0
+    assert page.runtime_profile_box.itemText(sim_index) == "模拟模式"
+    page.runtime_profile_box.setCurrentIndex(sim_index)
+    settle(qapp)
+    assert not page.runtime_custom_row.isVisibleTo(page)
+    assert page.save_button.isEnabled()
+    page.save_button.click()
+    assert page._services.settings.runtime_selection()["profile"] == "simulation"
+    assert page._services.settings.runtime_selection()["config_path"].endswith(
+        "packaging/config/release.yaml"
+    )
 
     prod_index = page.runtime_profile_box.findData("production")
     assert prod_index >= 0

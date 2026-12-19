@@ -319,6 +319,8 @@ class MockAnalyzer:
     Attributes:
         scenario: 脚本化模式使用的场景。
         scripted: 为真时按场景给出状态，否则测量图像。
+        random_per_run: 为真时每次运行使用非确定性随机种子。
+        outcome_ratios: 可选的 ``(阴性, 阳性, 待复核)`` 抽样比例；配置且 ``scripted`` 为真时生效。
         tube_faults: 按管号注入的单支故障状态。
         delay_ms: 模拟的每排耗时，计入 ``elapsed_ms`` 并通过 ``sleep`` 等待。
         fail_load: 为真时 ``load`` 抛 ``AnalyzerError``。
@@ -330,6 +332,8 @@ class MockAnalyzer:
         *,
         scenario: Scenario | None = None,
         scripted: bool = False,
+        random_per_run: bool = False,
+        outcome_ratios: tuple[float, float, float] | None = None,
         frame_pair_mode: Literal["before_after", "post_flip_span"] = "before_after",
         tube_faults: Mapping[int, TubeAnalysisStatus] | None = None,
         delay_ms: float = 0.0,
@@ -342,6 +346,8 @@ class MockAnalyzer:
         Args:
             scenario: 场景，默认 ``Scenario()``。
             scripted: 是否使用脚本化模式。
+            random_per_run: 是否每次运行随机抽样。
+            outcome_ratios: 可选的 ``(阴性, 阳性, 待复核)`` 比例。
             frame_pair_mode: 帧对模式，``before_after`` 或 ``post_flip_span``。
             tube_faults: 按管号注入的故障，值只能是 ``LOW_QUALITY``、``FAILED``、
                 ``TUBE_NOT_FOUND``。
@@ -351,10 +357,12 @@ class MockAnalyzer:
             sleep: 等待函数，测试中可以换成空操作。
 
         Raises:
-            ValueError: 故障状态不被支持，或耗时为负。
+            ValueError: 故障状态不被支持，比例无效，或耗时为负。
         """
         self.scenario = scenario or Scenario()
         self.scripted = scripted
+        self.random_per_run = random_per_run
+        self.outcome_ratios: tuple[float, float, float] | None = outcome_ratios
         self.frame_pair_mode: Literal["before_after", "post_flip_span"] = frame_pair_mode
         self.tube_faults = dict(tube_faults or {})
         self.delay_ms = delay_ms
@@ -378,6 +386,14 @@ class MockAnalyzer:
         bad = [no for no, status in self.tube_faults.items() if status not in allowed]
         if bad:
             raise ValueError(f"管号 {bad} 的故障状态只能是 low_quality、failed 或 tube_not_found")
+        if self.outcome_ratios is not None and (
+            len(self.outcome_ratios) != 3
+            or not all(math.isfinite(r) and r >= 0 for r in self.outcome_ratios)
+            or sum(self.outcome_ratios) <= 0
+        ):
+            raise ValueError(
+                f"outcome_ratios 需要 3 个非负有限数且之和大于 0：{self.outcome_ratios}"
+            )
         if self.delay_ms < 0:
             raise ValueError("delay_ms 不能为负")
         if self.frame_pair_mode not in ("before_after", "post_flip_span"):
@@ -431,6 +447,16 @@ class MockAnalyzer:
             seed=seed, state_ratios=(ratios[0], ratios[1], ratios[2]), tube_states=states
         )
         self.scripted = bool(data.get("scripted", self.scripted))
+        self.random_per_run = bool(data.get("random_per_run", self.random_per_run))
+        if "outcome_ratios" in data:
+            raw_outcomes = data["outcome_ratios"]
+            if raw_outcomes is None:
+                self.outcome_ratios = None
+            else:
+                outcome_vals = tuple(float(x) for x in raw_outcomes)
+                if len(outcome_vals) != 3:
+                    raise ValueError("outcome_ratios 需要 3 个数")
+                self.outcome_ratios = (outcome_vals[0], outcome_vals[1], outcome_vals[2])
         if "frame_pair_mode" in data:
             self.frame_pair_mode = data["frame_pair_mode"]
         for key, value in (data.get("tube_faults") or {}).items():
@@ -528,6 +554,20 @@ class MockAnalyzer:
             extra = {}
 
         if self.scripted:
+            if self.outcome_ratios is not None:
+                drawn_state, review_required = self._draw_outcome(slot)
+                extra["review_required"] = review_required
+                return self._scripted(
+                    slot,
+                    drawn_state,
+                    geometry,
+                    before,
+                    after,
+                    tube_before,
+                    tube_after,
+                    extra=extra,
+                    review_required=review_required,
+                )
             state = self.scenario.state_for(slot.tube_no)
             if state is None:
                 return TubeAnalysis(
@@ -588,6 +628,8 @@ class MockAnalyzer:
         features: GelFeatures,
         masks: TubeMasks,
         state: GelState | None = None,
+        *,
+        review_required: bool = False,
     ) -> TubeAnalysis:
         """按配置的权重和阈值算评分，给出三态、置信度和评分分项。
 
@@ -597,6 +639,7 @@ class MockAnalyzer:
             features: 特征。
             masks: 掩码。
             state: 脚本化模式指定的三态，None 时按阈值判定。
+            review_required: 是否要求人工复核。
 
         Returns:
             分析结果。
@@ -612,6 +655,7 @@ class MockAnalyzer:
             confidence=_confidence(score, high, low),
             features=features,
             masks=masks,
+            review_required=review_required,
             score_terms={k: ScoreTerm(weight=w, normalized=f) for k, (w, f) in terms.items()},
         )
 
@@ -639,6 +683,27 @@ class MockAnalyzer:
                 )
         return None, None
 
+    def _draw_outcome(self, slot: TubeSlot) -> tuple[GelState, bool]:
+        """按 ``outcome_ratios`` 抽取 ``(机器推荐凝固状态, 是否需要人工复核)``。"""
+        assert self.outcome_ratios is not None
+        neg, pos, _rev = self.outcome_ratios
+        total = sum(self.outcome_ratios)
+        rng = (
+            np.random.default_rng()
+            if self.random_per_run
+            else np.random.default_rng([self.scenario.seed, slot.tube_no, 17])
+        )
+        draw = float(rng.uniform(0.0, total))
+        if draw < neg:
+            return GelState.NOT_GELLED, False
+        if draw < neg + pos:
+            return GelState.FULLY_GELLED, False
+        pos_weight = pos / (pos + neg) if (pos + neg) > 0 else 0.5
+        recommended = (
+            GelState.FULLY_GELLED if float(rng.uniform()) < pos_weight else GelState.NOT_GELLED
+        )
+        return recommended, True
+
     def _scripted(
         self,
         slot: TubeSlot,
@@ -650,9 +715,14 @@ class MockAnalyzer:
         tube_after: Uint8Array,
         *,
         extra: Mapping[str, float | int | str | bool | None] | None = None,
+        review_required: bool = False,
     ) -> TubeAnalysis:
         """按场景给出状态，并生成与状态相符的特征。"""
-        rng = np.random.default_rng([self.scenario.seed, slot.tube_no, 3])
+        rng = (
+            np.random.default_rng()
+            if self.random_per_run
+            else np.random.default_rng([self.scenario.seed, slot.tube_no, 3])
+        )
         ranges = {
             GelState.FULLY_GELLED: ((0.2, 4.0), (0.001, 0.01), (0.1, 1.0), (0.0005, 0.005)),
             GelState.PARTIALLY_GELLED: ((20.0, 55.0), (0.04, 0.09), (0.5, 3.0), (0.002, 0.01)),
@@ -690,4 +760,11 @@ class MockAnalyzer:
             gel_before=before.gel,
             gel_after=after.gel,
         )
-        return self._scored(slot.tube_no, (d_area, d_s, sig_a, sig_s), features, masks, state)
+        return self._scored(
+            slot.tube_no,
+            (d_area, d_s, sig_a, sig_s),
+            features,
+            masks,
+            state,
+            review_required=review_required,
+        )

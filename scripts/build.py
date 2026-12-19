@@ -502,6 +502,11 @@ def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None
         (data_dir / ".keep").unlink(missing_ok=True)
         install_demo_data(demo_data_dir, data_dir)
     config = {key: value for key, value in DEFAULT_CONFIG.items() if key != "data_dir"}
+    if isinstance(config.get("analysis"), dict):
+        config["analysis"] = {
+            **config["analysis"],
+            "config_path": "simulation/analyzer.simulation.yaml",
+        }
     if sys.platform == "win32":
         # Resolve the default from the executable bundle location at runtime so
         # a portable folder can be moved without retaining the build machine path.
@@ -515,6 +520,7 @@ def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None
     simulation_dir = app_dir / "simulation"
     simulation_dir.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "simulation" / "analyzer.example.yaml", simulation_dir)
+    shutil.copy2(ROOT / "simulation" / "analyzer.simulation.yaml", simulation_dir)
 
     analyzer_onnx_src = PACKAGING / "config" / "analyzer.yolo_onnx.yaml"
     if analyzer_onnx_src.is_file():

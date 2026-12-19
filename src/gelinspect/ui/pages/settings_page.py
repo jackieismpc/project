@@ -331,7 +331,7 @@ class SettingsPage(QWidget):
         self.runtime_profile_label = Label("", "lab")
         self.runtime_profile_box = QComboBox()
         self.runtime_profile_box.setMinimumHeight(44)
-        for profile_value in ("production", "custom"):
+        for profile_value in ("production", "simulation", "custom"):
             self.runtime_profile_box.addItem("", profile_value)
         self.runtime_profile_box.currentIndexChanged.connect(self._on_runtime_profile_changed)
         self.runtime_card.body.addWidget(self.runtime_profile_label)
@@ -1276,6 +1276,7 @@ class SettingsPage(QWidget):
         for index, text in enumerate(
             (
                 self.tr("生产模式"),
+                self.tr("模拟模式"),
                 self.tr("其他（导入自定义配置）"),
             )
         ):

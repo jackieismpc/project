@@ -4531,6 +4531,10 @@
         <translation>填 0 關閉自動鎖屏，預設 15 分鐘。</translation>
     </message>
     <message>
+        <source>模拟模式</source>
+        <translation>模擬模式</translation>
+    </message>
+    <message>
         <source>点击“保存设置”后校验并保存；重启后生效。</source>
         <translation>點擊“儲存設定”後檢核並儲存；重啟後生效。</translation>
     </message>

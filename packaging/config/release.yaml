@@ -1,6 +1,6 @@
 analysis:
   backend: simulation.mock_analyzer:MockAnalyzer
-  config_path: simulation/analyzer.example.yaml
+  config_path: simulation/analyzer.simulation.yaml
   timeout_ms: 2000
 video:
   source: simulation.sim_video:SimVideoSource

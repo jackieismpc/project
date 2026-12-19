@@ -184,6 +184,15 @@ def test_settings_changed_translates_english_keys_and_profile_values() -> None:
     assert "模式=生产模式" in startup_cfg
     assert "production" not in startup_cfg
 
+    sim_cfg = format_audit_detail(
+        _event(
+            AuditAction.SETTINGS_CHANGED,
+            "修改启动配置路径：模式=simulation；配置文件=默认；数据目录=/data",
+        )
+    )
+    assert "模式=模拟模式" in sim_cfg
+    assert "simulation" not in sim_cfg
+
 
 def test_experiment_state_review_and_engine_details_translated() -> None:
     faulted = format_audit_detail(

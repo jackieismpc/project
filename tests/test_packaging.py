@@ -225,10 +225,11 @@ def test_packaged_mode_reads_the_bundled_config_and_prefers_the_deployers_copy(
     )
     simulation = app / "simulation"
     simulation.mkdir()
-    (simulation / "analyzer.example.yaml").write_text(
-        (ROOT / "simulation" / "analyzer.example.yaml").read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
+    for name in ("analyzer.example.yaml", "analyzer.simulation.yaml"):
+        (simulation / name).write_text(
+            (ROOT / "simulation" / name).read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
     fake_packaged(monkeypatch, app, data)
     bundled = load_config()
     assert bundled.data_dir == data  # 没写 data_dir：平台标准位置
@@ -586,9 +587,11 @@ def test_build_install_data_bundles_production_without_inspection(tmp_path: Path
     assert not (app_dir / "simulation" / "analyzer.inspection.yaml").exists()
     assert not (app_dir / "inspection").exists()
 
-    # 默认 gelinspect.yaml 保持开发兼容配置，同时生成生产模式 production.yaml
+    # 默认 gelinspect.yaml 指向模拟配置，同时生成生产模式 production.yaml
     default_cfg = load_config(app_dir / "config" / "gelinspect.yaml", base_dir=app_dir)
     assert default_cfg.analysis.backend == "simulation.mock_analyzer:MockAnalyzer"
+    assert (app_dir / "simulation" / "analyzer.simulation.yaml").is_file()
+    assert default_cfg.analysis.config_path == app_dir / "simulation" / "analyzer.simulation.yaml"
     assert default_cfg.video.snapshot.after_span_s == 2.0
     assert default_cfg.video.snapshot.settle_s == 0.0
     assert default_cfg.video.snapshot.trigger_mode == "device_time"
@@ -637,3 +640,38 @@ def test_diagnose_survives_missing_yolo_onnx_config_file(tmp_path: Path) -> None
     assert isinstance(model_info, dict)
     assert model_info["exists"] is False
     assert "error" in model_info
+
+
+def test_simulation_runtime_profile_paths_and_startup_resolution(tmp_path: Path) -> None:
+    import json
+
+    from gelinspect.services.runtime_paths import (
+        RuntimeProfile,
+        detect_runtime_profile,
+        preset_config_path,
+    )
+
+    repo_sim = preset_config_path(RuntimeProfile.SIMULATION, mode=RunMode.REPOSITORY)
+    pkg_sim = preset_config_path(RuntimeProfile.SIMULATION, mode=RunMode.PACKAGED)
+    assert repo_sim == ROOT / "packaging" / "config" / "release.yaml"
+    assert pkg_sim is not None and pkg_sim.parts[-2:] == ("config", "gelinspect.yaml")
+    assert detect_runtime_profile(repo_sim, mode=RunMode.REPOSITORY) is RuntimeProfile.SIMULATION
+    assert (
+        detect_runtime_profile(
+            preset_config_path(RuntimeProfile.PRODUCTION, mode=RunMode.REPOSITORY),
+            mode=RunMode.REPOSITORY,
+        )
+        is RuntimeProfile.PRODUCTION
+    )
+    assert (
+        detect_runtime_profile(ROOT / "simulation" / "config.example.yaml", mode=RunMode.REPOSITORY)
+        is RuntimeProfile.CUSTOM
+    )
+
+    selector = tmp_path / "runtime-selection.json"
+    selector.write_text(json.dumps({"profile": "simulation"}), encoding="utf-8")
+    selected_config, selected_data = startup.resolve_runtime_paths(
+        None, None, selection_file=selector
+    )
+    assert selected_config == repo_sim
+    assert selected_data is None

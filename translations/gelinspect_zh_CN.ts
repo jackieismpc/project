@@ -4531,6 +4531,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>模拟模式</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>点击“保存设置”后校验并保存；重启后生效。</source>
         <translation type="unfinished"></translation>
     </message>

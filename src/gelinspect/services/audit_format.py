@@ -213,6 +213,7 @@ _SETTING_NAMES: dict[str, str] = {
 
 _SETTING_VALUE_NAMES: dict[str, str] = {
     "production": "生产模式",
+    "simulation": "模拟模式",
     "custom": "自定义模式",
     "config": "沿用配置文件",
     "file": "视频文件",

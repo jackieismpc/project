@@ -49,6 +49,7 @@ class RuntimeProfile(StrEnum):
     """启动配置预设模式。"""
 
     PRODUCTION = "production"
+    SIMULATION = "simulation"
     CUSTOM = "custom"
 
 
@@ -220,6 +221,10 @@ def preset_config_path(profile: RuntimeProfile, *, mode: RunMode | None = None) 
         return None
     resolved_mode = mode or run_mode()
     root = app_root(resolved_mode)
+    if profile is RuntimeProfile.SIMULATION:
+        if resolved_mode is RunMode.PACKAGED:
+            return root / "config" / "gelinspect.yaml"
+        return root / "packaging" / "config" / "release.yaml"
     if resolved_mode is RunMode.PACKAGED:
         return root / "config" / "production.yaml"
     return root / "packaging" / "config" / "production.yaml"
@@ -233,9 +238,10 @@ def detect_runtime_profile(
         return RuntimeProfile.PRODUCTION
     resolved_mode = mode or run_mode()
     target = config_path.expanduser().resolve()
-    preset = preset_config_path(RuntimeProfile.PRODUCTION, mode=resolved_mode)
-    if preset is not None and preset.resolve() == target:
-        return RuntimeProfile.PRODUCTION
+    for profile in (RuntimeProfile.PRODUCTION, RuntimeProfile.SIMULATION):
+        preset = preset_config_path(profile, mode=resolved_mode)
+        if preset is not None and preset.resolve() == target:
+            return profile
     return RuntimeProfile.CUSTOM
 
 

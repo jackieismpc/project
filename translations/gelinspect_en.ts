@@ -3889,7 +3889,7 @@
     </message>
     <message>
         <source>签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。</source>
-        <translation>Signing certificate exported. To show a valid signature in WPS or Adobe Reader, import this certificate into the reader's trusted certificate list (or install it into the local Trusted Root Certification Authorities store). You can also verify signed PDFs directly via Experiment Records → Verify External PDF.</translation>
+        <translation>Signing certificate exported. To show a valid signature in WPS or Adobe Reader, import this certificate into the reader&apos;s trusted certificate list (or install it into the local Trusted Root Certification Authorities store). You can also verify signed PDFs directly via Experiment Records → Verify External PDF.</translation>
     </message>
     <message>
         <source>返回实验记录</source>
@@ -3933,7 +3933,7 @@
     </message>
     <message>
         <source>点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。</source>
-        <translation>Click "Export Signing Certificate…" below to save the certificate and import it into your PDF reader's trusted certificates.</translation>
+        <translation>Click &quot;Export Signing Certificate…&quot; below to save the certificate and import it into your PDF reader&apos;s trusted certificates.</translation>
     </message>
     <message>
         <source>签署和导出</source>
@@ -4529,6 +4529,10 @@
     <message>
         <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation>Enter 0 to disable auto-lock (default 15 min).</translation>
+    </message>
+    <message>
+        <source>模拟模式</source>
+        <translation>Simulation mode</translation>
     </message>
     <message>
         <source>点击“保存设置”后校验并保存；重启后生效。</source>

@@ -1,0 +1,14 @@
+# 模拟模式（Simulation Mode）算法配置：每次运行随机生成约 70% 阴性、20% 阳性、10% 待人工复核（带机器推荐）。
+scripted: true
+random_per_run: true
+frame_pair_mode: "post_flip_span"
+outcome_ratios: [0.7, 0.2, 0.1]
+tube_faults: {}
+delay_ms: 0
+fail_load: false
+fail_all: false
+weights: [0.5, 0.3, 0.1, 0.1]
+limits: [30, 0.15, 10, 0.05]
+thresholds:
+  not_gelled_max: 0.25
+  fully_gelled_min: 0.85

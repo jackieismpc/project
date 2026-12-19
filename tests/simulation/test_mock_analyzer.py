@@ -7,7 +7,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gelinspect.domain.enums import GelState, TubeAnalysisStatus
+from gelinspect.domain.entities import TubeResult
+from gelinspect.domain.enums import GelState, Interpretation, ReviewStatus, TubeAnalysisStatus
+from gelinspect.domain.interpretation import GelStateMapping
 from gelinspect.interfaces.analysis import (
     AnalyzerError,
     GelAnalyzer,
@@ -295,3 +297,80 @@ def test_mock_analyzer_supports_post_flip_span_mode(mixed_request: Mixed) -> Non
         for t in res_meas.tubes
     )
     meas.close()
+
+
+def test_outcome_ratios_distribution_and_pending_review_with_machine_recommendation(
+    mixed_request: Mixed,
+) -> None:
+    request, _, _ = mixed_request
+    mapping = GelStateMapping()
+    neg_count = 0
+    pos_count = 0
+    rev_count = 0
+    total = 0
+
+    for seed in range(80):
+        analyzer = MockAnalyzer(
+            scripted=True,
+            random_per_run=False,
+            outcome_ratios=(0.7, 0.2, 0.1),
+            scenario=Scenario(seed=seed),
+        )
+        analyzer.load(None)
+        result = analyzer.analyze_row(request)
+        assert check_row_result(request, result) == []
+        for tube in result.tubes:
+            total += 1
+            assert tube.status is TubeAnalysisStatus.OK
+            assert tube.state in (GelState.FULLY_GELLED, GelState.NOT_GELLED)
+            tube_result = TubeResult.from_analysis(
+                tube_no=tube.tube_no,
+                status=tube.status,
+                state=tube.state,
+                mapping=mapping,
+                score=tube.score,
+                confidence=tube.confidence,
+                features=tube.features.model_dump(),
+                review_required=tube.review_required,
+            )
+            if tube.review_required:
+                rev_count += 1
+                assert tube.features.extra.get("review_required") is True
+                assert tube_result.review_status is ReviewStatus.PENDING
+                assert tube_result.auto_interpretation in (
+                    Interpretation.POSITIVE,
+                    Interpretation.NEGATIVE,
+                )
+            elif tube.state is GelState.NOT_GELLED:
+                neg_count += 1
+                assert tube.features.extra.get("review_required") is False
+                assert tube_result.review_status is ReviewStatus.NOT_REQUIRED
+                assert tube_result.auto_interpretation is Interpretation.NEGATIVE
+            else:
+                pos_count += 1
+                assert tube.features.extra.get("review_required") is False
+                assert tube_result.review_status is ReviewStatus.NOT_REQUIRED
+                assert tube_result.auto_interpretation is Interpretation.POSITIVE
+
+    assert total == 80 * 8
+    assert 0.60 <= neg_count / total <= 0.80
+    assert 0.12 <= pos_count / total <= 0.28
+    assert 0.05 <= rev_count / total <= 0.16
+
+
+def test_simulation_yaml_config_loads_and_randomizes_per_run(mixed_request: Mixed) -> None:
+    request, _, _ = mixed_request
+    sim_yaml = ROOT / "simulation" / "analyzer.simulation.yaml"
+    analyzer = MockAnalyzer()
+    info = analyzer.load(sim_yaml)
+    assert info.config_version == "mock-analyzer.simulation"
+    assert analyzer.scripted is True
+    assert analyzer.random_per_run is True
+    assert analyzer.outcome_ratios == (0.7, 0.2, 0.1)
+
+    runs = [
+        tuple((t.state, t.review_required) for t in analyzer.analyze_row(request).tubes)
+        for _ in range(12)
+    ]
+    assert len(set(runs)) > 1
+    analyzer.close()
