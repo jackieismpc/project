@@ -90,6 +90,7 @@ _AUDIT_ACTIONS: dict[AuditAction, str] = {
     AuditAction.AUDIT_VERIFIED: str(QT_TRANSLATE_NOOP("AuditAction", "完整性校验")),
     AuditAction.LIMITS_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "修改限值")),
     AuditAction.AUDIT_CHAIN_KEYED: str(QT_TRANSLATE_NOOP("AuditAction", "审计密钥")),
+    AuditAction.AUDIT_CHAIN_REBUILT: str(QT_TRANSLATE_NOOP("AuditAction", "重建审计链")),
     AuditAction.KEY_PROTECTION_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "密钥保护")),
     AuditAction.INTEGRITY_CHECKED: str(QT_TRANSLATE_NOOP("AuditAction", "程序校验")),
 }
@@ -519,6 +520,18 @@ _SERVICE_MESSAGES: dict[ServiceErrorCode, str] = {
     ),
     ServiceErrorCode.AUDIT_QUERY_INVALID: str(
         QT_TRANSLATE_NOOP("ServiceError", "起始时间必须早于结束时间")
+    ),
+    ServiceErrorCode.AUDIT_REBUILD_NOT_NEEDED: str(
+        QT_TRANSLATE_NOOP("ServiceError", "当前审计链校验正常，不允许重建")
+    ),
+    ServiceErrorCode.AUDIT_REBUILD_REASON_REQUIRED: str(
+        QT_TRANSLATE_NOOP("ServiceError", "请填写重建原因（不超过 500 个字符）")
+    ),
+    ServiceErrorCode.AUDIT_REBUILD_BUSY: str(
+        QT_TRANSLATE_NOOP("ServiceError", "实验正在运行，请等待实验结束后再重建审计链")
+    ),
+    ServiceErrorCode.AUDIT_REBUILD_UNAVAILABLE: str(
+        QT_TRANSLATE_NOOP("ServiceError", "当前环境不支持重建审计链")
     ),
     ServiceErrorCode.DISK_SPACE_LOW: str(
         QT_TRANSLATE_NOOP(

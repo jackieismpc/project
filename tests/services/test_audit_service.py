@@ -4,17 +4,25 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
 from gelinspect.domain.entities import AuditEvent
 from gelinspect.domain.enums import AuditAction, Role
+from gelinspect.infrastructure.security.audit_keys import (
+    AUDIT_KEY_FILE,
+    AuditKeyRing,
+    activate_audit_hmac,
+    rebuild_audit_hmac,
+)
+from gelinspect.infrastructure.security.protectors import INSTALL_SECRET_FILE, FileKeyProtector
 from gelinspect.interfaces.storage import AuditQuery, ChainFailure, PageRequest
 from gelinspect.services.audit_service import AuditFilter, AuditService
-from gelinspect.services.auth import PermissionDeniedError
+from gelinspect.services.auth import InvalidCredentialsError, PermissionDeniedError
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
 
-from .conftest import NOW, Stack
+from .conftest import NOW, PASSWORDS, Stack
 
 
 @pytest.fixture
@@ -272,3 +280,118 @@ def test_verify_chain_still_returns_result_when_audit_append_fails(
     result = audit.verify_chain(admin)
     assert not result.ok and result.first_bad_seq == 2
     assert result.failure is ChainFailure.HASH_MISMATCH
+
+
+def _wired_audit(
+    stack: Stack, tmp_path: Path, *, busy: list[bool] | None = None
+) -> AuditService:
+    keys_dir = tmp_path / "keys"
+    ring = AuditKeyRing(keys_dir / AUDIT_KEY_FILE, FileKeyProtector(keys_dir / INSTALL_SECRET_FILE))
+    activate_audit_hmac(stack.database, ring, clock=lambda: NOW)
+    flag = busy if busy is not None else [False]
+    return AuditService(
+        stack.auth,
+        stack.database,
+        clock=lambda: NOW,
+        rebuilder=lambda *, actor, actor_role, reason, verification: rebuild_audit_hmac(
+            stack.database,
+            ring,
+            actor=actor,
+            actor_role=actor_role,
+            reason=reason,
+            verification=verification,
+            clock=lambda: NOW,
+        ),
+        is_busy=lambda: flag[0],
+    )
+
+
+def test_rebuild_chain_validation_and_guards(stack: Stack, tmp_path: Path) -> None:
+    seed(stack, 5)
+    busy = [False]
+    service = _wired_audit(stack, tmp_path, busy=busy)
+    admin = stack.login("admin")
+    admin_pw = PASSWORDS["admin"]
+
+    # 无权限用户拒绝
+    for username in ("experimenter", "analyst"):
+        with pytest.raises(PermissionDeniedError):
+            service.rebuild_chain(
+                stack.login(username), password=PASSWORDS[username], reason="修复"
+            )
+    assert any("audit_rebuild" in d for d in stack.audit(AuditAction.PERMISSION_DENIED))
+
+    # 原因为空或超长拒绝
+    for bad_reason in ("", "   ", "x" * 501):
+        with pytest.raises(ServiceError) as exc:
+            service.rebuild_chain(admin, password=admin_pw, reason=bad_reason)
+        assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_REASON_REQUIRED
+
+    # 试验运行中拒绝
+    busy[0] = True
+    with pytest.raises(ServiceError) as exc:
+        service.rebuild_chain(admin, password=admin_pw, reason="试验中测试")
+    assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_BUSY
+    busy[0] = False
+
+    # 未注入 rebuilder 时拒绝
+    stub_service = AuditService(stack.auth, stack.database, clock=lambda: NOW)
+    with pytest.raises(ServiceError) as exc:
+        stub_service.rebuild_chain(admin, password=admin_pw, reason="无重建器")
+    assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_UNAVAILABLE
+
+    # 密码错误拒绝
+    with pytest.raises(InvalidCredentialsError):
+        service.rebuild_chain(admin, password="Wrong@Password", reason="测试")
+
+    # 链健康时禁止重建
+    with pytest.raises(ServiceError) as exc:
+        service.rebuild_chain(admin, password=admin_pw, reason="健康链不允许重建")
+    assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_NOT_NEEDED
+
+
+def test_rebuild_chain_succeeds_and_is_visible_to_users(stack: Stack, tmp_path: Path) -> None:
+    seed(stack, 10)
+    service = _wired_audit(stack, tmp_path)
+    admin = stack.login("admin")
+    assert service.latest_rebuild(admin) is None
+
+    raw(stack, "UPDATE audit_events SET detail = '恶意篡改' WHERE seq = 3")
+    rebuild_rec, after = service.rebuild_chain(
+        admin, password=PASSWORDS["admin"], reason="发现第3条被篡改，经核查后重建"
+    )
+    assert after.ok
+    assert after.rebuild_count == 1
+    assert after.last_rebuild == rebuild_rec
+    assert service.latest_rebuild(admin) == rebuild_rec
+    assert rebuild_rec.previous_failure is ChainFailure.HASH_MISMATCH
+    assert rebuild_rec.previous_first_bad_seq == 3
+
+    # AUDIT_CHAIN_REBUILT 在面向用户的查询中可见
+    user_page = service.query(admin, AuditFilter(user_only=True), PageRequest(limit=100))
+    rebuilt_events = [
+        r for r in user_page.items if r.event.action is AuditAction.AUDIT_CHAIN_REBUILT
+    ]
+    assert len(rebuilt_events) == 1
+    assert "发现第3条被篡改，经核查后重建" in rebuilt_events[0].event.detail
+
+    # 后续仍可正常写审计并通过校验
+    assert service.verify_chain(admin).ok
+
+
+def test_app_context_audit_rebuild_wiring(real_app: object) -> None:
+    from gelinspect.app_context import AppContext
+
+    assert isinstance(real_app, AppContext)
+    admin = real_app.auth.login("admin", PASSWORDS["admin"])
+    db_path = real_app.database.engine.url.database
+    assert db_path is not None
+    with sqlite3.connect(db_path) as connection:
+        connection.execute("UPDATE audit_events SET detail = '装配篡改' WHERE seq = 1")
+
+    rebuild_rec, after = real_app.audit.rebuild_chain(
+        admin, password=PASSWORDS["admin"], reason="验证 AppContext 装配重建"
+    )
+    assert after.ok
+    assert after.rebuild_count == 1
+    assert real_app.audit.latest_rebuild(admin) == rebuild_rec

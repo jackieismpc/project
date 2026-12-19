@@ -411,6 +411,10 @@
         <translation>Audit key</translation>
     </message>
     <message>
+        <source>重建审计链</source>
+        <translation>Rebuild Audit Chain</translation>
+    </message>
+    <message>
         <source>密钥保护</source>
         <translation>Key protection</translation>
     </message>
@@ -549,6 +553,14 @@
         <translation>These records are keyed, but the key is unavailable (key file lost, or a different computer or user), so they cannot be verified.</translation>
     </message>
     <message>
+        <source>实验运行中不可重建审计链</source>
+        <translation>Cannot rebuild the audit chain while an experiment is running</translation>
+    </message>
+    <message>
+        <source>审计链已重建，新段校验通过</source>
+        <translation>Audit chain rebuilt; new epoch verified</translation>
+    </message>
+    <message>
         <source>导出审计追踪</source>
         <translation>Export audit trail</translation>
     </message>
@@ -595,6 +607,10 @@
     <message>
         <source>校验完整性</source>
         <translation>Verify integrity</translation>
+    </message>
+    <message>
+        <source>重建审计链…</source>
+        <translation>Rebuild Audit Chain…</translation>
     </message>
     <message>
         <source>导出 Excel…</source>
@@ -3577,6 +3593,65 @@
     </message>
 </context>
 <context>
+    <name>RebuildAuditChainDialog</name>
+    <message>
+        <source>重建审计链</source>
+        <translation>Rebuild Audit Chain</translation>
+    </message>
+    <message>
+        <source>当前审计链校验未通过</source>
+        <translation>Current audit chain verification failed</translation>
+    </message>
+    <message>
+        <source>历史重建记录</source>
+        <translation>Previous Rebuild Record</translation>
+    </message>
+    <message>
+        <source>此前没有重建记录</source>
+        <translation>No previous rebuild records</translation>
+    </message>
+    <message>
+        <source>上一次重建时间</source>
+        <translation>Last Rebuild Time</translation>
+    </message>
+    <message>
+        <source>操作者</source>
+        <translation>Actor</translation>
+    </message>
+    <message>
+        <source>上一次重建原因</source>
+        <translation>Last Rebuild Reason</translation>
+    </message>
+    <message>
+        <source>重建不会删除或修改任何历史记录，而是封存当前异常段并启用新密钥从新序号继续记链；本次操作与原因将永久写入审计日志。</source>
+        <translation>Rebuilding will not delete or modify any historical records. It seals the current broken segment and starts a new chain epoch with a new key; this action and its reason will be permanently recorded in the audit log.</translation>
+    </message>
+    <message>
+        <source>重建原因</source>
+        <translation>Rebuild Reason</translation>
+    </message>
+    <message>
+        <source>请说明重建审计链的具体原因（必填）</source>
+        <translation>Describe the reason for rebuilding the audit chain (required)</translation>
+    </message>
+    <message>
+        <source>当前账号密码</source>
+        <translation>Current Account Password</translation>
+    </message>
+    <message>
+        <source>请输入当前登录账号的密码以确认</source>
+        <translation>Enter your current account password to confirm</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>确认重建</source>
+        <translation>Confirm Rebuild</translation>
+    </message>
+</context>
+<context>
     <name>ReplayDialog</name>
     <message>
         <source>这一排没有录像</source>
@@ -4315,6 +4390,22 @@
     <message>
         <source>起始时间必须早于结束时间</source>
         <translation>The start time must be earlier than the end time</translation>
+    </message>
+    <message>
+        <source>当前审计链校验正常，不允许重建</source>
+        <translation>The audit chain is currently intact and cannot be rebuilt</translation>
+    </message>
+    <message>
+        <source>请填写重建原因（不超过 500 个字符）</source>
+        <translation>Please enter a rebuild reason (up to 500 characters)</translation>
+    </message>
+    <message>
+        <source>实验正在运行，请等待实验结束后再重建审计链</source>
+        <translation>An experiment is running; please wait until it finishes before rebuilding the audit chain</translation>
+    </message>
+    <message>
+        <source>当前环境不支持重建审计链</source>
+        <translation>Audit chain rebuild is not supported in the current environment</translation>
     </message>
     <message>
         <source>磁盘可用空间不足（低于 100 MB），请先清理磁盘空间后再继续操作</source>

@@ -411,6 +411,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>重建审计链</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>密钥保护</source>
         <translation type="unfinished"></translation>
     </message>
@@ -549,6 +553,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>实验运行中不可重建审计链</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>审计链已重建，新段校验通过</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>导出审计追踪</source>
         <translation type="unfinished"></translation>
     </message>
@@ -594,6 +606,10 @@
     </message>
     <message>
         <source>校验完整性</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>重建审计链…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3577,6 +3593,65 @@
     </message>
 </context>
 <context>
+    <name>RebuildAuditChainDialog</name>
+    <message>
+        <source>重建审计链</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前审计链校验未通过</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>历史重建记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>此前没有重建记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>上一次重建时间</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>操作者</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>上一次重建原因</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>重建不会删除或修改任何历史记录，而是封存当前异常段并启用新密钥从新序号继续记链；本次操作与原因将永久写入审计日志。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>重建原因</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请说明重建审计链的具体原因（必填）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前账号密码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请输入当前登录账号的密码以确认</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>确认重建</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ReplayDialog</name>
     <message>
         <source>这一排没有录像</source>
@@ -4314,6 +4389,22 @@
     </message>
     <message>
         <source>起始时间必须早于结束时间</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前审计链校验正常，不允许重建</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请填写重建原因（不超过 500 个字符）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验正在运行，请等待实验结束后再重建审计链</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前环境不支持重建审计链</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

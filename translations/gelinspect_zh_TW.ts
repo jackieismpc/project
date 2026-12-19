@@ -411,6 +411,10 @@
         <translation>稽核金鑰</translation>
     </message>
     <message>
+        <source>重建审计链</source>
+        <translation>重建稽核鏈</translation>
+    </message>
+    <message>
         <source>密钥保护</source>
         <translation>金鑰保護</translation>
     </message>
@@ -549,6 +553,14 @@
         <translation>這一段紀錄用金鑰計算，但金鑰不可用（金鑰檔案遺失，或換了電腦、系統使用者），無法驗證。</translation>
     </message>
     <message>
+        <source>实验运行中不可重建审计链</source>
+        <translation>實驗進行中不可重建稽核鏈</translation>
+    </message>
+    <message>
+        <source>审计链已重建，新段校验通过</source>
+        <translation>稽核鏈已重建，新區段驗證通過</translation>
+    </message>
+    <message>
         <source>导出审计追踪</source>
         <translation>匯出稽核軌跡</translation>
     </message>
@@ -595,6 +607,10 @@
     <message>
         <source>校验完整性</source>
         <translation>驗證完整性</translation>
+    </message>
+    <message>
+        <source>重建审计链…</source>
+        <translation>重建稽核鏈…</translation>
     </message>
     <message>
         <source>导出 Excel…</source>
@@ -3577,6 +3593,65 @@
     </message>
 </context>
 <context>
+    <name>RebuildAuditChainDialog</name>
+    <message>
+        <source>重建审计链</source>
+        <translation>重建稽核鏈</translation>
+    </message>
+    <message>
+        <source>当前审计链校验未通过</source>
+        <translation>目前稽核鏈驗證未通過</translation>
+    </message>
+    <message>
+        <source>历史重建记录</source>
+        <translation>歷史重建紀錄</translation>
+    </message>
+    <message>
+        <source>此前没有重建记录</source>
+        <translation>先前沒有重建紀錄</translation>
+    </message>
+    <message>
+        <source>上一次重建时间</source>
+        <translation>上一次重建時間</translation>
+    </message>
+    <message>
+        <source>操作者</source>
+        <translation>操作者</translation>
+    </message>
+    <message>
+        <source>上一次重建原因</source>
+        <translation>上一次重建原因</translation>
+    </message>
+    <message>
+        <source>重建不会删除或修改任何历史记录，而是封存当前异常段并启用新密钥从新序号继续记链；本次操作与原因将永久写入审计日志。</source>
+        <translation>重建不會刪除或修改任何歷史紀錄，而是封存目前異常區段並啟用新金鑰從新序號繼續記鏈；本次操作與原因將永久寫入稽核日誌。</translation>
+    </message>
+    <message>
+        <source>重建原因</source>
+        <translation>重建原因</translation>
+    </message>
+    <message>
+        <source>请说明重建审计链的具体原因（必填）</source>
+        <translation>請說明重建稽核鏈的具體原因（必填）</translation>
+    </message>
+    <message>
+        <source>当前账号密码</source>
+        <translation>目前帳號密碼</translation>
+    </message>
+    <message>
+        <source>请输入当前登录账号的密码以确认</source>
+        <translation>請輸入目前登入帳號的密碼以確認</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>确认重建</source>
+        <translation>確認重建</translation>
+    </message>
+</context>
+<context>
     <name>ReplayDialog</name>
     <message>
         <source>这一排没有录像</source>
@@ -4315,6 +4390,22 @@
     <message>
         <source>起始时间必须早于结束时间</source>
         <translation>起始時間必須早於結束時間</translation>
+    </message>
+    <message>
+        <source>当前审计链校验正常，不允许重建</source>
+        <translation>目前稽核鏈驗證正常，不允許重建</translation>
+    </message>
+    <message>
+        <source>请填写重建原因（不超过 500 个字符）</source>
+        <translation>請填寫重建原因（不超過 500 個字元）</translation>
+    </message>
+    <message>
+        <source>实验正在运行，请等待实验结束后再重建审计链</source>
+        <translation>實驗正在進行中，請等待實驗結束後再重建稽核鏈</translation>
+    </message>
+    <message>
+        <source>当前环境不支持重建审计链</source>
+        <translation>目前環境不支援重建稽核鏈</translation>
     </message>
     <message>
         <source>磁盘可用空间不足（低于 100 MB），请先清理磁盘空间后再继续操作</source>

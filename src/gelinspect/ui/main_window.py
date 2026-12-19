@@ -360,6 +360,9 @@ class MainWindow(QMainWindow):
         templates = self._pages.get("templates")
         if isinstance(templates, TemplatesPage):
             templates.set_running_locked(has_session and active)
+        audit = self._pages.get("audit")
+        if isinstance(audit, AuditPage):
+            audit.set_running_locked(has_session and active)
 
     def _apply_permissions(self) -> None:
         session = self._session
@@ -632,6 +635,7 @@ class MainWindow(QMainWindow):
             return records
         if route.key == "audit":
             audit = AuditPage(self._services)
+            audit.set_running_locked(self._session is not None and self.is_experiment_running())
             audit.set_session(self._session)
             return audit
         if route.key == "users":

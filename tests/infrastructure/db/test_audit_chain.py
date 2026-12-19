@@ -205,14 +205,19 @@ def test_verification_spans_multiple_batches(
 
 def test_audit_repository_is_append_only() -> None:
     public = {name for name in dir(SqlAuditRepository) if not name.startswith("_")}
-    # begin_segment 也只追加（切换事件 + 分段行），segments 只读。
+    # begin_segment 和 rebuild_anchor 也只追加审计事件和分段/重建记录（不修改历史审计事件），
+    # segments / segment_entries / list_rebuilds / latest_rebuild 只读。
     assert public == {
         "append",
         "append_many",
         "begin_segment",
         "get",
+        "latest_rebuild",
         "latest_seq",
+        "list_rebuilds",
         "query",
+        "rebuild_anchor",
+        "segment_entries",
         "segments",
         "verify_chain",
     }

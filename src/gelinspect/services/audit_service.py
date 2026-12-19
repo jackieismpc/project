@@ -17,9 +17,10 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from gelinspect.domain.entities import AuditEvent
-from gelinspect.domain.enums import AuditAction
+from gelinspect.domain.enums import AuditAction, Role
 from gelinspect.domain.permissions import Permission
 from gelinspect.interfaces.storage import (
+    AuditChainRebuildRecord,
     AuditQuery,
     AuditRecord,
     AuditRepository,
@@ -49,6 +50,21 @@ class AuditStorage(Protocol):
     @property
     def users(self) -> UserRepository:
         """用户仓储（用来列出可选的操作者）。"""
+        ...
+
+
+class ChainRebuilder(Protocol):
+    """受损审计链重建协议（由组装根注入具体实现，保持服务层与基础设施隔离）。"""
+
+    def __call__(
+        self,
+        *,
+        actor: str,
+        actor_role: Role | None,
+        reason: str,
+        verification: ChainVerification,
+    ) -> tuple[AuditRecord, AuditChainRebuildRecord]:
+        """执行重建并返回新锚点事件与重建记录。"""
         ...
 
 
@@ -122,6 +138,8 @@ class AuditService:
         storage: AuditStorage,
         *,
         clock: Callable[[], datetime] | None = None,
+        rebuilder: ChainRebuilder | None = None,
+        is_busy: Callable[[], bool] | None = None,
     ) -> None:
         """创建服务。
 
@@ -129,10 +147,14 @@ class AuditService:
             auth: 认证服务，用来校验权限。
             storage: 存储。
             clock: 返回带时区当前时间的函数，测试注入。
+            rebuilder: 重建受损审计链的执行器，未传入时拒绝重建。
+            is_busy: 检查当前是否有试验在运行的可调用对象。
         """
         self._auth = auth
         self._storage = storage
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._rebuilder = rebuilder
+        self._is_busy = is_busy
 
     def query(
         self, session: Session | None, audit_filter: AuditFilter, page: PageRequest
@@ -254,3 +276,74 @@ class AuditService:
         except (StorageError, RuntimeError):
             _log.exception("写入审计校验结果失败：%s", detail)
         return result
+
+    def latest_rebuild(self, session: Session | None) -> AuditChainRebuildRecord | None:
+        """返回最近一次审计链重建记录，从未重建时为 None。
+
+        Args:
+            session: 调用者的会话，需要 ``audit_view`` 权限。
+
+        Returns:
+            最近一次重建记录或 None。
+
+        Raises:
+            PermissionDeniedError: 没有权限。
+        """
+        self._auth.authorize(session, Permission.AUDIT_VIEW)
+        return self._storage.audit.latest_rebuild()
+
+    def rebuild_chain(
+        self,
+        session: Session | None,
+        *,
+        password: str,
+        reason: str,
+    ) -> tuple[AuditChainRebuildRecord, ChainVerification]:
+        """在审计哈希链受损后封存历史并从新锚点重建。
+
+        Args:
+            session: 调用者的会话，需要 ``audit_rebuild`` 权限。
+            password: 当前操作者的登录密码，用于二次确认。
+            reason: 重建原因（非空且不超过 500 字）。
+
+        Returns:
+            ``(本次重建记录, 重建后的链校验结果)``。
+
+        Raises:
+            PermissionDeniedError: 没有权限或会话无效。
+            InvalidCredentialsError: 密码错误。
+            ServiceError: 原因不合法、试验运行中、未配置重建器或当前链本身完好。
+        """
+        user = self._auth.authorize(session, Permission.AUDIT_REBUILD)
+        assert session is not None
+        cleaned_reason = reason.strip()
+        if not cleaned_reason or len(cleaned_reason) > 500:
+            raise ServiceError(
+                "请填写重建原因（1 到 500 字）",
+                ServiceErrorCode.AUDIT_REBUILD_REASON_REQUIRED,
+            )
+        if self._is_busy is not None and self._is_busy():
+            raise ServiceError(
+                "当前有试验正在运行，请等待试验结束后再重建审计链",
+                ServiceErrorCode.AUDIT_REBUILD_BUSY,
+            )
+        if self._rebuilder is None:
+            raise ServiceError(
+                "当前环境未启用审计链重建功能",
+                ServiceErrorCode.AUDIT_REBUILD_UNAVAILABLE,
+            )
+        self._auth.confirm_password(session, password, purpose="重建审计链")
+        before = self._storage.audit.verify_chain()
+        if before.ok:
+            raise ServiceError(
+                "当前审计链校验正常，不允许重建",
+                ServiceErrorCode.AUDIT_REBUILD_NOT_NEEDED,
+            )
+        _record, rebuild_record = self._rebuilder(
+            actor=user.username,
+            actor_role=user.role,
+            reason=cleaned_reason,
+            verification=before,
+        )
+        after = self._storage.audit.verify_chain()
+        return rebuild_record, after

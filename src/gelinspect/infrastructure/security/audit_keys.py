@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from gelinspect.domain.entities import AuditEvent
-from gelinspect.domain.enums import AuditAction
+from gelinspect.domain.enums import AuditAction, Role
 from gelinspect.infrastructure.db import Database
 from gelinspect.infrastructure.db.repositories.audit import ChainKeys, ChainSegment, key_id_of
 from gelinspect.infrastructure.db.seed import SYSTEM_ACTOR
@@ -37,6 +37,14 @@ from gelinspect.infrastructure.security.protectors import (
     write_private_file,
 )
 from gelinspect.interfaces.security import KeyProtectionError, KeyProtector
+from gelinspect.interfaces.storage import (
+    AuditChainRebuildRecord,
+    AuditQuery,
+    AuditRecord,
+    ChainFailure,
+    ChainVerification,
+    PageRequest,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -54,15 +62,20 @@ class RingEntry:
         key_id: 密钥标识。
         secret: 密钥；丢失时为 None。
         from_seq: 开始使用的序号；切换事件还没写入时为 None。
+        is_anchor: 是否为受损后重建链的锚点密钥。
     """
 
     key_id: str
     secret: bytes | None
     from_seq: int | None
+    is_anchor: bool = False
 
     def __repr__(self) -> str:
         """不含密钥的表示，防止被打进日志。"""
-        return f"RingEntry(key_id={self.key_id!r}, from_seq={self.from_seq!r})"
+        return (
+            f"RingEntry(key_id={self.key_id!r}, from_seq={self.from_seq!r}, "
+            f"is_anchor={self.is_anchor!r})"
+        )
 
 
 class AuditKeyRing:
@@ -112,6 +125,7 @@ class AuditKeyRing:
                     key_id=str(item["id"]),
                     secret=None if secret_text is None else decode_secret(str(secret_text)),
                     from_seq=None if from_seq is None else int(from_seq),
+                    is_anchor=bool(item.get("is_anchor", False)),
                 )
             )
         return entries
@@ -140,6 +154,7 @@ class AuditKeyRing:
                     "id": entry.key_id,
                     "secret": None if entry.secret is None else encode_secret(entry.secret),
                     "from_seq": entry.from_seq,
+                    "is_anchor": entry.is_anchor,
                 }
                 for entry in entries
             ],
@@ -158,7 +173,12 @@ def chain_keys_of(entries: list[RingEntry]) -> ChainKeys:
         可信分段。
     """
     active = sorted((e for e in entries if e.from_seq is not None), key=lambda e: e.from_seq or 0)
-    return ChainKeys(tuple(ChainSegment(e.from_seq or 0, e.key_id, e.secret) for e in active))
+    return ChainKeys(
+        tuple(
+            ChainSegment(e.from_seq or 0, e.key_id, e.secret, is_anchor=e.is_anchor)
+            for e in active
+        )
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,18 +242,25 @@ def activate_audit_hmac(
     if entries is not None and ring.needs_reprotect():
         ring.save(entries)
         _log.info("审计链密钥已改用新的保护方式重新加密")
-    stored = database.audit.segments()
+    stored = database.audit.segment_entries()
     if entries is None:
         if stored:
             warnings.append(
                 "审计链密钥文件缺失，而数据库里有 HMAC 分段：改用新密钥，"
                 "旧分段在校验时会报告密钥不可用"
             )
-        entries = [RingEntry(key_id, None, from_seq) for from_seq, key_id in stored]
+        entries = [
+            RingEntry(key_id, None, from_seq, is_anchor=is_anchor)
+            for from_seq, key_id, is_anchor in stored
+        ]
     # 两步之间被打断：密钥已存、切换事件已写，但密钥环还没记下起点。
-    stored_ids = {key_id: from_seq for from_seq, key_id in stored}
+    stored_ids = {key_id: (from_seq, is_anchor) for from_seq, key_id, is_anchor in stored}
     resolved = [
-        replace(e, from_seq=stored_ids[e.key_id])
+        replace(
+            e,
+            from_seq=stored_ids[e.key_id][0],
+            is_anchor=stored_ids[e.key_id][1],
+        )
         if e.from_seq is None and e.key_id in stored_ids
         else e
         for e in entries
@@ -278,6 +305,124 @@ def activate_audit_hmac(
         _log.error("%s", warning)
     _log.info("审计链已改用 HMAC-SHA256，起点序号 %d", record.seq)
     return ActivationResult(True, record.seq, tuple(warnings))
+
+
+def rebuild_audit_hmac(
+    database: Database,
+    ring: AuditKeyRing,
+    *,
+    actor: str,
+    actor_role: Role | None,
+    reason: str,
+    verification: ChainVerification,
+    clock: Callable[[], datetime] | None = None,
+) -> tuple[AuditRecord, AuditChainRebuildRecord]:
+    """在审计链受损后封存历史记录，生成新的锚点 HMAC 密钥并开启新纪元。
+
+    Args:
+        database: 已打开的数据库。
+        ring: 密钥环。
+        actor: 执行重建的用户名。
+        actor_role: 执行重建的账号角色。
+        reason: 人工填写的重建原因。
+        verification: 重建前的校验失败结果。
+        clock: 当前时间，测试注入。
+
+    Returns:
+        ``(新锚点审计记录, 重建历史记录)``。
+    """
+    now = clock or (lambda: datetime.now(UTC))
+    try:
+        entries = ring.load()
+    except KeyProtectionError as exc:
+        stamp = f"{now():%Y%m%d%H%M%S}"
+        backup = ring.path.with_name(f"{ring.path.name}.unreadable-{stamp}-{secrets.token_hex(4)}")
+        while backup.exists():
+            backup = ring.path.with_name(
+                f"{ring.path.name}.unreadable-{stamp}-{secrets.token_hex(4)}"
+            )
+        ring.path.rename(backup)
+        _log.error(
+            "重建审计链时原密钥文件无法解密（%s），已改名为 %s", exc, backup.name
+        )
+        entries = None
+
+    stored = database.audit.segment_entries()
+    if entries is None:
+        entries = [
+            RingEntry(key_id, None, from_seq, is_anchor=is_anchor)
+            for from_seq, key_id, is_anchor in stored
+        ]
+    stored_ids = {key_id: (from_seq, is_anchor) for from_seq, key_id, is_anchor in stored}
+    sealed_entries = [
+        replace(
+            e,
+            from_seq=stored_ids[e.key_id][0],
+            is_anchor=stored_ids[e.key_id][1],
+        )
+        if e.from_seq is None and e.key_id in stored_ids
+        else e
+        for e in entries
+        if e.from_seq is not None or e.key_id in stored_ids
+    ]
+
+    secret = secrets.token_bytes(32)
+    pending = RingEntry(key_id_of(secret), secret, None, is_anchor=True)
+    ring.save([*sealed_entries, pending])
+
+    k = len(database.audit.list_rebuilds()) + 1
+    top = database.audit.query(AuditQuery(), PageRequest(limit=1))
+    sealed_through = top.items[0].seq if top.items else 0
+    failure_part = (
+        "未知异常" if verification.failure is None else verification.failure.value
+    )
+    bad_part = (
+        "链头异常"
+        if verification.first_bad_seq is None
+        else f"序号 {verification.first_bad_seq}"
+    )
+    range_part = f"1–{sealed_through}" if sealed_through > 0 else "无"
+    detail = (
+        f"第 {k} 次重建审计哈希链：原链异常（{failure_part}），位置 {bad_part}，"
+        f"封存历史序号 {range_part}，启用新锚点密钥 {pending.key_id}；原因：{reason}"
+    )
+    event = AuditEvent(
+        occurred_at=now(),
+        actor=actor,
+        actor_role=actor_role,
+        action=AuditAction.AUDIT_CHAIN_REBUILT,
+        detail=detail,
+    )
+    align_segments = (
+        [(e.from_seq, e.key_id, e.is_anchor) for e in sealed_entries if e.from_seq is not None]
+        if verification.failure is ChainFailure.SEGMENT_MISMATCH
+        else None
+    )
+    record, rebuild_record = database.audit.rebuild_anchor(
+        secret,
+        event,
+        reason=reason,
+        previous_failure=verification.failure,
+        previous_first_bad_seq=verification.first_bad_seq,
+        align_segments=align_segments,
+    )
+    final_sealed = [
+        e
+        for e in sealed_entries
+        if e.from_seq is not None and e.from_seq <= rebuild_record.sealed_through_seq
+    ]
+    final_entries = [*final_sealed, replace(pending, from_seq=record.seq)]
+    ring.save(final_entries)
+    database.use_chain_keys(chain_keys_of(final_entries))
+    _log.warning(
+        "管理员 %s 执行了第 %d 次审计链重建：封存至 %d，新锚点起点 %d（密钥 %s）",
+        actor,
+        k,
+        rebuild_record.sealed_through_seq,
+        rebuild_record.new_from_seq,
+        rebuild_record.new_key_id,
+    )
+    return record, rebuild_record
 
 
 def read_chain_keys(keys_dir: Path, protector: KeyProtector) -> ChainKeys | None:

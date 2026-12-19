@@ -31,6 +31,7 @@ from gelinspect.infrastructure.security.audit_keys import (
     ActivationResult,
     AuditKeyRing,
     activate_audit_hmac,
+    rebuild_audit_hmac,
 )
 from gelinspect.infrastructure.security.protectors import (
     MultiKeyProtector,
@@ -503,9 +504,10 @@ def _assemble_app_context(
         raise ConfigError(f"security.key_protection：{exc}") from exc
     database = open_database(settings.database_path)
     resources.callback(_cleanup_startup_resource, "数据库", database.close, engine_stopped)
+    audit_ring = AuditKeyRing(settings.keys_dir / AUDIT_KEY_FILE, protector)
     audit_keys = activate_audit_hmac(
         database,
-        AuditKeyRing(settings.keys_dir / AUDIT_KEY_FILE, protector),
+        audit_ring,
         clock=clock,
     )
     first_run = initialize_accounts(database, hook)
@@ -594,7 +596,21 @@ def _assemble_app_context(
         dashboard=DashboardService(auth, database, monitor, reagents),
         reports=report_service,
         users=UserService(auth, database, data_dir=settings.data_dir, clock=clock),
-        audit=AuditService(auth, database, clock=clock),
+        audit=AuditService(
+            auth,
+            database,
+            clock=clock,
+            rebuilder=lambda *, actor, actor_role, reason, verification: rebuild_audit_hmac(
+                database,
+                audit_ring,
+                actor=actor,
+                actor_role=actor_role,
+                reason=reason,
+                verification=verification,
+                clock=clock,
+            ),
+            is_busy=lambda: engine.active_experiment_id is not None,
+        ),
         exports=ExportService(
             auth,
             database,

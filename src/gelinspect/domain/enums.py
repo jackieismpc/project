@@ -205,6 +205,7 @@ class AuditAction(StrEnum):
     AUDIT_VERIFIED = "audit_verified"
     LIMITS_CHANGED = "limits_changed"
     AUDIT_CHAIN_KEYED = "audit_chain_keyed"
+    AUDIT_CHAIN_REBUILT = "audit_chain_rebuilt"
     KEY_PROTECTION_CHANGED = "key_protection_changed"
     INTEGRITY_CHECKED = "integrity_checked"
 

@@ -28,6 +28,8 @@ class Permission(StrEnum):
     """修改仪器和相机设置。"""
     AUDIT_VIEW = "audit_view"
     """查看审计追踪。"""
+    AUDIT_REBUILD = "audit_rebuild"
+    """重建受损的审计哈希链。"""
     TEMPLATE_VIEW = "template_view"
     """查看检测模板。"""
     TEMPLATE_MANAGE = "template_manage"

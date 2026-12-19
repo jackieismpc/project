@@ -14,7 +14,6 @@ from gelinspect.domain.entities import AuditEvent
 from gelinspect.domain.enums import AuditAction, ExperimentType, PermissionGroup, Role
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.state_machine import ExperimentEvent, ExperimentState
-from gelinspect.infrastructure.security.integrity import IntegrityStatus
 from gelinspect.interfaces.storage import ChainFailure
 from gelinspect.services.auth import AuthErrorCode
 from gelinspect.services.errors import ServiceErrorCode
@@ -58,6 +57,7 @@ AUDIT_ACTION_NAMES: dict[AuditAction, str] = {
     AuditAction.AUDIT_VERIFIED: "完整性校验",
     AuditAction.LIMITS_CHANGED: "修改限值",
     AuditAction.AUDIT_CHAIN_KEYED: "审计密钥",
+    AuditAction.AUDIT_CHAIN_REBUILT: "重建审计链",
     AuditAction.KEY_PROTECTION_CHANGED: "密钥保护",
     AuditAction.INTEGRITY_CHECKED: "程序校验",
 }
@@ -133,6 +133,7 @@ _PERMISSION_NAMES: dict[str, str] = {
     Permission.USER_MANAGE.value: "用户管理",
     Permission.INSTRUMENT_CONFIGURE.value: "仪器设置",
     Permission.AUDIT_VIEW.value: "查看审计追踪",
+    Permission.AUDIT_REBUILD.value: "重建审计链",
     Permission.TEMPLATE_VIEW.value: "查看模板",
     Permission.TEMPLATE_MANAGE.value: "模板管理",
     Permission.REAGENT_MANAGE.value: "试剂管理",
@@ -319,11 +320,11 @@ _IMAGE_WARNING_NAMES: dict[str, str] = {
 }
 
 _INTEGRITY_STATUS_NAMES: dict[str, str] = {
-    IntegrityStatus.OK.value: "通过",
-    IntegrityStatus.SKIPPED.value: "已跳过",
-    IntegrityStatus.MISSING_MANIFEST.value: "缺少校验清单",
-    IntegrityStatus.BAD_SIGNATURE.value: "清单签名无效",
-    IntegrityStatus.MISMATCH.value: "文件校验不匹配",
+    "ok": "通过",
+    "skipped": "已跳过",
+    "missing_manifest": "缺少校验清单",
+    "bad_signature": "清单签名无效",
+    "mismatch": "文件校验不匹配",
 }
 
 _LANGUAGE_NAMES: dict[str, str] = {
@@ -445,6 +446,16 @@ def _format_audit_verified(text: str) -> str:
     )
 
 
+def _format_audit_rebuilt(text: str) -> str:
+    text = _PAREN_CODE_RE.sub(
+        lambda m: f"（{_CHAIN_FAILURE_NAMES.get(m.group(1), m.group(1))}）",
+        text,
+    )
+    for code, label in _CHAIN_FAILURE_NAMES.items():
+        text = re.sub(rf"\b{re.escape(code)}\b", label, text)
+    return text
+
+
 def _format_permission_group_list(raw_list: str) -> str:
     try:
         items = ast.literal_eval(raw_list)
@@ -551,6 +562,8 @@ def format_audit_detail(event: AuditEvent) -> str:
         return _format_audit_viewed(text).strip()
     if event.action is AuditAction.AUDIT_VERIFIED:
         return _format_audit_verified(text).strip()
+    if event.action is AuditAction.AUDIT_CHAIN_REBUILT:
+        return _format_audit_rebuilt(text).strip()
     if event.action is AuditAction.USER_CHANGED:
         return _format_user_changed(text).strip()
     if event.action is AuditAction.SETTINGS_CHANGED:

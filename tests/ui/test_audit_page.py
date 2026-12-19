@@ -21,9 +21,9 @@ from gelinspect.domain.enums import AuditAction, Role
 from gelinspect.interfaces.storage import AuditQuery, ChainFailure, PageRequest
 from gelinspect.services.audit_service import AuditService
 from gelinspect.ui.main_window import MainWindow
-from gelinspect.ui.pages.audit_page import AuditPage
+from gelinspect.ui.pages.audit_page import AuditPage, RebuildAuditChainDialog
 from tests.ui.admin_helpers import BASE, column_values, seed_audit
-from tests.ui.conftest import settle, sign_in, wait_for
+from tests.ui.conftest import DEMO_PASSWORDS, settle, sign_in, wait_for
 
 
 def open_audit(
@@ -457,3 +457,194 @@ def test_audit_page_hides_system_and_raw_input_and_shows_full_detail_dialog(
         assert "原始输入" not in full_text
     finally:
         dialog.deleteLater()
+
+
+def _tamper_seq(context: AppContext, seq: int, text: str = "被篡改") -> None:
+    path = context.database.engine.url.database
+    assert path is not None
+    with sqlite3.connect(path) as connection:
+        connection.execute("UPDATE audit_events SET detail = ? WHERE seq = ?", (text, seq))
+
+
+def _sign_in_credentials(
+    app: QApplication, window: MainWindow, username: str, password: str
+) -> None:
+    window.login_page.username.setText(username)
+    window.login_page.password.setText(password)
+    window.login_page.submit_button.click()
+    settle(app)
+
+
+def test_rebuild_button_visibility_by_verification_and_permission(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    page = open_audit(qapp, window, app_context, count=10)
+    assert not page.rebuild_button.isVisibleTo(page)
+
+    page.verify_button.click()
+    assert wait_for(qapp, lambda: not page.verifying, 20)
+    assert page.last_verification is not None and page.last_verification.ok
+    assert not page.rebuild_button.isVisibleTo(page)
+
+    victim = page.records[2].seq
+    _tamper_seq(app_context, victim)
+    page.verify_button.click()
+    assert wait_for(qapp, lambda: not page.verifying, 20)
+    assert page.last_verification is not None and not page.last_verification.ok
+    assert page.rebuild_button.isVisibleTo(page)
+    assert page.rebuild_button.isEnabled()
+
+    # 普通分析员虽能查看与校验审计，但没有 AUDIT_REBUILD 权限，不显示重建按钮
+    assert window.logout(confirm=False)
+    sign_in(qapp, window, "analyst")
+    assert window.navigate("audit")
+    analyst_page = window.page("audit")
+    assert isinstance(analyst_page, AuditPage)
+    assert wait_for(qapp, lambda: not analyst_page.loading)
+    analyst_page.verify_button.click()
+    assert wait_for(qapp, lambda: not analyst_page.verifying, 20)
+    assert analyst_page.last_verification is not None and not analyst_page.last_verification.ok
+    assert not analyst_page.rebuild_button.isVisibleTo(analyst_page)
+
+    # 开发者（管理身份）拥有 AUDIT_REBUILD 权限，校验失败后可见重建按钮
+    assert window.logout(confirm=False)
+    _sign_in_credentials(qapp, window, "developer", DEMO_PASSWORDS["admin"])
+    assert window.navigate("audit")
+    dev_page = window.page("audit")
+    assert isinstance(dev_page, AuditPage)
+    assert wait_for(qapp, lambda: not dev_page.loading)
+    dev_page.verify_button.click()
+    assert wait_for(qapp, lambda: not dev_page.verifying, 20)
+    assert dev_page.last_verification is not None and not dev_page.last_verification.ok
+    assert dev_page.rebuild_button.isVisibleTo(dev_page)
+    assert dev_page.rebuild_button.isEnabled()
+
+
+def test_rebuild_button_is_disabled_when_experiment_is_running(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from tests.services.engine_helpers import ready_experiment
+
+    page = open_audit(qapp, window, app_context, count=8)
+    _tamper_seq(app_context, page.records[1].seq)
+    page.verify_button.click()
+    assert wait_for(qapp, lambda: not page.verifying, 20)
+    assert page.rebuild_button.isVisibleTo(page) and page.rebuild_button.isEnabled()
+
+    session = window.session
+    assert session is not None
+    app_context.database.experiments.save(ready_experiment(range(1, 9), "EXP-AUDIT-LOCK"))
+    app_context.engine.start("EXP-AUDIT-LOCK", session.user)
+    try:
+        window._on_experiment_started("EXP-AUDIT-LOCK")
+        settle(qapp)
+        assert page.rebuild_button.isVisibleTo(page)
+        assert not page.rebuild_button.isEnabled()
+        assert page.rebuild_button.toolTip() == "实验运行中不可重建审计链"
+    finally:
+        app_context.engine.stop(session.user)
+        app_context.engine.wait(30.0)
+
+    page.set_running_locked(False)
+    assert page.rebuild_button.isEnabled()
+    assert page.rebuild_button.toolTip() == ""
+
+
+def test_rebuild_dialog_validates_and_rebuilds_chain_twice_with_history(
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = open_audit(qapp, window, app_context, count=10)
+    first_victim = page.records[2].seq
+    _tamper_seq(app_context, first_victim)
+    page.verify_button.click()
+    assert wait_for(qapp, lambda: not page.verifying, 20)
+    assert page.rebuild_button.isVisibleTo(page)
+
+    first_reason = "首次核查发现记录被篡改，经审批后重建审计链"
+    seen_errors: list[str] = []
+
+    def first_rebuild_exec(dialog: RebuildAuditChainDialog) -> int:
+        assert dialog.no_rebuild_label.isVisibleTo(dialog)
+        assert not dialog.last_rebuild_details.isVisibleTo(dialog)
+        assert "此前没有重建记录" in dialog.no_rebuild_label.text()
+        assert f"序号 {first_victim}" in dialog.failure_banner.detail.text()
+        assert "重建不会删除或修改任何历史记录" in dialog.compliance_note.text()
+
+        # 空原因：保留对话框并提示错误
+        dialog.password_edit.setText(DEMO_PASSWORDS["admin"])
+        dialog.confirm_button.click()
+        assert dialog.error_label.isVisibleTo(dialog)
+        assert dialog.result() == 0
+        seen_errors.append(dialog.error_label.text())
+
+        # 错误密码：保留对话框、清空密码并提示错误
+        dialog.reason_edit.setPlainText(first_reason)
+        dialog.password_edit.setText("Wrong@Password")
+        dialog.confirm_button.click()
+        assert dialog.error_label.isVisibleTo(dialog)
+        assert dialog.password_edit.text() == ""
+        assert dialog.result() == 0
+        seen_errors.append(dialog.error_label.text())
+
+        # 正确密码：成功重建并关闭
+        dialog.password_edit.setText(DEMO_PASSWORDS["admin"])
+        dialog.confirm_button.click()
+        return int(dialog.result())
+
+    monkeypatch.setattr(RebuildAuditChainDialog, "exec", first_rebuild_exec)
+    page.rebuild_button.click()
+    assert wait_for(qapp, lambda: not page.loading)
+
+    assert len(seen_errors) == 2
+    assert "重建原因" in seen_errors[0]
+    assert "用户名或密码错误" in seen_errors[1]
+    assert not page.rebuild_button.isVisibleTo(page)
+    assert page.last_verification is not None and page.last_verification.ok
+    assert page.banner.title.text() == "校验通过：哈希链完好"
+    assert "重建" not in page.banner.detail.text()
+    assert "封存" not in page.banner.detail.text()
+    assert column_values(page.table, "action")[0] == "重建审计链"
+    assert first_reason in str(column_values(page.table, "detail")[0])
+    assert page.records[0].event.action is AuditAction.AUDIT_CHAIN_REBUILT
+
+    session = window.session
+    assert session is not None
+    first_record = app_context.services().audit.latest_rebuild(session)
+    assert first_record is not None
+    expected_stamp = first_record.rebuilt_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+    # 再次篡改新分段中的记录，验证弹出对话框展示上一次重建时间与原因，并支持二次重建
+    second_victim = page.records[0].seq
+    _tamper_seq(app_context, second_victim, "二次恶意篡改")
+    page.verify_button.click()
+    assert wait_for(qapp, lambda: not page.verifying, 20)
+    assert page.rebuild_button.isVisibleTo(page)
+
+    second_reason = "二次异常核查确认后再次重建审计链"
+
+    def second_rebuild_exec(dialog: RebuildAuditChainDialog) -> int:
+        assert not dialog.no_rebuild_label.isVisibleTo(dialog)
+        assert dialog.last_rebuild_details.isVisibleTo(dialog)
+        assert dialog.last_rebuild_time_value.text() == expected_stamp
+        assert dialog.last_rebuild_actor_value.text() == "admin"
+        assert dialog.last_rebuild_reason_value.text() == first_reason
+
+        dialog.reason_edit.setPlainText(second_reason)
+        dialog.password_edit.setText(DEMO_PASSWORDS["admin"])
+        dialog.confirm_button.click()
+        return int(dialog.result())
+
+    monkeypatch.setattr(RebuildAuditChainDialog, "exec", second_rebuild_exec)
+    page.rebuild_button.click()
+    assert wait_for(qapp, lambda: not page.loading)
+
+    assert not page.rebuild_button.isVisibleTo(page)
+    assert page.last_verification is not None and page.last_verification.ok
+    assert page.banner.title.text() == "校验通过：哈希链完好"
+    assert column_values(page.table, "action")[0] == "重建审计链"
+    assert second_reason in str(column_values(page.table, "detail")[0])
+    second_record = app_context.services().audit.latest_rebuild(session)
+    assert second_record is not None and second_record.rebuild_id > first_record.rebuild_id

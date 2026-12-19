@@ -36,7 +36,7 @@ def test_open_creates_parent_dirs_and_latest_schema(tmp_path: Path) -> None:
                     text("SELECT name FROM sqlite_master WHERE type='table'")
                 )
             }
-        assert version == "0022"
+        assert version == "0023"
         assert set(Base.metadata.tables) <= tables
     finally:
         db.close()
@@ -284,7 +284,7 @@ def test_fresh_database_supports_attention_and_media_purge_queries_after_reopen(
             with database.session() as session:
                 assert (
                     session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0022"
+                    == "0023"
                 )
         finally:
             database.close()
@@ -299,3 +299,49 @@ def test_existing_database_upgrades_attention_table(tmp_path: Path) -> None:
         assert database.media.purge_state("missing-file") is None
     finally:
         database.close()
+
+
+def test_migration_0022_to_0023_upgrade_and_downgrade(tmp_path: Path) -> None:
+    path = tmp_path / "rebuild-mig.db"
+    _alembic(path, "upgrade", "0022")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO audit_chain_segments (from_seq, key_id, algorithm) "
+            "VALUES (1, 'abc123def4567890', 'hmac-sha256')"
+        )
+    _alembic(path, "upgrade", "0023")
+    with sqlite3.connect(path) as connection:
+        seg_cols = {r[1] for r in connection.execute("PRAGMA table_info(audit_chain_segments)")}
+        assert "is_anchor" in seg_cols
+        row = connection.execute(
+            "SELECT is_anchor FROM audit_chain_segments WHERE from_seq = 1"
+        ).fetchone()
+        assert row is not None and row[0] == 0
+        tables = {
+            r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert "audit_chain_rebuilds" in tables
+        rebuild_cols = {
+            r[1] for r in connection.execute("PRAGMA table_info(audit_chain_rebuilds)")
+        }
+        assert {
+            "rebuild_id",
+            "rebuilt_at",
+            "actor",
+            "actor_role",
+            "reason",
+            "previous_failure",
+            "previous_first_bad_seq",
+            "sealed_through_seq",
+            "new_from_seq",
+            "new_key_id",
+        } <= rebuild_cols
+
+    _alembic(path, "downgrade", "0022")
+    with sqlite3.connect(path) as connection:
+        seg_cols = {r[1] for r in connection.execute("PRAGMA table_info(audit_chain_segments)")}
+        assert "is_anchor" not in seg_cols
+        tables = {
+            r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert "audit_chain_rebuilds" not in tables

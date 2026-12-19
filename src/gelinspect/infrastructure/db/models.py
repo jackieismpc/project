@@ -428,6 +428,26 @@ class AuditChainSegmentRow(Base):
     from_seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     key_id: Mapped[str] = mapped_column(String(32))
     algorithm: Mapped[str] = mapped_column(String(32))
+    is_anchor: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sql_text("0")
+    )
+
+
+class AuditChainRebuildRow(Base):
+    """审计链重建锚点历史表。只追加。"""
+
+    __tablename__ = "audit_chain_rebuilds"
+
+    rebuild_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rebuilt_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    actor: Mapped[str] = mapped_column(String(64))
+    actor_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    reason: Mapped[str] = mapped_column(Text)
+    previous_failure: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    previous_first_bad_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sealed_through_seq: Mapped[int] = mapped_column(Integer)
+    new_from_seq: Mapped[int] = mapped_column(Integer)
+    new_key_id: Mapped[str] = mapped_column(String(32))
 
 
 class TemperatureLogRow(Base):

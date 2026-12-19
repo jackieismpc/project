@@ -12,9 +12,10 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, time, timedelta
+from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QEvent, Qt, Signal
 from PySide6.QtGui import QHideEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -30,22 +31,26 @@ from PySide6.QtWidgets import (
 
 from gelinspect.domain.permissions import Permission
 from gelinspect.interfaces.storage import (
+    AuditChainRebuildRecord,
     AuditRecord,
     ChainFailure,
     ChainType,
     ChainVerification,
     Page,
     PageRequest,
+    StorageBusyError,
 )
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.audit_format import format_audit_detail
 from gelinspect.services.audit_service import AuditFilter
 from gelinspect.services.auth import AuthError, Session
+from gelinspect.services.errors import ServiceError
 from gelinspect.services.export_service import ExportSummary, suggested_filename
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.export_labels import export_labels
 from gelinspect.ui.labels import (
     audit_action_label,
+    describe_error,
     role_label,
 )
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
@@ -68,6 +73,50 @@ PAGE_SIZE = 50
 
 def _stamp(record: AuditRecord) -> str:
     return record.event.occurred_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+_CHAIN_FAILURE_MESSAGES: dict[ChainFailure, str] = {
+    ChainFailure.HASH_MISMATCH: str(
+        QT_TRANSLATE_NOOP("AuditPage", "这条记录的内容与它的哈希不符，内容可能被改动。")
+    ),
+    ChainFailure.LINK_BROKEN: str(
+        QT_TRANSLATE_NOOP("AuditPage", "这条记录与上一条的哈希衔接不上，前一条可能被改动。")
+    ),
+    ChainFailure.MISSING: str(
+        QT_TRANSLATE_NOOP("AuditPage", "序号不连续，这个序号的记录可能被删除。")
+    ),
+    ChainFailure.HEAD_MISMATCH: str(
+        QT_TRANSLATE_NOOP("AuditPage", "链头与最后一条记录不符，末尾的记录可能被删除。")
+    ),
+    ChainFailure.SEGMENT_MISMATCH: str(
+        QT_TRANSLATE_NOOP(
+            "AuditPage", "链的类型或切换点与密钥文件的记录不符，审计链可能被降级后整条重算。"
+        )
+    ),
+    ChainFailure.KEY_UNAVAILABLE: str(
+        QT_TRANSLATE_NOOP(
+            "AuditPage",
+            "这一段记录用密钥计算，但密钥不可用（密钥文件丢失，或换了电脑、系统用户），无法校验。",
+        )
+    ),
+}
+
+
+def _chain_failure_text(failure: ChainFailure | None) -> str:
+    if failure is None:
+        return ""
+    return QCoreApplication.translate("AuditPage", _CHAIN_FAILURE_MESSAGES[failure])
+
+
+def _verification_failure_summary(result: ChainVerification) -> str:
+    where = (
+        QCoreApplication.translate("AuditPage", "链头记录缺失")
+        if result.first_bad_seq is None
+        else QCoreApplication.translate("AuditPage", "第一处异常在序号 {seq}").format(
+            seq=result.first_bad_seq
+        )
+    )
+    return f"{where}。{_chain_failure_text(result.failure)}"
 
 
 class AuditDetailDialog(QDialog):
@@ -126,6 +175,194 @@ class AuditDetailDialog(QDialog):
         layout.addLayout(buttons)
 
 
+class RebuildAuditChainDialog(QDialog):
+    """在审计链校验失败后确认原因与账号密码以封存异常段并重建审计链。"""
+
+    def __init__(
+        self,
+        verification: ChainVerification,
+        last_rebuild: AuditChainRebuildRecord | None,
+        submit: Callable[[str, str], tuple[AuditChainRebuildRecord, ChainVerification]],
+        parent: QWidget | None = None,
+    ) -> None:
+        """创建重建审计链确认对话框。
+
+        Args:
+            verification: 当前未通过的链校验结果。
+            last_rebuild: 最近一次历史重建记录，从未重建时为 ``None``。
+            submit: 提交回调函数，参数为 ``(reason, password)``。
+            parent: 父控件。
+        """
+        super().__init__(parent)
+        self._verification = verification
+        self._last_rebuild = last_rebuild
+        self._submit = submit
+        self._error_factory: Callable[[], str] | None = None
+        self.result_pair: tuple[AuditChainRebuildRecord, ChainVerification] | None = None
+
+        self.setProperty("role", "dialog")
+        self.setModal(True)
+        self.setMinimumWidth(520)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(10)
+
+        self.heading = Label("", "h2")
+        layout.addWidget(self.heading)
+
+        self.failure_banner = Banner(closable=False)
+        layout.addWidget(self.failure_banner)
+
+        self.history_card = Card()
+        self.history_title = Label("", "lab")
+        self.history_card.body.addWidget(self.history_title)
+
+        self.no_rebuild_label = Label("", "meta")
+        self.no_rebuild_label.setWordWrap(True)
+        self.history_card.body.addWidget(self.no_rebuild_label)
+
+        self.last_rebuild_details = QWidget()
+        history_form = QFormLayout(self.last_rebuild_details)
+        history_form.setContentsMargins(0, 0, 0, 0)
+        history_form.setSpacing(6)
+        self.last_rebuild_time_title = Label("", "lab")
+        self.last_rebuild_actor_title = Label("", "lab")
+        self.last_rebuild_reason_title = Label("", "lab")
+        self.last_rebuild_time_value = Label("", "body", mono=True)
+        self.last_rebuild_actor_value = Label("", "body")
+        self.last_rebuild_reason_value = Label("", "body")
+        self.last_rebuild_reason_value.setWordWrap(True)
+        for label in (
+            self.last_rebuild_time_value,
+            self.last_rebuild_actor_value,
+            self.last_rebuild_reason_value,
+        ):
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        history_form.addRow(self.last_rebuild_time_title, self.last_rebuild_time_value)
+        history_form.addRow(self.last_rebuild_actor_title, self.last_rebuild_actor_value)
+        history_form.addRow(self.last_rebuild_reason_title, self.last_rebuild_reason_value)
+        self.history_card.body.addWidget(self.last_rebuild_details)
+
+        if last_rebuild is not None:
+            self.no_rebuild_label.setVisible(False)
+            self.last_rebuild_details.setVisible(True)
+            self.last_rebuild_time_value.setText(
+                last_rebuild.rebuilt_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            )
+            self.last_rebuild_actor_value.setText(last_rebuild.actor)
+            self.last_rebuild_reason_value.setText(last_rebuild.reason)
+        else:
+            self.no_rebuild_label.setVisible(True)
+            self.last_rebuild_details.setVisible(False)
+        layout.addWidget(self.history_card)
+
+        self.compliance_note = Label("", "meta")
+        self.compliance_note.setWordWrap(True)
+        layout.addWidget(self.compliance_note)
+
+        self.reason_label = Label("", "lab")
+        self.reason_edit = QPlainTextEdit()
+        self.reason_edit.setMinimumHeight(84)
+        self.reason_edit.setMaximumHeight(120)
+        layout.addWidget(self.reason_label)
+        layout.addWidget(self.reason_edit)
+
+        self.password_label = Label("", "lab")
+        self.password_edit = QLineEdit()
+        self.password_edit.setMinimumHeight(44)
+        self.password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        layout.addWidget(self.password_label)
+        layout.addWidget(self.password_edit)
+
+        self.error_label = Label("", "danger")
+        self.error_label.setWordWrap(True)
+        self.error_label.setVisible(False)
+        layout.addWidget(self.error_label)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        buttons.addStretch(1)
+        self.cancel_button = Button("", ButtonVariant.SECONDARY)
+        self.confirm_button = Button("", ButtonVariant.DANGER)
+        for button in (self.cancel_button, self.confirm_button):
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+
+        self.cancel_button.setAutoDefault(False)
+        self.confirm_button.setAutoDefault(False)
+        self.cancel_button.clicked.connect(self.reject)
+        self.confirm_button.clicked.connect(self.submit)
+        self.password_edit.returnPressed.connect(self.submit)
+        self.retranslate()
+
+    def submit(self) -> bool:
+        """提交重建请求；失败时保留输入并在对话框内显示错误。"""
+        self._error_factory = None
+        self.error_label.setVisible(False)
+        self.error_label.setText("")
+        reason = self.reason_edit.toPlainText()
+        password = self.password_edit.text()
+        self.confirm_button.setEnabled(False)
+        accepted = False
+        try:
+            self.result_pair = self._submit(reason, password)
+            accepted = True
+        except (ServiceError, AuthError, StorageBusyError) as error:
+            self._error_factory = partial(describe_error, error)
+            self.error_label.setText(self._error_factory())
+            self.error_label.setVisible(True)
+            if isinstance(error, AuthError):
+                self.password_edit.clear()
+                self.password_edit.setFocus()
+            else:
+                self.reason_edit.setFocus()
+            return False
+        finally:
+            if not accepted:
+                self.confirm_button.setEnabled(True)
+        self.password_edit.clear()
+        self.accept()
+        return True
+
+    def retranslate(self) -> None:
+        """按当前语言刷新全部文字。"""
+        self.setWindowTitle(self.tr("重建审计链"))
+        self.heading.setText(self.tr("重建审计链"))
+        self.failure_banner.show_message(
+            "danger",
+            "triangle-alert",
+            self.tr("当前审计链校验未通过"),
+            _verification_failure_summary(self._verification),
+        )
+        self.history_title.setText(self.tr("历史重建记录"))
+        self.no_rebuild_label.setText(self.tr("此前没有重建记录"))
+        self.last_rebuild_time_title.setText(self.tr("上一次重建时间"))
+        self.last_rebuild_actor_title.setText(self.tr("操作者"))
+        self.last_rebuild_reason_title.setText(self.tr("上一次重建原因"))
+        self.compliance_note.setText(
+            self.tr(
+                "重建不会删除或修改任何历史记录，而是封存当前异常段并启用新密钥从新序号继续记链；"
+                "本次操作与原因将永久写入审计日志。"
+            )
+        )
+        self.reason_label.setText(self.tr("重建原因"))
+        self.reason_edit.setPlaceholderText(self.tr("请说明重建审计链的具体原因（必填）"))
+        self.password_label.setText(self.tr("当前账号密码"))
+        self.password_edit.setPlaceholderText(self.tr("请输入当前登录账号的密码以确认"))
+        self.cancel_button.setText(self.tr("取消"))
+        self.confirm_button.setText(self.tr("确认重建"))
+        if self._error_factory is not None:
+            self.error_label.setText(self._error_factory())
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        """语言切换时刷新文字。"""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate()
+
+
 class AuditPage(QWidget):
     """审计追踪页。
 
@@ -164,6 +401,7 @@ class AuditPage(QWidget):
         self._bad_seq: int | None = None
         self._error_text = ""
         self._last_verification: ChainVerification | None = None
+        self._running_locked = False
         self._banner_content: Callable[[], tuple[str, str, str, str]] | None = None
         self._runner = BackgroundRunner(self)
 
@@ -174,12 +412,15 @@ class AuditPage(QWidget):
         self.status = Label("", "meta")
         self.detail_button = Button("", ButtonVariant.SECONDARY, icon="file-text")
         self.verify_button = Button("", ButtonVariant.PRIMARY, icon="shield-check")
+        self.rebuild_button = Button("", ButtonVariant.DANGER)
+        self.rebuild_button.setVisible(False)
         self.export_button = Button("", ButtonVariant.SECONDARY, icon="copy")
         top.addWidget(self.title)
         top.addWidget(self.status)
         top.addStretch(1)
         top.addWidget(self.detail_button)
         top.addWidget(self.verify_button)
+        top.addWidget(self.rebuild_button)
         top.addWidget(self.export_button)
         column.addLayout(top)
 
@@ -239,6 +480,7 @@ class AuditPage(QWidget):
         self.keyword_edit.returnPressed.connect(self.search)
         self.detail_button.clicked.connect(self.open_selected_detail)
         self.verify_button.clicked.connect(self.verify_integrity)
+        self.rebuild_button.clicked.connect(self.open_rebuild_dialog)
         self.export_button.clicked.connect(self.request_export)
         self.table.rowActivated.connect(self.open_record_detail)
         self.table.selectionChanged.connect(self._sync_state)
@@ -458,6 +700,13 @@ class AuditPage(QWidget):
         self.pager.set_state(page=self._page, total=self._total, page_size=PAGE_SIZE)
         self._sync_state()
 
+    def set_running_locked(self, locked: bool) -> None:
+        """实验运行中禁用重建审计链。"""
+        if self._running_locked == locked:
+            return
+        self._running_locked = locked
+        self._sync_state()
+
     def _sync_state(self) -> None:
         self.status.setText(self.tr("正在查询……") if self._loading else "")
         self.detail_button.setEnabled(self.selected_record() is not None)
@@ -467,6 +716,18 @@ class AuditPage(QWidget):
         can_export = session is not None and session.can(Permission.AUDIT_EXPORT)
         self.export_button.setEnabled(can_export and not self._exporting and self._total > 0)
         self.export_button.setToolTip("" if can_export else self.tr("当前角色无此权限"))
+        can_rebuild = session is not None and session.can(Permission.AUDIT_REBUILD)
+        verification_failed = (
+            self._last_verification is not None and not self._last_verification.ok
+        )
+        show_rebuild = can_rebuild and verification_failed
+        self.rebuild_button.setVisible(show_rebuild)
+        self.rebuild_button.setEnabled(
+            show_rebuild and not self._running_locked and not self._verifying
+        )
+        self.rebuild_button.setToolTip(
+            self.tr("实验运行中不可重建审计链") if self._running_locked else ""
+        )
 
     def selected_record(self) -> AuditRecord | None:
         """当前表格选中的审计记录。"""
@@ -525,6 +786,8 @@ class AuditPage(QWidget):
         self._verify_gen += 1
         gen = self._verify_gen
         self._verifying = True
+        self._last_verification = None
+        self._bad_seq = None
         self._banner_content = None
         self.banner.clear()
         self.progress_bar.set_value(0.0)
@@ -578,16 +841,11 @@ class AuditPage(QWidget):
                 )
                 + self._chain_type_text(result),
             )
-        where = (
-            self.tr("链头记录缺失")
-            if result.first_bad_seq is None
-            else self.tr("第一处异常在序号 {seq}").format(seq=result.first_bad_seq)
-        )
         return (
             "danger",
             "triangle-alert",
             self.tr("校验未通过：审计记录可能被改动或删除"),
-            f"{where}。{self._failure_text(result.failure)}",
+            _verification_failure_summary(result),
         )
 
     def _dismiss_banner(self) -> None:
@@ -628,20 +886,56 @@ class AuditPage(QWidget):
             ).format(seq=result.hmac_from_seq)
         return self.tr("记录使用 SHA-256 链接（未启用密钥）。")
 
-    def _failure_text(self, failure: ChainFailure | None) -> str:
-        return {
-            ChainFailure.HASH_MISMATCH: self.tr("这条记录的内容与它的哈希不符，内容可能被改动。"),
-            ChainFailure.LINK_BROKEN: self.tr("这条记录与上一条的哈希衔接不上，前一条可能被改动。"),
-            ChainFailure.MISSING: self.tr("序号不连续，这个序号的记录可能被删除。"),
-            ChainFailure.HEAD_MISMATCH: self.tr("链头与最后一条记录不符，末尾的记录可能被删除。"),
-            ChainFailure.SEGMENT_MISMATCH: self.tr(
-                "链的类型或切换点与密钥文件的记录不符，审计链可能被降级后整条重算。"
-            ),
-            ChainFailure.KEY_UNAVAILABLE: self.tr(
-                "这一段记录用密钥计算，但密钥不可用（密钥文件丢失，或换了电脑、系统用户），无法校验。"
-            ),
-            None: "",
-        }[failure]
+    # ------------------------------------------------------------------ 重建
+
+    def build_rebuild_dialog(
+        self,
+        verification: ChainVerification,
+        last_rebuild: AuditChainRebuildRecord | None,
+    ) -> RebuildAuditChainDialog:
+        """构造重建审计链确认对话框。"""
+
+        def submit(reason: str, password: str) -> tuple[AuditChainRebuildRecord, ChainVerification]:
+            return self._services.audit.rebuild_chain(
+                self._session, password=password, reason=reason
+            )
+
+        return RebuildAuditChainDialog(verification, last_rebuild, submit, parent=self)
+
+    def open_rebuild_dialog(self) -> None:
+        """在校验失败后弹出重建审计链对话框，成功则刷新页面并提示。"""
+        session = self._session
+        verification = self._last_verification
+        if session is None or verification is None or verification.ok or self._running_locked:
+            return
+        try:
+            last_rebuild = self._services.audit.latest_rebuild(session)
+        except (AuthError, ServiceError, StorageBusyError) as error:
+            Toast.show_message(self.window(), self._describe(error), ToastKind.WARNING)
+            return
+        if last_rebuild is None:
+            last_rebuild = verification.last_rebuild
+        dialog = self.build_rebuild_dialog(verification, last_rebuild)
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.result_pair is None:
+                return
+            _record, after = dialog.result_pair
+        finally:
+            dialog.deleteLater()
+        self._on_rebuilt(after)
+
+    def _on_rebuilt(self, after: ChainVerification) -> None:
+        self._last_verification = after
+        self._bad_seq = None if after.ok else after.first_bad_seq
+        self._banner_content = lambda: self._verification_banner(after)
+        self._show_banner()
+        self._render()
+        self.start_query()
+        Toast.show_message(
+            self.window(),
+            self.tr("审计链已重建，新段校验通过"),
+            ToastKind.SUCCESS,
+        )
 
     # ------------------------------------------------------------------ 导出
 
@@ -699,8 +993,6 @@ class AuditPage(QWidget):
         self.exportFinished.emit(text)
 
     def _describe(self, error: Exception) -> str:
-        from gelinspect.ui.labels import describe_error
-
         return describe_error(error)
 
     # ------------------------------------------------------------------ 文字
@@ -720,6 +1012,7 @@ class AuditPage(QWidget):
         self.title.setText(self.tr("审计追踪"))
         self.detail_button.setText(self.tr("查看详情"))
         self.verify_button.setText(self.tr("校验完整性"))
+        self.rebuild_button.setText(self.tr("重建审计链…"))
         self.export_button.setText(self.tr("导出 Excel…"))
         self.start_label.setText(self.tr("开始日期"))
         self.end_label.setText(self.tr("结束日期"))

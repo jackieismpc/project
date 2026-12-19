@@ -291,3 +291,33 @@ def test_report_and_media_and_integrity_details_hide_internal_fields() -> None:
         _event(AuditAction.INTEGRITY_CHECKED, "程序完整性校验未通过（bad_signature）：清单异常")
     )
     assert integrity == "程序完整性校验未通过（清单签名无效）：清单异常"
+
+
+def test_audit_chain_rebuilt_and_permission_denied_formatting() -> None:
+    from gelinspect.services.audit_format import audit_action_text
+
+    assert audit_action_text(AuditAction.AUDIT_CHAIN_REBUILT) == "重建审计链"
+
+    for code, zh in (
+        (ChainFailure.HASH_MISMATCH.value, "哈希不匹配"),
+        (ChainFailure.LINK_BROKEN.value, "链条断裂"),
+        (ChainFailure.MISSING.value, "记录缺失"),
+        (ChainFailure.HEAD_MISMATCH.value, "链头不匹配"),
+        (ChainFailure.SEGMENT_MISMATCH.value, "分段校验不匹配"),
+        (ChainFailure.KEY_UNAVAILABLE.value, "密钥不可用"),
+    ):
+        formatted = format_audit_detail(
+            _event(
+                AuditAction.AUDIT_CHAIN_REBUILT,
+                f"第 1 次重建审计哈希链：原链异常（{code}），位置 序号 5，"
+                "封存历史序号 1–10，启用新锚点密钥 abcd1234abcd1234；原因：人工核查修复",
+            )
+        )
+        assert code not in formatted
+        assert f"（{zh}）" in formatted
+        assert "人工核查修复" in formatted
+
+    denied = format_audit_detail(
+        _event(AuditAction.PERMISSION_DENIED, "拒绝 audit_rebuild：当前角色无此权限")
+    )
+    assert denied == "无权执行「重建审计链」：当前角色无此权限"

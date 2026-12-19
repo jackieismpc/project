@@ -69,6 +69,10 @@ class ServiceErrorCode(StrEnum):
     SETTINGS_PREVIEW_FAILED = "settings_preview_failed"
     LIMITS_INVALID = "limits_invalid"
     AUDIT_QUERY_INVALID = "audit_query_invalid"
+    AUDIT_REBUILD_NOT_NEEDED = "audit_rebuild_not_needed"
+    AUDIT_REBUILD_REASON_REQUIRED = "audit_rebuild_reason_required"
+    AUDIT_REBUILD_BUSY = "audit_rebuild_busy"
+    AUDIT_REBUILD_UNAVAILABLE = "audit_rebuild_unavailable"
     DISK_SPACE_LOW = "disk_space_low"
     INVALID_INPUT = "invalid_input"
 

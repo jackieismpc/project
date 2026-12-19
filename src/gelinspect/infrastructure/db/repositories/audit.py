@@ -23,7 +23,17 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from sqlalchemy import ColumnElement, String, insert, or_, select, type_coerce, update
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    delete,
+    func,
+    insert,
+    or_,
+    select,
+    type_coerce,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from gelinspect.domain.entities import AuditEvent
@@ -31,6 +41,7 @@ from gelinspect.domain.enums import USER_HIDDEN_AUDIT_ACTIONS, AuditAction, Role
 from gelinspect.infrastructure.db.columns import format_utc
 from gelinspect.infrastructure.db.models import (
     AuditChainHeadRow,
+    AuditChainRebuildRow,
     AuditChainSegmentRow,
     AuditEventRow,
 )
@@ -42,6 +53,7 @@ from gelinspect.infrastructure.db.repositories._common import (
 )
 from gelinspect.interfaces.storage import (
     GENESIS_HASH,
+    AuditChainRebuildRecord,
     AuditQuery,
     AuditRecord,
     AuditRepository,
@@ -72,6 +84,7 @@ class ChainSegment:
     from_seq: int
     key_id: str
     secret: bytes | None = field(default=None, repr=False)
+    is_anchor: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,6 +397,141 @@ class SqlAuditRepository(AuditRepository):
             ).all()
         return [(int(from_seq), str(key_id)) for from_seq, key_id in rows]
 
+    def segment_entries(self) -> list[tuple[int, str, bool]]:
+        """数据库里记录的 HMAC 分段（起点序号、密钥标识、是否为重建锚点），按起点升序。"""
+        with self._sessions() as session:
+            rows = session.execute(
+                select(
+                    AuditChainSegmentRow.from_seq,
+                    AuditChainSegmentRow.key_id,
+                    AuditChainSegmentRow.is_anchor,
+                ).order_by(AuditChainSegmentRow.from_seq)
+            ).all()
+        return [
+            (int(from_seq), str(key_id), bool(is_anchor))
+            for from_seq, key_id, is_anchor in rows
+        ]
+
+    @staticmethod
+    def _to_rebuild_record(row: AuditChainRebuildRow) -> AuditChainRebuildRecord:
+        """ORM 行转重建记录。"""
+        return AuditChainRebuildRecord(
+            rebuild_id=int(row.rebuild_id),
+            rebuilt_at=row.rebuilt_at,
+            actor=row.actor,
+            actor_role=None if row.actor_role is None else Role(row.actor_role),
+            reason=row.reason,
+            previous_failure=(
+                None if row.previous_failure is None else ChainFailure(row.previous_failure)
+            ),
+            previous_first_bad_seq=row.previous_first_bad_seq,
+            sealed_through_seq=int(row.sealed_through_seq),
+            new_from_seq=int(row.new_from_seq),
+            new_key_id=row.new_key_id,
+        )
+
+    def list_rebuilds(self) -> list[AuditChainRebuildRecord]:
+        """按重建序号升序返回全部审计链重建记录。"""
+        with self._sessions() as session:
+            rows = session.execute(
+                select(AuditChainRebuildRow).order_by(AuditChainRebuildRow.rebuild_id)
+            ).scalars()
+            return [self._to_rebuild_record(row) for row in rows]
+
+    def latest_rebuild(self) -> AuditChainRebuildRecord | None:
+        """返回最近一次审计链重建记录，从未重建时为 None。"""
+        with self._sessions() as session:
+            row = session.execute(
+                select(AuditChainRebuildRow)
+                .order_by(AuditChainRebuildRow.rebuild_id.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+            return None if row is None else self._to_rebuild_record(row)
+
+    def rebuild_anchor(
+        self,
+        secret: bytes,
+        event: AuditEvent,
+        *,
+        reason: str,
+        previous_failure: ChainFailure | None,
+        previous_first_bad_seq: int | None,
+        align_segments: Sequence[tuple[int, str, bool]] | None = None,
+    ) -> tuple[AuditRecord, AuditChainRebuildRecord]:
+        """封存受损历史区间，写入新锚点事件、新锚点分段和重建记录，并更新链头。"""
+        new_key_id = key_id_of(secret)
+        with translate_lock_errors(), self._sessions() as session:
+            session.execute(
+                update(AuditChainHeadRow)
+                .where(AuditChainHeadRow.id == 1)
+                .values(last_seq=AuditChainHeadRow.last_seq)
+            )
+            head = session.get(AuditChainHeadRow, 1, populate_existing=True)
+            if head is None:
+                session.execute(
+                    insert(AuditChainHeadRow).values(id=1, last_seq=0, last_hash=GENESIS_HASH)
+                )
+                head = self._lock_head(session)
+            real_max_seq = session.scalar(select(func.max(AuditEventRow.seq))) or 0
+            sealed_through_seq = int(real_max_seq)
+            new_from_seq = sealed_through_seq + 1
+            if align_segments is not None:
+                session.execute(delete(AuditChainSegmentRow))
+                aligned_rows = [
+                    {
+                        "from_seq": int(from_seq),
+                        "key_id": str(key_id),
+                        "algorithm": HMAC_ALGORITHM,
+                        "is_anchor": bool(is_anchor),
+                    }
+                    for from_seq, key_id, is_anchor in align_segments
+                    if int(from_seq) <= sealed_through_seq
+                ]
+                if aligned_rows:
+                    session.execute(insert(AuditChainSegmentRow), aligned_rows)
+            current = compute_hmac(secret, GENESIS_HASH, canonical_payload(new_from_seq, event))
+            session.execute(
+                insert(AuditEventRow),
+                [self._row(new_from_seq, event, GENESIS_HASH, current)],
+            )
+            session.execute(
+                insert(AuditChainSegmentRow).values(
+                    from_seq=new_from_seq,
+                    key_id=new_key_id,
+                    algorithm=HMAC_ALGORITHM,
+                    is_anchor=True,
+                )
+            )
+            rebuild_row = AuditChainRebuildRow(
+                rebuilt_at=event.occurred_at,
+                actor=event.actor,
+                actor_role=None if event.actor_role is None else event.actor_role.value,
+                reason=reason,
+                previous_failure=(
+                    None if previous_failure is None else previous_failure.value
+                ),
+                previous_first_bad_seq=previous_first_bad_seq,
+                sealed_through_seq=sealed_through_seq,
+                new_from_seq=new_from_seq,
+                new_key_id=new_key_id,
+            )
+            session.add(rebuild_row)
+            session.flush()
+            session.execute(
+                update(AuditChainHeadRow)
+                .where(AuditChainHeadRow.id == 1)
+                .values(last_seq=new_from_seq, last_hash=current)
+            )
+            return (
+                AuditRecord(
+                    seq=new_from_seq,
+                    event=event,
+                    prev_hash=GENESIS_HASH,
+                    hash=current,
+                ),
+                self._to_rebuild_record(rebuild_row),
+            )
+
     def begin_segment(self, secret: bytes, event: AuditEvent) -> AuditRecord:
         """开始新的一段 HMAC 链：在同一事务里追加切换事件并记录分段。
 
@@ -461,22 +609,27 @@ class SqlAuditRepository(AuditRepository):
             items = tuple(_to_record(row) for row in session.execute(statement).scalars())
         return Page(items=items, total=total, request=page)
 
-    def _trusted_segments(self, stored: list[tuple[int, str]]) -> tuple[ChainKeys, int | None]:
+    def _trusted_segments(
+        self, stored: list[tuple[int, str, bool]]
+    ) -> tuple[ChainKeys, int | None]:
         """校验用的分段和第一处不一致的起点。
 
         有密钥文件时以它为准，数据库里的副本与之不符就记下第一处不一致；
         没有密钥时只能用数据库里的分段（全部视为密钥不可用）。
         """
         if self._keys is None:
-            return ChainKeys(tuple(ChainSegment(f, k) for f, k in stored)), None
-        trusted = [(s.from_seq, s.key_id) for s in self._keys.segments]
+            return (
+                ChainKeys(tuple(ChainSegment(f, k, is_anchor=a) for f, k, a in stored)),
+                None,
+            )
+        trusted = [(s.from_seq, s.key_id, s.is_anchor) for s in self._keys.segments]
         if trusted == stored:
             return self._keys, None
         differing = sorted(set(trusted) ^ set(stored))
         return self._keys, differing[0][0]
 
     def verify_chain(self, progress: Callable[[int], None] | None = None) -> ChainVerification:
-        """校验整条哈希链，定位第一条被篡改或删除的记录，并报告链的类型。
+        """校验当前生效纪元的哈希链，定位第一条被篡改或删除的记录，并报告链的类型。
 
         依次检查：分段与密钥文件一致、序号连续、内容与 ``hash`` 相符（按所在分段用 SHA-256
         或 HMAC-SHA256）、``prev_hash`` 与上一条相符，最后核对链头。记录被删除时，
@@ -488,12 +641,18 @@ class SqlAuditRepository(AuditRepository):
         Returns:
             校验结果。
         """
-        stored = self.segments()
+        rebuilds = self.list_rebuilds()
+        rebuild_count = len(rebuilds)
+        last_rebuild = rebuilds[-1] if rebuilds else None
+        stored = self.segment_entries()
         keys, mismatch_at = self._trusted_segments(stored)
-        first_from = keys.segments[0].from_seq if keys.segments else None
+        anchors = [s for s in keys.segments if s.is_anchor]
+        active_from_seq = anchors[-1].from_seq if anchors else 1
+        active_segments = [s for s in keys.segments if s.from_seq >= active_from_seq]
+        first_from = active_segments[0].from_seq if active_segments else None
         if first_from is None:
             chain_type = ChainType.SHA256
-        elif first_from == 1:
+        elif first_from == active_from_seq:
             chain_type = ChainType.HMAC_SHA256
         else:
             chain_type = ChainType.MIXED
@@ -514,6 +673,9 @@ class SqlAuditRepository(AuditRepository):
                 message=message,
                 chain_type=chain_type,
                 hmac_from_seq=first_from,
+                active_from_seq=active_from_seq,
+                rebuild_count=rebuild_count,
+                last_rebuild=last_rebuild,
             )
 
         if mismatch_at is not None:
@@ -527,7 +689,7 @@ class SqlAuditRepository(AuditRepository):
                     "链可能被降级回 SHA-256 后重算，或切换点被伪造"
                 ),
             )
-        expected_seq = 1
+        expected_seq = active_from_seq
         prev_hash = GENESIS_HASH
         columns = (
             AuditEventRow.seq,
@@ -542,6 +704,10 @@ class SqlAuditRepository(AuditRepository):
         )
         with self._sessions() as session:
             last_seen = 0
+
+            def checked_count() -> int:
+                return last_seen - active_from_seq + 1 if last_seen >= active_from_seq else 0
+
             while True:
                 batch = session.execute(
                     select(*columns)
@@ -555,7 +721,7 @@ class SqlAuditRepository(AuditRepository):
                     if seq != expected_seq:
                         return result(
                             ok=False,
-                            checked=last_seen,
+                            checked=checked_count(),
                             first_bad_seq=expected_seq,
                             failure=ChainFailure.MISSING,
                             message=f"序号 {expected_seq} 的记录缺失",
@@ -563,7 +729,7 @@ class SqlAuditRepository(AuditRepository):
                     if stored_prev != prev_hash:
                         return result(
                             ok=False,
-                            checked=last_seen,
+                            checked=checked_count(),
                             first_bad_seq=seq,
                             failure=ChainFailure.LINK_BROKEN,
                             message=f"序号 {seq} 的 prev_hash 与上一条不符",
@@ -583,7 +749,7 @@ class SqlAuditRepository(AuditRepository):
                     elif segment.secret is None:
                         return result(
                             ok=False,
-                            checked=last_seen,
+                            checked=checked_count(),
                             first_bad_seq=segment.from_seq,
                             failure=ChainFailure.KEY_UNAVAILABLE,
                             message=(
@@ -596,7 +762,7 @@ class SqlAuditRepository(AuditRepository):
                     if not hmac.compare_digest(expected, stored_hash):
                         return result(
                             ok=False,
-                            checked=last_seen,
+                            checked=checked_count(),
                             first_bad_seq=seq,
                             failure=ChainFailure.HASH_MISMATCH,
                             message=f"序号 {seq} 的内容与其 hash 不符",
@@ -607,35 +773,37 @@ class SqlAuditRepository(AuditRepository):
                 if progress is not None:
                     progress(last_seen)
             head = session.get(AuditChainHeadRow, 1)
+        checked = checked_count()
         if head is None:
             return result(
                 ok=False,
-                checked=last_seen,
+                checked=checked,
                 failure=ChainFailure.HEAD_MISMATCH,
                 message="链头记录缺失",
             )
         if head.last_seq > last_seen:
+            missing_from = last_seen + 1 if last_seen >= active_from_seq else active_from_seq
             return result(
                 ok=False,
-                checked=last_seen,
-                first_bad_seq=last_seen + 1,
+                checked=checked,
+                first_bad_seq=missing_from,
                 failure=ChainFailure.MISSING,
-                message=f"序号 {last_seen + 1} 及之后的记录缺失（尾部被删除）",
+                message=f"序号 {missing_from} 及之后的记录缺失（尾部被删除）",
             )
         if head.last_seq != last_seen or head.last_hash != prev_hash:
             return result(
                 ok=False,
-                checked=last_seen,
-                first_bad_seq=max(min(head.last_seq + 1, last_seen), 1),
+                checked=checked,
+                first_bad_seq=max(min(head.last_seq + 1, last_seen), active_from_seq),
                 failure=ChainFailure.HEAD_MISMATCH,
                 message="链头与最后一条记录不符",
             )
         if keys.segments and keys.segments[-1].from_seq > last_seen:
             return result(
                 ok=False,
-                checked=last_seen,
+                checked=checked,
                 first_bad_seq=keys.segments[-1].from_seq,
                 failure=ChainFailure.MISSING,
                 message=f"密钥文件记录的切换事件（序号 {keys.segments[-1].from_seq}）缺失",
             )
-        return result(ok=True, checked=last_seen, message="哈希链完好")
+        return result(ok=True, checked=checked, message="哈希链完好")

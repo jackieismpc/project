@@ -62,3 +62,14 @@ def test_experiment_group_includes_review_and_signing() -> None:
 def test_group_definitions_are_immutable() -> None:
     with pytest.raises(TypeError):
         PERMISSION_GROUPS[PermissionGroup.VIEW] = frozenset()  # type: ignore[index]
+
+
+def test_audit_rebuild_permission_and_visibility() -> None:
+    from gelinspect.domain.enums import USER_HIDDEN_AUDIT_ACTIONS, AuditAction
+
+    assert has_permission(Role.DEVELOPER, Permission.AUDIT_REBUILD)
+    assert has_permission(Role.ADMIN, Permission.AUDIT_REBUILD)
+    all_groups = frozenset(PermissionGroup)
+    assert not has_permission(Role.USER, Permission.AUDIT_REBUILD, all_groups)
+    assert all(Permission.AUDIT_REBUILD not in perms for perms in PERMISSION_GROUPS.values())
+    assert AuditAction.AUDIT_CHAIN_REBUILT not in USER_HIDDEN_AUDIT_ACTIONS

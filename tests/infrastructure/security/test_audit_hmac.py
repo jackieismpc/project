@@ -8,12 +8,12 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from gelinspect.domain.enums import AuditAction
+from gelinspect.domain.enums import AuditAction, Role
 from gelinspect.infrastructure.db import Database, open_database, verify_audit_chain
 from gelinspect.infrastructure.db.repositories.audit import (
     compute_hash,
@@ -26,6 +26,7 @@ from gelinspect.infrastructure.security.audit_keys import (
     RingEntry,
     activate_audit_hmac,
     read_chain_keys,
+    rebuild_audit_hmac,
 )
 from gelinspect.infrastructure.security.protectors import INSTALL_SECRET_FILE, FileKeyProtector
 from gelinspect.interfaces.storage import GENESIS_HASH, ChainFailure, ChainType, StorageError
@@ -292,3 +293,183 @@ def test_same_second_unreadable_key_backup_avoids_collision(
     assert second.switched and any("无法解密" in w for w in second.warnings)
     backups = list((tmp_path / "keys").glob(f"{AUDIT_KEY_FILE}.unreadable-*"))
     assert len(backups) == 2
+
+
+def _setup_hmac_db(tmp_path: Path) -> tuple[Database, AuditKeyRing]:
+    db = open_database(tmp_path / "gel.db")
+    ring = ring_of(tmp_path)
+    activate_audit_hmac(db, ring, clock=lambda: NOW)
+    db.audit.append_many([make_event(i) for i in range(5)])
+    assert verify_audit_chain(db).ok
+    return db, ring
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "hash_mismatch",
+        "missing_middle",
+        "missing_tail",
+        "head_mismatch",
+        "head_missing",
+        "key_unavailable",
+        "segment_mismatch_deleted",
+        "segment_mismatch_forged",
+    ],
+)
+def test_rebuild_recovers_from_every_failure_mode(tmp_path: Path, mode: str) -> None:
+    db, ring = _setup_hmac_db(tmp_path)
+    try:
+        if mode == "hash_mismatch":
+            tamper(db, 3, "被篡改")
+            expected_failure = ChainFailure.HASH_MISMATCH
+        elif mode == "missing_middle":
+            with connect(db) as conn:
+                conn.execute("DELETE FROM audit_events WHERE seq = 3")
+            expected_failure = ChainFailure.MISSING
+        elif mode == "missing_tail":
+            with connect(db) as conn:
+                conn.execute("DELETE FROM audit_events WHERE seq >= 5")
+            expected_failure = ChainFailure.MISSING
+        elif mode == "head_mismatch":
+            with connect(db) as conn:
+                conn.execute("UPDATE audit_chain_head SET last_hash = ? WHERE id = 1", ("f" * 64,))
+            expected_failure = ChainFailure.HEAD_MISMATCH
+        elif mode == "head_missing":
+            with connect(db) as conn:
+                conn.execute("DELETE FROM audit_chain_head")
+            expected_failure = ChainFailure.HEAD_MISMATCH
+        elif mode == "key_unavailable":
+            (tmp_path / "keys" / AUDIT_KEY_FILE).unlink()
+            activate_audit_hmac(db, ring, clock=lambda: NOW)
+            expected_failure = ChainFailure.KEY_UNAVAILABLE
+        elif mode == "segment_mismatch_deleted":
+            with connect(db) as conn:
+                conn.execute("DELETE FROM audit_chain_segments")
+            expected_failure = ChainFailure.SEGMENT_MISMATCH
+        else:
+            with connect(db) as conn:
+                conn.execute(
+                    "INSERT INTO audit_chain_segments (from_seq, key_id, algorithm, is_anchor) "
+                    "VALUES (99, 'deadbeef00000000', 'hmac-sha256', 1)"
+                )
+            expected_failure = ChainFailure.SEGMENT_MISMATCH
+
+        before = verify_audit_chain(db)
+        assert not before.ok
+        assert before.failure is expected_failure
+
+        record, rebuild = rebuild_audit_hmac(
+            db,
+            ring,
+            actor="admin",
+            actor_role=Role.ADMIN,
+            reason=f"恢复：{mode}",
+            verification=before,
+            clock=lambda: NOW + timedelta(minutes=5),
+        )
+        assert record.event.action is AuditAction.AUDIT_CHAIN_REBUILT
+        assert record.prev_hash == GENESIS_HASH
+        assert rebuild.new_from_seq == record.seq
+        assert rebuild.previous_failure is expected_failure
+
+        db.audit.append(make_event(99))
+        after = verify_audit_chain(db)
+        assert after.ok
+        assert after.checked == 2
+        assert after.active_from_seq == record.seq
+        assert after.rebuild_count == 1
+        assert after.last_rebuild == rebuild
+        assert after.chain_type is ChainType.HMAC_SHA256
+        assert after.hmac_from_seq == record.seq
+
+        # 重启后重新加载密钥环与数据库，仍校验通过
+        db_path = db.engine.url.database
+        assert db_path is not None
+        db.close()
+        reopened = open_database(db_path)
+        try:
+            activation = activate_audit_hmac(reopened, ring, clock=lambda: NOW)
+            assert not activation.switched
+            keys = read_chain_keys(
+                tmp_path / "keys", FileKeyProtector(tmp_path / "keys" / INSTALL_SECRET_FILE)
+            )
+            assert keys is not None
+            reopened.use_chain_keys(keys)
+            re_verified = verify_audit_chain(reopened)
+            assert re_verified.ok
+            assert re_verified.active_from_seq == record.seq
+            assert re_verified.rebuild_count == 1
+            assert re_verified.last_rebuild == rebuild
+        finally:
+            reopened.close()
+    finally:
+        db.close()
+
+
+def test_multiple_rebuilds_keep_history_and_track_latest(tmp_path: Path) -> None:
+    db, ring = _setup_hmac_db(tmp_path)
+    try:
+        tamper(db, 2, "第一次篡改")
+        before1 = verify_audit_chain(db)
+        assert not before1.ok and before1.first_bad_seq == 2
+        rec1, reb1 = rebuild_audit_hmac(
+            db,
+            ring,
+            actor="admin",
+            actor_role=Role.ADMIN,
+            reason="首次重建",
+            verification=before1,
+            clock=lambda: NOW + timedelta(minutes=1),
+        )
+        db.audit.append_many([make_event(10), make_event(11)])
+        v1 = verify_audit_chain(db)
+        assert v1.ok and v1.checked == 3 and v1.active_from_seq == rec1.seq
+        assert v1.rebuild_count == 1 and v1.last_rebuild == reb1
+
+        # 第二次在已重建纪元中篡改
+        tamper(db, rec1.seq + 1, "第二次篡改")
+        before2 = verify_audit_chain(db)
+        assert not before2.ok and before2.first_bad_seq == rec1.seq + 1
+        t2 = NOW + timedelta(minutes=10)
+        rec2, reb2 = rebuild_audit_hmac(
+            db,
+            ring,
+            actor="dev",
+            actor_role=Role.DEVELOPER,
+            reason="二次重建",
+            verification=before2,
+            clock=lambda: t2,
+        )
+        db.audit.append(make_event(12))
+        v2 = verify_audit_chain(db)
+        assert v2.ok
+        assert v2.checked == 2
+        assert v2.active_from_seq == rec2.seq
+        assert v2.rebuild_count == 2
+        assert v2.last_rebuild == reb2
+        assert reb2.rebuild_id == 2
+        assert reb2.rebuilt_at == t2
+        assert reb2.reason == "二次重建"
+        assert db.audit.latest_rebuild() == reb2
+        assert len(db.audit.list_rebuilds()) == 2
+
+        # 历史被篡改记录原封不动保留在数据库里
+        old_row = db.audit.get(2)
+        assert old_row is not None and old_row.event.detail == "第一次篡改"
+    finally:
+        db.close()
+
+
+def test_forging_is_anchor_in_sqlite_fails_with_segment_mismatch(tmp_path: Path) -> None:
+    db, _ring = _setup_hmac_db(tmp_path)
+    try:
+        tamper(db, 2, "被改")
+        with connect(db) as conn:
+            conn.execute("UPDATE audit_chain_segments SET is_anchor = 1 WHERE from_seq = 1")
+        res = verify_audit_chain(db)
+        assert not res.ok
+        assert res.failure is ChainFailure.SEGMENT_MISMATCH
+        assert res.first_bad_seq == 1
+    finally:
+        db.close()

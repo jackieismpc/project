@@ -25,6 +25,7 @@ from gelinspect.domain.enums import (
     ReagentCheckStatus,
     ReagentKind,
     ReportScope,
+    Role,
 )
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.domain.templates import ExperimentTemplate
@@ -197,6 +198,35 @@ class ChainType(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class AuditChainRebuildRecord:
+    """审计哈希链重建锚点记录。
+
+    Attributes:
+        rebuild_id: 重建序号（自增主键）。
+        rebuilt_at: 重建时间（UTC）。
+        actor: 执行重建的用户名。
+        actor_role: 执行重建的账号角色。
+        reason: 重建原因说明。
+        previous_failure: 重建前校验失败的原因。
+        previous_first_bad_seq: 重建前第一处异常的序号。
+        sealed_through_seq: 封存的历史最大序号。
+        new_from_seq: 新链锚点的起始序号。
+        new_key_id: 新锚点分段使用的 HMAC 密钥标识。
+    """
+
+    rebuild_id: int
+    rebuilt_at: datetime
+    actor: str
+    actor_role: Role | None
+    reason: str
+    previous_failure: ChainFailure | None
+    previous_first_bad_seq: int | None
+    sealed_through_seq: int
+    new_from_seq: int
+    new_key_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class ChainVerification:
     """哈希链校验结果。
 
@@ -209,6 +239,9 @@ class ChainVerification:
         message: 面向用户的说明。
         chain_type: 链的类型。
         hmac_from_seq: 从哪个序号起使用 HMAC-SHA256；纯 SHA-256 链为 None。
+        active_from_seq: 当前生效链的起始序号（从未重建时为 1）。
+        rebuild_count: 历史重建次数。
+        last_rebuild: 最近一次重建记录，从未重建时为 None。
     """
 
     ok: bool
@@ -218,6 +251,9 @@ class ChainVerification:
     message: str = ""
     chain_type: ChainType = ChainType.SHA256
     hmac_from_seq: int | None = None
+    active_from_seq: int = 1
+    rebuild_count: int = 0
+    last_rebuild: AuditChainRebuildRecord | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -860,6 +896,14 @@ class AuditRepository(Protocol):
         """
         ...
 
+    def list_rebuilds(self) -> list[AuditChainRebuildRecord]:
+        """按重建序号升序返回全部审计链重建记录。"""
+        ...
+
+    def latest_rebuild(self) -> AuditChainRebuildRecord | None:
+        """返回最近一次审计链重建记录，从未重建时为 None。"""
+        ...
+
 
 class MediaRepository(Protocol):
     """视频与图像文件记录仓储。"""
@@ -1075,6 +1119,7 @@ class TransactionalStorage(Protocol):
 __all__ = [
     "GENESIS_HASH",
     "MAX_PAGE_SIZE",
+    "AuditChainRebuildRecord",
     "AuditQuery",
     "AuditRecord",
     "AuditRepository",
