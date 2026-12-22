@@ -6,7 +6,7 @@ import logging
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewWidget
-from PySide6.QtWidgets import QGraphicsView, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGraphicsView, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from gelinspect.interfaces.storage import StorageBusyError
 from gelinspect.services.auth import AuthError, Session
@@ -49,19 +49,23 @@ class MonitorReportPreview(QWidget):
         self.message.setWordWrap(True)
         layout.addWidget(self.message)
         self.preview_widget = QPrintPreviewWidget(self._printer, self)
-        self.preview_widget.setMinimumHeight(540)
+        self.preview_widget.setMinimumHeight(240)
+        self.preview_widget.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         self.preview_widget.setViewMode(QPrintPreviewWidget.ViewMode.SinglePageView)
         self.preview_widget.setZoomMode(QPrintPreviewWidget.ZoomMode.FitToWidth)
         # “适应宽度”时滚动条常驻，避免可用宽度变化引起布局来回震荡。
         for view in self.preview_widget.findChildren(QGraphicsView):
             view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+            view.verticalScrollBar().valueChanged.connect(self._update_controls)
         self.preview_widget.setAccessibleName("monitor-report-preview")
         self.preview_widget.paintRequested.connect(self._paint)
         self.preview_widget.previewChanged.connect(self._update_controls)
-        layout.addWidget(self.preview_widget)
+        layout.addWidget(self.preview_widget, 1)
         self.toolbar = QWidget(self)
         toolbar_layout = QHBoxLayout(self.toolbar)
-        toolbar_layout.setContentsMargins(0, 4, 0, 0)
+        toolbar_layout.setContentsMargins(0, 0, 0, 0)
         toolbar_layout.setSpacing(6)
         self.prev_button = Button("", ButtonVariant.SECONDARY, parent=self.toolbar)
         self.page_label = Label("", "meta", mono=True)
@@ -70,7 +74,6 @@ class MonitorReportPreview(QWidget):
         self.zoom_label = Label("", "meta", mono=True)
         self.zoom_in_button = Button("", ButtonVariant.SECONDARY, parent=self.toolbar)
         self.fit_width_button = Button("", ButtonVariant.SECONDARY, parent=self.toolbar)
-        toolbar_layout.addStretch(1)
         toolbar_layout.addWidget(self.prev_button)
         toolbar_layout.addWidget(self.page_label)
         toolbar_layout.addWidget(self.next_button)
@@ -79,8 +82,7 @@ class MonitorReportPreview(QWidget):
         toolbar_layout.addWidget(self.zoom_label)
         toolbar_layout.addWidget(self.zoom_in_button)
         toolbar_layout.addWidget(self.fit_width_button)
-        toolbar_layout.addStretch(1)
-        layout.addWidget(self.toolbar)
+        layout.addWidget(self.toolbar, 0, Qt.AlignmentFlag.AlignHCenter)
         self.prev_button.clicked.connect(lambda: self._turn(-1))
         self.next_button.clicked.connect(lambda: self._turn(1))
         self.zoom_out_button.clicked.connect(self._zoom_out)

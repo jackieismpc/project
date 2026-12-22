@@ -205,6 +205,7 @@ class ReportsPage(QWidget):
         # 让预览里的滚动条常驻，宽度就固定了。
         for view in self.preview_widget.findChildren(QGraphicsView):
             view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+            view.verticalScrollBar().valueChanged.connect(self._update_pager)
         self.preview_widget.setAccessibleName("report-preview")
         self.preview_widget.paintRequested.connect(self._paint_preview)
         self.preview_widget.previewChanged.connect(self._update_pager)
@@ -516,9 +517,13 @@ class ReportsPage(QWidget):
             QApplication.restoreOverrideCursor()
 
     def _turn(self, step: int) -> None:
-        page = self.preview_widget.currentPage() + step
-        if 1 <= page <= self.preview_widget.pageCount():
+        total = self.preview_widget.pageCount()
+        if total < 1:
+            return
+        page = max(1, min(total, self.preview_widget.currentPage() + step))
+        if page != self.preview_widget.currentPage():
             self.preview_widget.setCurrentPage(page)
+        self._update_pager()
 
     def _zoom_in(self) -> None:
         if self.preview_widget.zoomFactor() < 3.0:
@@ -543,8 +548,8 @@ class ReportsPage(QWidget):
         current = min(max(1, self.preview_widget.currentPage()), max(1, total))
         has_preview = self._preview is not None and total > 0
         self.page_label.setText(self.tr("第 {page} / {total} 页").format(page=current, total=total))
-        self.prev_button.setEnabled(current > 1)
-        self.next_button.setEnabled(current < total)
+        self.prev_button.setEnabled(has_preview and current > 1)
+        self.next_button.setEnabled(has_preview and current < total)
         self.zoom_label.setText(f"{round(self.preview_widget.zoomFactor() * 100)}%")
         self.zoom_out_button.setEnabled(has_preview)
         self.zoom_in_button.setEnabled(has_preview)

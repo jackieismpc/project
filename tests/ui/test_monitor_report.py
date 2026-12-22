@@ -338,3 +338,57 @@ def test_monitor_report_pagination_and_zoom(
     pane.clear()
     assert pane.toolbar.isHidden()
     assert pane.message.isHidden()
+
+
+def test_monitor_report_embedded_controls_single_scrollbar_and_pagination(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    """监控页报告预览：翻页缩放工具栏常驻操作行中间、无外层双滚动条、上下页切换真实翻页。"""
+    _, experiment_id = prepare(app_context, tubes=96)
+    window.resize(1280, 800)
+    sign_in(qapp, window, "admin")
+    assert window.open_experiment(experiment_id)
+    settle(qapp, 8)
+    monitor = window.page("monitor")
+    assert isinstance(monitor, MonitorPage)
+
+    monitor.tabs.set_current(TAB_REPORT)
+    settle(qapp, 8)
+
+    # 1. 无外层滚动条，仅保留报告预览区单滚动条。
+    assert monitor.scroll_area.verticalScrollBar().maximum() == 0
+
+    # 2. 翻页/缩放工具栏位于“打印”和“刷新预览”之间的同一操作行，始终保持可见。
+    toolbar = monitor.report_preview.toolbar
+    assert toolbar.isVisible()
+    assert toolbar.parentWidget() is monitor.print_button.parentWidget()
+    assert toolbar.geometry().center().y() == monitor.print_button.geometry().center().y()
+    assert monitor.print_button.geometry().right() <= toolbar.geometry().left()
+    assert toolbar.geometry().right() <= monitor.report_preview.refresh_button.geometry().left()
+
+    # 3. 点击下一页/上一页真实滚动页面并同步页码与按钮状态。
+    pw = monitor.report_preview.preview_widget
+    gv = pw.findChild(QGraphicsView)
+    assert gv is not None
+    vsb = gv.verticalScrollBar()
+    total = pw.pageCount()
+    assert total >= 3
+    y1 = vsb.value()
+    monitor.report_preview.next_button.click()
+    settle(qapp, 3)
+    assert pw.currentPage() == 2
+    assert monitor.report_preview.page_label.text() == f"2 / {total}"
+    y2 = vsb.value()
+    assert y2 > y1
+
+    monitor.report_preview.next_button.click()
+    settle(qapp, 3)
+    assert pw.currentPage() == 3
+    assert monitor.report_preview.page_label.text() == f"3 / {total}"
+    assert vsb.value() > y2
+
+    monitor.report_preview.prev_button.click()
+    settle(qapp, 3)
+    assert pw.currentPage() == 2
+    assert monitor.report_preview.page_label.text() == f"2 / {total}"
+    assert vsb.value() == y2

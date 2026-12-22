@@ -403,3 +403,46 @@ def test_export_signing_certificate_button_and_hint(
     assert cert.subject is not None
     toast = getattr(window, "_gel_toast", None)
     assert toast is not None and "WPS" in toast.message_label.text()
+
+
+def test_report_center_pagination_buttons_update_page_and_controls(
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+) -> None:
+    """报告中心上一页/下一页按钮点击后真实翻页，并同步页码标签与按钮启用状态。"""
+    from PySide6.QtWidgets import QGraphicsView
+
+    from tests.services.reporting.test_rendering import big_experiment
+
+    experiment = big_experiment(96)
+    app_context.database.experiments.save(experiment)
+    window.resize(1280, 800)
+    sign_in(qapp, window, "admin")
+    assert window.open_report(experiment.experiment_id)
+    settle(qapp, 5)
+    page = reports_of(window)
+    gv = page.preview_widget.findChild(QGraphicsView)
+    assert gv is not None
+    vsb = gv.verticalScrollBar()
+
+    total = page.preview_widget.pageCount()
+    assert total >= 3
+    assert page.preview_widget.currentPage() == 1
+    assert page.page_label.text() == f"第 1 / {total} 页"
+    assert not page.prev_button.isEnabled()
+    assert page.next_button.isEnabled()
+    y1 = vsb.value()
+
+    click(qapp, page.next_button)
+    assert page.preview_widget.currentPage() == 2
+    assert page.page_label.text() == f"第 2 / {total} 页"
+    assert page.prev_button.isEnabled()
+    y2 = vsb.value()
+    assert y2 > y1
+
+    click(qapp, page.prev_button)
+    assert page.preview_widget.currentPage() == 1
+    assert page.page_label.text() == f"第 1 / {total} 页"
+    assert not page.prev_button.isEnabled()
+    assert vsb.value() < y2

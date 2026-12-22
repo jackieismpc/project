@@ -33,12 +33,16 @@ from gelinspect.logging_setup import (
 from gelinspect.services.config import DEFAULT_CONFIG, ConfigError
 from gelinspect.services.runtime_paths import RunMode
 from gelinspect.startup import (
+    EXIT_ALREADY_RUNNING,
     EXIT_CONFIG,
     EXIT_DATABASE,
     EXIT_ERROR,
     EXIT_OK,
+    SingleInstanceGuard,
     StartupFailure,
+    describe_already_running,
     describe_startup_error,
+    instance_lock_path,
     resolve_runtime_paths,
     run_gui,
 )
@@ -628,3 +632,56 @@ def test_daily_diagnostic_logs_capture_python_and_qt_and_restore_handler(tmp_pat
     ):
         assert any(level in line and message in line for line in text.splitlines())
     assert datetime.now().astimezone().strftime("%z")[:3] in text.splitlines()[0]
+
+
+def test_single_instance_blocks_second_launch_with_friendly_prompt(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """已有实例运行时，再次启动被拦截并弹出友好提示，不触碰数据库。"""
+    guard = SingleInstanceGuard(instance_lock_path())
+    assert guard.acquire()
+    presenter = Presenter()
+    try:
+        code = run_gui(
+            config_path=write_config(tmp_path),
+            present_error=presenter,
+            app=qapp,
+        )
+        assert code == EXIT_ALREADY_RUNNING
+        ((failure, _),) = presenter.failures
+        assert failure.title == "软件已在运行"
+        assert "同一时间只允许打开一个窗口" in failure.message
+        assert "数据库读写冲突" in failure.message
+        assert not (tmp_path / "data" / "gelinspect.db").exists()
+    finally:
+        guard.release()
+
+    # 释放锁后可正常再次启动，且退出时自动释放单实例锁。
+    def fake_exec(_self: QApplication) -> int:
+        for widget in QApplication.topLevelWidgets():
+            widget.close()
+        return 0
+
+    monkeypatch.setattr(QApplication, "exec", fake_exec)
+    monkeypatch.setattr(startup, "_install_sigint", lambda _app: None)
+    assert run_gui(config_path=write_config(tmp_path), app=qapp) == EXIT_OK
+    probe = SingleInstanceGuard(instance_lock_path())
+    assert probe.acquire()
+    probe.release()
+
+
+def test_already_running_prompt_follows_ui_language(qapp: QApplication) -> None:
+    from gelinspect.ui.i18n import Language, LanguageManager, MemoryLanguageSettings
+
+    manager = LanguageManager(qapp, settings=MemoryLanguageSettings())
+    try:
+        manager.set_language(Language.EN, persist=False)
+        en = describe_already_running()
+        assert en.title == "Application already running"
+        assert "already running" in en.message
+        manager.set_language(Language.ZH_TW, persist=False)
+        tw = describe_already_running()
+        assert tw.title == "軟體已在執行"
+        assert "資料庫讀寫衝突" in tw.message
+    finally:
+        manager.set_language(Language.ZH_CN, persist=False)

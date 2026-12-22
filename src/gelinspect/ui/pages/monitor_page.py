@@ -14,7 +14,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -119,6 +120,25 @@ def _plain(value: float | None) -> str:
     return "" if value is None else f"{value:g}"
 
 
+class _FixedPromptLabel(Label):
+    """固定高度的两行提示标签，屏蔽 wordWrap 触发的 heightForWidth 布局跳变。"""
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return False
+
+
+class _AdaptiveStackedWidget(QStackedWidget):
+    """仅按当前激活页计算尺寸建议，避免不可见的长表格页撑高报告预览页。"""
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        current = self.currentWidget()
+        return current.sizeHint() if current is not None else super().sizeHint()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        current = self.currentWidget()
+        return current.minimumSizeHint() if current is not None else super().minimumSizeHint()
+
+
 class MonitorPage(QWidget):
     """试验监控页。
 
@@ -183,7 +203,7 @@ class MonitorPage(QWidget):
         self._build_facts()
         self.tabs = Tabs(["", "", ""])
         self._column.addWidget(self.tabs)
-        self.stack = QStackedWidget()
+        self.stack = _AdaptiveStackedWidget()
         self._column.addWidget(self.stack)
         self._build_data_tab()
         self.images_tab = ImagesTab(services.media)
@@ -191,6 +211,7 @@ class MonitorPage(QWidget):
         self.report_tab = self._build_report_tab()
         self.stack.addWidget(self.report_tab)
         self._column.addStretch(1)
+        self._sync_stack_layout(TAB_DATA)
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -308,7 +329,7 @@ class MonitorPage(QWidget):
         dark = Card(role="video")
         dark.body.setContentsMargins(10, 10, 10, 8)
         dark.body.setSpacing(6)
-        self.video = VideoView(min_height=200)
+        self.video = VideoView(min_height=200, max_height=200)
         dark.body.addWidget(self.video)
         captions = QHBoxLayout()
         self.video_left = Label("", "video-meta", mono=True)
@@ -318,9 +339,10 @@ class MonitorPage(QWidget):
         captions.addWidget(self.video_right)
         dark.body.addLayout(captions)
         self.video_card.body.addWidget(dark)
-        self.video_prompt = Label("", "val")
+        self.video_prompt = _FixedPromptLabel("", "val")
         self.video_prompt.setWordWrap(True)
-        self.video_prompt.setVisible(False)
+        self.video_prompt.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self._sync_video_prompt_height()
         self.video_card.body.addWidget(self.video_prompt)
         self.algo_info = Label("", "meta")
         self.algo_info.setTextFormat(Qt.TextFormat.RichText)
@@ -380,9 +402,11 @@ class MonitorPage(QWidget):
         actions.addWidget(self.export_pdf_button)
         actions.addWidget(self.print_button)
         actions.addStretch(1)
+        actions.addWidget(self.report_preview.toolbar)
+        actions.addStretch(1)
         actions.addWidget(self.report_preview.refresh_button)
         card.body.addLayout(actions)
-        card.body.addWidget(self.report_preview)
+        card.body.addWidget(self.report_preview, 1)
         return card
 
     def _open_report(self) -> None:
@@ -605,7 +629,7 @@ class MonitorPage(QWidget):
             for event in self._services.monitor.recent_video_alerts():
                 self._on_video_event(event)
         self.tabs.set_current(TAB_DATA)
-        self.stack.setCurrentIndex(TAB_DATA)
+        self._sync_stack_layout(TAB_DATA)
         return True
 
     def reload(self) -> None:
@@ -1020,7 +1044,7 @@ class MonitorPage(QWidget):
     def _render_video_meta(self) -> None:
         view = self._view
         if view is None or not view.live:
-            self.video_prompt.setVisible(False)
+            self.video_prompt.setText("")
             return
         prompt = ""
         stage = self._capture_stage
@@ -1045,7 +1069,6 @@ class MonitorPage(QWidget):
         self.video_state.setText(state)
         self.video_left.setText(left)
         self.video_prompt.setText(prompt)
-        self.video_prompt.setVisible(bool(prompt))
         info = self._services.monitor.video_info()
         if info is None:
             right = ""
@@ -1064,8 +1087,60 @@ class MonitorPage(QWidget):
 
     # ------------------------------------------------------------------ 操作
 
-    def _on_tab(self, index: int) -> None:
+    def _sync_video_prompt_height(self) -> None:
+        """为翻转提示预留固定两行高度，避免运行过程中实时视频与孔板卡片突然跳变。"""
+        line_height = self.video_prompt.fontMetrics().lineSpacing()
+        self.video_prompt.setFixedHeight(max(42, line_height * 2 + 4))
+
+    def _sync_stack_layout(self, index: int) -> None:
+        """仅让当前激活标签参与高度计算；报告预览页填满视口，避免双滚动条。"""
         self.stack.setCurrentIndex(index)
+        is_report = index == TAB_REPORT
+        for tab_idx in range(self.stack.count()):
+            widget = self.stack.widget(tab_idx)
+            if widget is None:
+                continue
+            if tab_idx == index:
+                v_policy = (
+                    QSizePolicy.Policy.Expanding if is_report else QSizePolicy.Policy.Preferred
+                )
+                widget.setSizePolicy(QSizePolicy.Policy.Expanding, v_policy)
+            else:
+                widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        stack_idx = self._column.indexOf(self.stack)
+        if stack_idx >= 0:
+            self._column.setStretch(stack_idx, 1 if is_report else 0)
+            self._column.setStretch(self._column.count() - 1, 0 if is_report else 1)
+        if is_report:
+            self.scroll_area.verticalScrollBar().setValue(0)
+            self._fit_report_height()
+        else:
+            self.stack.setMinimumHeight(0)
+            self.stack.setMaximumHeight(16777215)
+        self.stack.updateGeometry()
+        page_widget = self.scroll_area.widget()
+        if page_widget is not None:
+            page_widget.updateGeometry()
+
+    def _fit_report_height(self) -> None:
+        """在报告打印预览标签下将堆叠区限制在当前视口剩余高度内，避免外层滚动条叠加。"""
+        if self.stack.currentIndex() != TAB_REPORT:
+            return
+        viewport_h = self.scroll_area.viewport().height()
+        page_widget = self.scroll_area.widget()
+        if viewport_h <= 0 or page_widget is None:
+            return
+        margins = self._column.contentsMargins()
+        spacing = self._column.spacing()
+        used = margins.top() + margins.bottom()
+        for widget in (self.header, self.recovery_hint, self.alerts, self.facts_card, self.tabs):
+            if widget.isVisibleTo(page_widget):
+                used += max(widget.height(), widget.sizeHint().height()) + spacing
+        target = max(340, viewport_h - used)
+        self.stack.setFixedHeight(target)
+
+    def _on_tab(self, index: int) -> None:
+        self._sync_stack_layout(index)
         self.report_preview.set_active(index == TAB_REPORT)
         if index == TAB_IMAGES:
             self.images_tab.refresh()
@@ -1328,7 +1403,10 @@ class MonitorPage(QWidget):
             event: 事件。
         """
         super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._sync_video_prompt_height()
         if event.type() == QEvent.Type.LanguageChange:
+            self._sync_video_prompt_height()
             self.retranslate()
 
     def showEvent(self, event: object) -> None:  # noqa: N802
@@ -1336,6 +1414,12 @@ class MonitorPage(QWidget):
         super().showEvent(event)  # type: ignore[arg-type]
         if not self._closed:
             self._bridge.set_preview_enabled(True)
+        self._fit_report_height()
+
+    def resizeEvent(self, event: object) -> None:  # noqa: N802
+        """窗口缩放时同步报告预览区高度，保持单滚动条体验。"""
+        super().resizeEvent(event)  # type: ignore[arg-type]
+        self._fit_report_height()
 
     def hideEvent(self, event: object) -> None:  # noqa: N802
         """监控页隐藏时暂停实时预览拷贝以节省 CPU。"""

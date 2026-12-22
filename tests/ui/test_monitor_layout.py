@@ -274,3 +274,52 @@ def test_tube_detail_page_shows_t_pre_t2_for_gel_inspection_mode(
     assert detail._side_title(is_left=False) == "翻转后 t2"
     assert len(detail.images.sequence_before) == 3  # type: ignore[union-attr]
     assert len(detail.images.sequence_after) == 3  # type: ignore[union-attr]
+
+
+def test_live_monitor_card_heights_stay_stable_across_capture_stages(
+    qapp: QApplication, fast_window: MainWindow, fast_context: AppContext
+) -> None:
+    """运行实验过程中进入翻转提示等采集阶段时，孔板与实时视频卡片高度不发生跳变。"""
+    from datetime import UTC, datetime
+
+    from gelinspect.services.engine_types import CaptureStage, CaptureStageChanged
+
+    window = fast_window
+    window.resize(1280, 800)
+    monitor = start_sensitivity(qapp, window)
+    experiment_id = monitor.experiment_id
+    assert experiment_id is not None
+    settle(qapp, 5)
+    baseline = (
+        monitor.plate_card.height(),
+        monitor.video_card.height(),
+        monitor.live_box.height(),
+        monitor.video.height(),
+    )
+    for stage, next_row in (
+        (CaptureStage.PRE_FLIP, None),
+        (CaptureStage.FLIPPING, None),
+        (CaptureStage.POST_FLIP, None),
+        (CaptureStage.RESTORING, None),
+        (CaptureStage.SWITCHING, 2),
+        (CaptureStage.IDLE, None),
+    ):
+        monitor._on_capture_stage(  # noqa: SLF001
+            CaptureStageChanged(
+                experiment_id=experiment_id,
+                row_index=1,
+                stage=stage,
+                remaining_s=3.0,
+                next_row_index=next_row,
+                at=datetime.now(UTC),
+            )
+        )
+        settle(qapp, 3)
+        current = (
+            monitor.plate_card.height(),
+            monitor.video_card.height(),
+            monitor.live_box.height(),
+            monitor.video.height(),
+        )
+        assert current == baseline, f"stage={stage}: {current} != {baseline}"
+    wait_finished(qapp, fast_context)

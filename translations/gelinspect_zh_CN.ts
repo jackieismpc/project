@@ -5184,6 +5184,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>软件已在运行</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>凝胶智检系统（GelInspect）已经在运行中，同一时间只允许打开一个窗口。
+
+请切换到已打开的窗口继续操作，避免同时运行引发数据库读写冲突。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>操作遇到意外错误</source>
         <translation type="unfinished"></translation>
     </message>

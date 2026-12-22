@@ -5186,6 +5186,18 @@
         <translation>程式啟動時遇到意外錯誤。請把日誌檔案發給技術支援。</translation>
     </message>
     <message>
+        <source>软件已在运行</source>
+        <translation>軟體已在執行</translation>
+    </message>
+    <message>
+        <source>凝胶智检系统（GelInspect）已经在运行中，同一时间只允许打开一个窗口。
+
+请切换到已打开的窗口继续操作，避免同时运行引发数据库读写冲突。</source>
+        <translation>凝膠智檢系統（GelInspect）已經在執行中，同一時間只允許開啟一個視窗。
+
+請切換到已開啟的視窗繼續操作，避免同時執行引發資料庫讀寫衝突。</translation>
+    </message>
+    <message>
         <source>操作遇到意外错误</source>
         <translation>操作遇到意外錯誤</translation>
     </message>

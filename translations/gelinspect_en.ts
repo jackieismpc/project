@@ -5186,6 +5186,18 @@ Correct the configuration file and restart the application.</translation>
         <translation>An unexpected error occurred during startup. Please send the log file to technical support.</translation>
     </message>
     <message>
+        <source>软件已在运行</source>
+        <translation>Application already running</translation>
+    </message>
+    <message>
+        <source>凝胶智检系统（GelInspect）已经在运行中，同一时间只允许打开一个窗口。
+
+请切换到已打开的窗口继续操作，避免同时运行引发数据库读写冲突。</source>
+        <translation>GelInspect is already running. Only one window can be open at a time.
+
+Please switch to the existing window to avoid concurrent database read/write conflicts.</translation>
+    </message>
+    <message>
         <source>操作遇到意外错误</source>
         <translation>Unexpected Error</translation>
     </message>

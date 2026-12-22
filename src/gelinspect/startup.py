@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
-from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QLockFile, QObject, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QWidget
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -68,6 +68,7 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_CONFIG = 2
 EXIT_DATABASE = 3
+EXIT_ALREADY_RUNNING = 4
 
 _log = logging.getLogger(__name__)
 
@@ -178,6 +179,83 @@ def show_error_dialog(failure: StartupFailure, log_path: Path | None) -> None:
         log_path=str(log_path) if log_path else "",
     )
     dialog.exec()
+
+
+def show_notice_dialog(failure: StartupFailure) -> None:
+    """用友好提示对话框显示启动拦截说明（例如单实例限制）。
+
+    Args:
+        failure: 提示内容。
+    """
+    from gelinspect.ui.widgets.dialog import NoticeDialog
+
+    dialog = NoticeDialog(failure.title, failure.message)
+    dialog.exec()
+
+
+def describe_already_running() -> StartupFailure:
+    """已有实例在运行时的友好提示。
+
+    Returns:
+        面向用户的提示信息及退出码。
+    """
+    return StartupFailure(
+        QCoreApplication.translate("Startup", "软件已在运行"),
+        QCoreApplication.translate(
+            "Startup",
+            "凝胶智检系统（GelInspect）已经在运行中，同一时间只允许打开一个窗口。\n\n"
+            "请切换到已打开的窗口继续操作，避免同时运行引发数据库读写冲突。",
+        ),
+        "",
+        EXIT_ALREADY_RUNNING,
+    )
+
+
+def instance_lock_path() -> Path:
+    """返回当前用户单实例锁文件路径。"""
+    return runtime_selection_file().parent / ".gelinspect.lock"
+
+
+class SingleInstanceGuard:
+    """进程级单实例锁，防止同时打开多个界面引发数据库并发读写冲突。"""
+
+    def __init__(self, lock_path: Path) -> None:
+        """创建单实例锁守护对象。"""
+        self._path = lock_path
+        self._lock: QLockFile | None = None
+
+    @property
+    def path(self) -> Path:
+        """锁文件路径。"""
+        return self._path
+
+    def acquire(self) -> bool:
+        """尝试获取单实例锁；已有存活实例占用时返回 False。"""
+        if self._lock is not None:
+            return True
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            _log.warning("无法创建单实例锁目录：%s", self._path.parent, exc_info=True)
+            return True
+        lock = QLockFile(str(self._path))
+        # staleLockTime=0：由 Qt 按 PID 检查持有进程是否仍在运行，异常崩溃残留的锁会自动清理。
+        lock.setStaleLockTime(0)
+        if lock.tryLock(0):
+            self._lock = lock
+            return True
+        error = lock.error()
+        if error == QLockFile.LockError.LockFailedError:
+            return False
+        _log.warning("获取单实例锁遇到非占用错误 path=%s error=%s", self._path, error)
+        return True
+
+    def release(self) -> None:
+        """释放单实例锁。"""
+        lock = self._lock
+        self._lock = None
+        if lock is not None:
+            lock.unlock()
 
 
 class _CrashRelay(QObject):
@@ -410,6 +488,24 @@ def run_gui(
         finally:
             shutdown_logging()
 
+    lock_file = config.data_dir / ".gelinspect.lock" if smoke_test else instance_lock_path()
+    instance_guard = SingleInstanceGuard(lock_file)
+    if not instance_guard.acquire():
+        failure = describe_already_running()
+        _log.warning(
+            "检测到已有 GelInspect 实例正在运行，拒绝重复启动 lock=%s", instance_guard.path
+        )
+        try:
+            if smoke_test and present_error is None:
+                print(f"{failure.title}\n{failure.message}", file=sys.stderr)
+            elif present_error is not None:
+                present_error(failure, log_path)
+            else:
+                show_notice_dialog(failure)
+            return failure.exit_code
+        finally:
+            shutdown_logging()
+
     context: AppContext | None = None
     try:
         context = build_app_context(config)
@@ -417,6 +513,7 @@ def run_gui(
         try:
             return fail(exc)
         finally:
+            instance_guard.release()
             shutdown_logging()
 
     from gelinspect.services.disk_guard import cleanup_orphan_temp_files
@@ -434,6 +531,7 @@ def run_gui(
                 try:
                     context.close()
                 finally:
+                    instance_guard.release()
                     shutdown_logging()
         (present_error or show_error_dialog)(warning, log_path)
 
@@ -481,6 +579,7 @@ def run_gui(
                 finally:
                     context.close()
             finally:
+                instance_guard.release()
                 _log.info("GelInspect 退出 run=%s", run_id)
                 shutdown_logging()
                 if owns_app:
