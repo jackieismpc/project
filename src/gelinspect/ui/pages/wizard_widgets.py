@@ -147,8 +147,8 @@ class ReagentCard(QFrame):
         self._mode = "scan"
         self._updating = False
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(8)
         header = QHBoxLayout()
         header.setSpacing(8)
         self.title = Label("", "h2")
@@ -195,11 +195,9 @@ class ReagentCard(QFrame):
             self.sensitivity_input,
         ]
         for field in self.manual_fields:
-            field.setMinimumHeight(38)
             field.textChanged.connect(self._edited)
         self.manual_fields_box = QVBoxLayout()
-        self.manual_fields_box.setContentsMargins(0, 2, 0, 2)
-        self.manual_fields_box.setSpacing(10)
+        self.manual_fields_box.setSpacing(8)
         self._manual_rows: list[tuple[QWidget, QLineEdit]] = []
         for label, field, hint in (
             (self.product_label, self.product_input, None),
@@ -207,15 +205,23 @@ class ReagentCard(QFrame):
             (self.expiry_label, self.expiry_input, self.expiry_hint),
             (self.sensitivity_label, self.sensitivity_input, None),
         ):
-            label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            label.setMinimumWidth(92)
+            label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             row_widget = QWidget()
             row_layout = QVBoxLayout(row_widget)
             row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(4)
-            row_layout.addWidget(label)
-            row_layout.addWidget(field)
+            row_layout.setSpacing(3)
+            line = QHBoxLayout()
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(10)
+            line.addWidget(label, 0)
+            line.addWidget(field, 1)
+            row_layout.addLayout(line)
             if hint is not None:
-                row_layout.addWidget(hint)
+                hint_row = QHBoxLayout()
+                hint_row.setContentsMargins(102, 0, 0, 0)
+                hint_row.addWidget(hint, 1)
+                row_layout.addLayout(hint_row)
             row_widget.setVisible(False)
             self._manual_rows.append((row_widget, field))
             self.manual_fields_box.addWidget(row_widget)
