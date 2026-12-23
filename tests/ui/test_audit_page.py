@@ -525,12 +525,13 @@ def test_rebuild_button_is_disabled_when_experiment_is_running(
 ) -> None:
     from tests.services.engine_helpers import ready_experiment
 
-    page = open_audit(qapp, window, app_context, count=8)
+    open_audit(qapp, window, app_context, count=8)
     assert window.logout(confirm=False)
     _sign_in_credentials(qapp, window, "developer", DEMO_PASSWORDS["admin"])
     assert window.navigate("audit")
-    page = window.page("audit")
-    assert isinstance(page, AuditPage)
+    dev_page = window.page("audit")
+    assert isinstance(dev_page, AuditPage)
+    page = dev_page
     assert wait_for(qapp, lambda: not page.loading)
     _tamper_seq(app_context, page.records[1].seq)
     page.verify_button.click()
@@ -562,12 +563,13 @@ def test_rebuild_dialog_validates_and_rebuilds_chain_twice_with_history(
     app_context: AppContext,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    page = open_audit(qapp, window, app_context, count=10)
+    open_audit(qapp, window, app_context, count=10)
     assert window.logout(confirm=False)
     _sign_in_credentials(qapp, window, "developer", DEMO_PASSWORDS["admin"])
     assert window.navigate("audit")
-    page = window.page("audit")
-    assert isinstance(page, AuditPage)
+    dev_page = window.page("audit")
+    assert isinstance(dev_page, AuditPage)
+    page = dev_page
     assert wait_for(qapp, lambda: not page.loading)
     first_victim = page.records[2].seq
     _tamper_seq(app_context, first_victim)

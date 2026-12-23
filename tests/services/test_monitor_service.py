@@ -121,7 +121,7 @@ def test_view_uses_the_experiment_template_snapshot_name(stack: object) -> None:
 
 
 class _IdleEngine:
-    active_experiment_id = None
+    active_experiment_id: str | None = None
 
     def snapshot(self) -> None:
         return None

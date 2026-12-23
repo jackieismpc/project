@@ -372,6 +372,7 @@ def test_create_template_dialog_save_and_run_starts_wizard(
     assert window.current_route == "new"
     wizard = window.page("new")
     assert isinstance(wizard, NewExperimentPage)
-    assert wizard.draft().template is not None
-    assert wizard.draft().template.name == "新建即运行模板"
+    draft = wizard.draft()
+    assert draft.template is not None
+    assert draft.template.name == "新建即运行模板"
     assert any("新建模板 新建即运行模板" in detail for detail in audit(app_context))

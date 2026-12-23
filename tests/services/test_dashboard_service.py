@@ -84,11 +84,7 @@ def test_running_returns_none_once_experiment_reaches_finished_state(stack: Stac
 
     class _TeardownEngine(_IdleEngine):
         def __init__(self, active_id: str) -> None:
-            self._active_id = active_id
-
-        @property
-        def active_experiment_id(self) -> str | None:
-            return self._active_id
+            self.active_experiment_id = active_id
 
     experiment = ready_experiment(range(1, 3), "EXP-DASH-TEARDOWN")
     for event in (ExperimentEvent.START, ExperimentEvent.ROW_DUE, ExperimentEvent.ROW_CAPTURED):
