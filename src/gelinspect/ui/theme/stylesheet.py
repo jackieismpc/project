@@ -24,6 +24,7 @@ QToolTip { background: $toast_bg; color: $on_accent; border: 0; padding: 4px 8px
 QLabel[role="h1"] { font-size: ${h1}px; font-weight: 700; }
 QLabel[role="h2"] { font-size: ${h2}px; font-weight: 700; }
 QLabel[role="lab"] { font-size: ${caption}px; color: $ink_muted; }
+QLabel[role="field-lab"] { font-size: ${small}px; font-weight: 500; color: $ink; }
 QLabel[role="meta"] { font-size: ${small}px; color: $ink_muted; }
 QLabel[role="val"] { font-size: ${h2}px; font-weight: 500; }
 QLabel[role="body"] { font-size: ${body}px; }

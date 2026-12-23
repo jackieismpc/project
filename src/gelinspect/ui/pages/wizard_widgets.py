@@ -147,8 +147,8 @@ class ReagentCard(QFrame):
         self._mode = "scan"
         self._updating = False
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(8)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
         header = QHBoxLayout()
         header.setSpacing(8)
         self.title = Label("", "h2")
@@ -172,6 +172,7 @@ class ReagentCard(QFrame):
         self.scan_mode_button.clicked.connect(lambda: self.set_mode("scan"))
         self.manual_mode_button.clicked.connect(lambda: self.set_mode("manual"))
         mode_row = QHBoxLayout()
+        mode_row.setSpacing(8)
         mode_row.addWidget(self.scan_mode_button)
         mode_row.addWidget(self.manual_mode_button)
         mode_row.addStretch(1)
@@ -181,10 +182,10 @@ class ReagentCard(QFrame):
         self.expiry_input = QLineEdit()
         self.sensitivity_input = QLineEdit()
         self.sensitivity_input.setReadOnly(kind is not ReagentKind.LAL_REAGENT)
-        self.product_label = Label("", "lab")
-        self.batch_label = Label("", "lab")
-        self.expiry_label = Label("", "lab")
-        self.sensitivity_label = Label("", "lab")
+        self.product_label = Label("", "field-lab")
+        self.batch_label = Label("", "field-lab")
+        self.expiry_label = Label("", "field-lab")
+        self.sensitivity_label = Label("", "field-lab")
         self.expiry_hint = Label("", "meta")
         self.expiry_hint.setWordWrap(True)
         self.manual_fields = [
@@ -194,9 +195,11 @@ class ReagentCard(QFrame):
             self.sensitivity_input,
         ]
         for field in self.manual_fields:
+            field.setMinimumHeight(38)
             field.textChanged.connect(self._edited)
         self.manual_fields_box = QVBoxLayout()
-        self.manual_fields_box.setSpacing(6)
+        self.manual_fields_box.setContentsMargins(0, 2, 0, 2)
+        self.manual_fields_box.setSpacing(10)
         self._manual_rows: list[tuple[QWidget, QLineEdit]] = []
         for label, field, hint in (
             (self.product_label, self.product_input, None),
@@ -204,23 +207,15 @@ class ReagentCard(QFrame):
             (self.expiry_label, self.expiry_input, self.expiry_hint),
             (self.sensitivity_label, self.sensitivity_input, None),
         ):
-            label.setMinimumWidth(82)
-            label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             row_widget = QWidget()
             row_layout = QVBoxLayout(row_widget)
             row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(2)
-            line = QHBoxLayout()
-            line.setContentsMargins(0, 0, 0, 0)
-            line.setSpacing(8)
-            line.addWidget(label, 0)
-            line.addWidget(field, 1)
-            row_layout.addLayout(line)
+            row_layout.setSpacing(4)
+            row_layout.addWidget(label)
+            row_layout.addWidget(field)
             if hint is not None:
-                hint_row = QHBoxLayout()
-                hint_row.setContentsMargins(90, 0, 0, 0)
-                hint_row.addWidget(hint, 1)
-                row_layout.addLayout(hint_row)
+                row_layout.addWidget(hint)
             row_widget.setVisible(False)
             self._manual_rows.append((row_widget, field))
             self.manual_fields_box.addWidget(row_widget)
