@@ -168,12 +168,19 @@ EXPORT_TEXTS: tuple[str, ...] = (
     "管数",
     "待复核管数",
     "管号",
+    "试管编号",
     "排",
     "样品名称",
     "序列号",
     "样品批号",
+    "试剂批号",
+    "报告状态",
+    "已签署",
+    "待签署",
+    "未完成",
     "稀释倍数",
     "外加内毒素（EU/mL）",
+    "阴阳性",
     "用途",
     "分析状态",
     "算法三态",
@@ -252,6 +259,17 @@ class _SheetWriter:
     def add(self, row: Iterable[object]) -> None:
         self._sheet.append([sanitize_cell(v) for v in row])
         self.rows += 1
+
+    def add_section_header(self, headers: Sequence[str]) -> None:
+        """在当前表下方追加一段新的加粗表头行。"""
+        head_cells = []
+        for header in headers:
+            cell = WriteOnlyCell(self._sheet, value=sanitize_cell(header))
+            cell.font = Font(bold=True)
+            cell.fill = PatternFill("solid", fgColor="E8EEF0")
+            cell.alignment = Alignment(vertical="center")
+            head_cells.append(cell)
+        self._sheet.append(head_cells)
 
 
 def _prepare(destination: Path) -> Path:
@@ -368,6 +386,7 @@ def write_results(
             )
         ],
     )
+    tube_overview_rows: list[list[object]] = []
     for experiment in experiments:
         batches = {b.kind: b for b in experiment.reagents}
         lal = batches.get(ReagentKind.LAL_REAGENT)
@@ -410,6 +429,19 @@ def write_results(
             ]
             if result is None:
                 tubes.add([*common, *([""] * 28)])
+                tube_overview_rows.append(
+                    [
+                        experiment.experiment_id,
+                        assignment.tube_no,
+                        assignment.sample.name,
+                        assignment.sample.serial_no or "",
+                        assignment.sample.batch_no or "",
+                        assignment.dilution_factor,
+                        assignment.spiked_endotoxin,
+                        "",
+                        "",
+                    ]
+                )
                 continue
             review_req = result.features.get("review_required")
             if result.review_status is ReviewStatus.REVIEWED:
@@ -423,6 +455,19 @@ def write_results(
                 )
             else:
                 final_text = lab.interpretation(result.final_interpretation)
+            tube_overview_rows.append(
+                [
+                    experiment.experiment_id,
+                    assignment.tube_no,
+                    assignment.sample.name,
+                    assignment.sample.serial_no or "",
+                    assignment.sample.batch_no or "",
+                    assignment.dilution_factor,
+                    assignment.spiked_endotoxin,
+                    final_text,
+                    lab.review_status(result.review_status),
+                ]
+            )
             tubes.add(
                 [
                     *common,
@@ -462,6 +507,26 @@ def write_results(
                     result.message or "",
                 ]
             )
+    if tube_overview_rows:
+        summary.add([])
+        summary.add_section_header(
+            [
+                t(h)
+                for h in (
+                    "试验编号",
+                    "试管编号",
+                    "样品名称",
+                    "序列号",
+                    "样品批号",
+                    "稀释倍数",
+                    "外加内毒素（EU/mL）",
+                    "阴阳性",
+                    "复核状态",
+                )
+            ]
+        )
+        for overview_row in tube_overview_rows:
+            summary.add(overview_row)
     return _write_atomically(workbook, target), tubes.rows
 
 
@@ -493,8 +558,11 @@ def write_history(
                 "试验编号",
                 "类型",
                 "状态",
+                "报告状态",
                 "仪器编号",
                 "操作人",
+                "样品批号",
+                "试剂批号",
                 "创建时间",
                 "完成时间",
                 "管数",
@@ -504,13 +572,22 @@ def write_history(
         ],
     )
     for item in items:
+        if item.has_signed_report or item.state is ExperimentState.SIGNED:
+            report_state = t("已签署")
+        elif item.state is ExperimentState.COMPLETED:
+            report_state = t("待签署")
+        else:
+            report_state = t("未完成")
         sheet.add(
             [
                 item.experiment_id,
                 lab.experiment_type(item.experiment_type),
                 lab.state(item.state),
+                report_state,
                 item.instrument_no,
                 item.operator,
+                "、".join(item.sample_batches) if item.sample_batches else "",
+                "、".join(item.reagent_batches) if item.reagent_batches else "",
                 _stamp(item.created_at),
                 _stamp(item.completed_at),
                 item.tube_count,

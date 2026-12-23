@@ -897,7 +897,7 @@ class ReportsPage(QWidget):
             return
         target, _ = QFileDialog.getSaveFileName(
             self,
-            self.tr("导出 Excel 数据"),
+            self.tr("导出实验数据"),
             suggested_filename(f"results-{experiment_id}"),
             self.tr("Excel 文件 (*.xlsx)"),
         )
@@ -999,7 +999,7 @@ class ReportsPage(QWidget):
         self.print_button.setText(self.tr("打印"))
         self.export_button.setText(self.tr("导出已签名 PDF"))
         self.export_cert_button.setText(self.tr("导出签名证书…"))
-        self.excel_button.setText(self.tr("导出 Excel 数据…"))
+        self.excel_button.setText(self.tr("导出实验数据"))
         self.experiment_data_button.setText(self.tr("查看实验数据"))
         self.prev_button.setText(self.tr("上一页"))
         self.next_button.setText(self.tr("下一页"))

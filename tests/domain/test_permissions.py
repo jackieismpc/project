@@ -21,7 +21,10 @@ def test_exactly_three_categories_and_six_groups() -> None:
     assert set(PERMISSION_GROUPS) == set(PermissionGroup)
     assert permissions_of(Role.USER) == frozenset()
     assert permissions_of(Role.DEVELOPER) == frozenset(Permission)
-    assert permissions_of(Role.ADMIN) == frozenset(Permission) - {Permission.COMPANY_CONFIGURE}
+    assert permissions_of(Role.ADMIN) == frozenset(Permission) - {
+        Permission.COMPANY_CONFIGURE,
+        Permission.AUDIT_REBUILD,
+    }
 
 
 @pytest.mark.parametrize("mask", range(64))
@@ -68,7 +71,7 @@ def test_audit_rebuild_permission_and_visibility() -> None:
     from gelinspect.domain.enums import USER_HIDDEN_AUDIT_ACTIONS, AuditAction
 
     assert has_permission(Role.DEVELOPER, Permission.AUDIT_REBUILD)
-    assert has_permission(Role.ADMIN, Permission.AUDIT_REBUILD)
+    assert not has_permission(Role.ADMIN, Permission.AUDIT_REBUILD)
     all_groups = frozenset(PermissionGroup)
     assert not has_permission(Role.USER, Permission.AUDIT_REBUILD, all_groups)
     assert all(Permission.AUDIT_REBUILD not in perms for perms in PERMISSION_GROUPS.values())

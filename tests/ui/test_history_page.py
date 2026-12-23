@@ -247,7 +247,12 @@ def test_export_selected_writes_only_the_selected_experiments(
     target = tmp_path / "选中.xlsx"
     export_with(qapp, page, monkeypatch, target, "request_export_selected")
     summary = load_workbook(target)["试验"]
-    exported = {row[0] for row in summary.iter_rows(min_row=2, values_only=True)}
+    summary_rows: list[tuple[object, ...]] = []
+    for row in summary.iter_rows(min_row=2, values_only=True):
+        if all(cell is None for cell in row):
+            break
+        summary_rows.append(row)
+    exported = {row[0] for row in summary_rows}
     assert exported == {"EXP-H-011", "EXP-H-008"}
     exported_events = app_context.database.audit.query(
         AuditQuery(action=AuditAction.DATA_EXPORTED), PageRequest()
@@ -256,7 +261,7 @@ def test_export_selected_writes_only_the_selected_experiments(
     assert any("2 个试验" in line for line in lines)
 
 
-def test_export_list_covers_every_page_of_the_current_filter(
+def test_export_list_exports_entire_history_list(
     qapp: QApplication,
     window: MainWindow,
     app_context: AppContext,
@@ -265,15 +270,21 @@ def test_export_list_covers_every_page_of_the_current_filter(
 ) -> None:
     monkeypatch.setattr("gelinspect.ui.pages.history_page.PAGE_SIZE", 3)
     page = open_history(qapp, window, app_context)
+    assert page.export_selected_button.text() == "导出所选列表"
+    assert page.batch_export_button.text() == "导出实验报告"
+    assert page.export_list_button.text() == "导出列表"
     page.state_box.setCurrentIndex(page.state_box.findData(ExperimentState.COMPLETED.value))
     page.search()
     assert page.total == 4 and len(page.items()) == 3  # 当前页只有 3 条
     target = tmp_path / "list.xlsx"
     export_with(qapp, page, monkeypatch, target, "request_export_list")
-    rows = list(load_workbook(target)["历史列表"].iter_rows(min_row=2, values_only=True))
-    assert len(rows) == 4 and {r[2] for r in rows} == {
-        "已完成"
-    }  # 界面按当前语言导出；全部 4 条，不只当前页
+    sheet = load_workbook(target)["历史列表"]
+    headers = [c.value for c in sheet[1]]
+    assert "报告状态" in headers and "样品批号" in headers and "试剂批号" in headers
+    rows = list(sheet.iter_rows(min_row=2, values_only=True))
+    # “导出列表”导出整列表（全部 12 条，不受筛选和分页限制）
+    assert len(rows) == 12
+    assert {"已完成", "已签署", "已停止"} <= {r[2] for r in rows}
 
 
 def test_cancelling_the_save_dialog_exports_nothing(
@@ -390,3 +401,35 @@ def test_filter_grid_layout_and_simplified_dropdowns(
         ExperimentState.FAULTED.value,
     ]
     assert all(not col.align_right for col in page.table.model.columns)
+
+
+def test_batch_export_reports_supports_unsigned_and_signed_experiments(
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from gelinspect.ui.pages.report_dialogs import BatchExportDialog
+
+    page = open_history(qapp, window, app_context, count=4)
+    # 选中前两条（均未生成签名报告文件）直接批量导出实验报告
+    select_rows(page.table, [0, 1])
+    out_dir = tmp_path / "reports-out"
+
+    def auto_export(dialog: BatchExportDialog) -> int:
+        assert dialog.windowTitle() == "导出实验报告"
+        assert len(dialog.selected_ids()) == 2
+        dialog.directory.setText(str(out_dir))
+        dialog.export_button.click()
+        assert dialog.export_result is not None
+        assert dialog.export_result.exported == 2
+        assert dialog.export_result.failures == ()
+        dialog.close_button.click()
+        return int(dialog.result())
+
+    monkeypatch.setattr(BatchExportDialog, "exec", auto_export)
+    page.batch_export_button.click()
+    pdfs = sorted(p.name for p in out_dir.glob("*.pdf"))
+    assert len(pdfs) == 2
+    assert (out_dir / "manifest.csv").is_file()

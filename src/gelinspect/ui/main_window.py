@@ -602,7 +602,6 @@ class MainWindow(QMainWindow):
             templates.set_running_locked(self._session is not None and self.is_experiment_running())
             templates.set_session(self._session)
             templates.use_template_requested.connect(self._use_template_in_experiment)
-            templates.blankRunRequested.connect(self._start_blank_experiment)
             return templates
         if route.key == "reagents":
             reagents = ReagentsPage(self._services)

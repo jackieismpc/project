@@ -774,11 +774,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>批量导出报告</source>
+        <source>导出实验报告</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>把勾选的已签署报告复制到一个目录，并写一份清单 CSV（文件名、SHA-256、签署人和时间）。文件与库里的哈希不符时不导出。</source>
+        <source>把勾选的实验报告导出到一个目录，并写一份清单 CSV。已签署实验导出带数字签名的正式 PDF，未签署实验按当前排版导出 PDF。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1296,6 +1296,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>试管编号</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>排</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1312,11 +1316,35 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>试剂批号</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>报告状态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>待签署</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>未完成</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>稀释倍数</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>外加内毒素（EU/mL）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>阴阳性</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1612,10 +1640,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>导出历史列表</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>已导出 {rows} 行：{name}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1692,11 +1716,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>所选实验没有已签署报告可导出。</source>
+        <source>导出所选实验结果</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>导出所选实验结果</source>
+        <source>导出列表</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1768,11 +1792,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>批量导出…</source>
+        <source>样品批号</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>样品批号</source>
+        <source>导出实验报告</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出所选列表</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1809,14 +1837,6 @@
     </message>
     <message>
         <source>打开所选报告</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出所选结果…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出当前列表…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2268,6 +2288,10 @@
     </message>
     <message>
         <source>翻转录制中</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>返回实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3927,10 +3951,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>导出 Excel 数据</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Excel 文件 (*.xlsx)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3964,6 +3984,10 @@
     </message>
     <message>
         <source>签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>导出实验数据</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4064,10 +4088,6 @@
     </message>
     <message>
         <source>打印</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出 Excel 数据…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5299,6 +5319,10 @@
         <source>保存</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>运行</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>TemplateName</name>
@@ -5442,15 +5466,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>空白配置运行</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>还没有模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>点击右上角“新建模板”创建，或点击“空白配置运行”直接开始实验</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5463,6 +5479,10 @@
     </message>
     <message>
         <source>当前角色无此权限</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>点击右上角“新建模板”创建检测模板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

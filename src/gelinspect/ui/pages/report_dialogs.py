@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 
 from PySide6.QtCore import QEvent, Qt
@@ -316,24 +318,46 @@ class UnsignDialog(QDialog):
             self.retranslate()
 
 
+@dataclass(frozen=True, slots=True)
+class BatchExportCandidate:
+    """批量导出实验报告的一条可勾选项（支持已签署和未签署实验）。"""
+
+    target_id: str
+    experiment_id: str
+    signed: bool = False
+    signed_by: str | None = None
+    signed_at: datetime | None = None
+
+
 class BatchExportDialog(QDialog):
-    """批量导出对话框：勾选已签署的报告，选目录，导出 PDF 和清单 CSV。"""
+    """批量导出对话框：勾选实验报告（已签署或未签署），选目录，导出 PDF 和清单 CSV。"""
 
     def __init__(
         self,
-        records: Sequence[ReportRecord],
+        records: Sequence[ReportRecord | BatchExportCandidate],
         export: Callable[[Sequence[str], str], ExportResult],
         parent: QWidget | None = None,
     ) -> None:
         """创建对话框。
 
         Args:
-            records: 可导出的已签署报告。
-            export: 执行导出的函数 ``(报告标识列表, 目录)``，失败时抛出服务层的异常。
+            records: 可导出的报告记录或实验候选项。
+            export: 执行导出的函数 ``(目标标识列表, 目录)``，失败时抛出服务层的异常。
             parent: 父窗口。
         """
         super().__init__(parent)
-        self._records = list(records)
+        self._records = [
+            r
+            if isinstance(r, BatchExportCandidate)
+            else BatchExportCandidate(
+                target_id=r.report_id,
+                experiment_id=r.experiment_id or r.report_id,
+                signed=r.signed,
+                signed_by=r.signed_by,
+                signed_at=r.signed_at,
+            )
+            for r in records
+        ]
         self._export = export
         self._result: ExportResult | None = None
         self._error_factory: ErrorFactory | None = None
@@ -351,10 +375,10 @@ class BatchExportDialog(QDialog):
         self.list = QListWidget()
         self.list.setMinimumHeight(180)
         for record in self._records:
-            item = QListWidgetItem(self._label_of(record))
+            item = QListWidgetItem("")
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked)
-            item.setData(Qt.ItemDataRole.UserRole, record.report_id)
+            item.setData(Qt.ItemDataRole.UserRole, record.target_id)
             self.list.addItem(item)
         layout.addWidget(self.list)
         select = QHBoxLayout()
@@ -393,15 +417,16 @@ class BatchExportDialog(QDialog):
         self.none_button.clicked.connect(lambda: self._check_all(Qt.CheckState.Unchecked))
         self.retranslate()
 
-    @staticmethod
-    def _label_of(record: ReportRecord) -> str:
+    def _label_of(self, record: BatchExportCandidate) -> str:
         what = record.experiment_id
+        if not record.signed:
+            return f"{what}  ·  {self.tr('未签署')}"
         when = (
             ""
             if record.signed_at is None
             else record.signed_at.astimezone().strftime("%Y-%m-%d %H:%M")
         )
-        return f"{what}  ·  {record.signed_by or ''}  ·  {when}"
+        return f"{what}  ·  {self.tr('已签署')}  ·  {record.signed_by or ''}  ·  {when}"
 
     @property
     def export_result(self) -> ExportResult | None:
@@ -490,14 +515,18 @@ class BatchExportDialog(QDialog):
 
     def retranslate(self) -> None:
         """按当前语言刷新全部文字。"""
-        self.setWindowTitle(self.tr("批量导出报告"))
-        self._title.setText(self.tr("批量导出报告"))
+        self.setWindowTitle(self.tr("导出实验报告"))
+        self._title.setText(self.tr("导出实验报告"))
         self._intro.setText(
             self.tr(
-                "把勾选的已签署报告复制到一个目录，并写一份清单 CSV（文件名、SHA-256、"
-                "签署人和时间）。文件与库里的哈希不符时不导出。"
+                "把勾选的实验报告导出到一个目录，并写一份清单 CSV。"
+                "已签署实验导出带数字签名的正式 PDF，未签署实验按当前排版导出 PDF。"
             )
         )
+        for index, record in enumerate(self._records):
+            item = self.list.item(index)
+            if item is not None:
+                item.setText(self._label_of(record))
         self.all_button.setText(self.tr("全选"))
         self.none_button.setText(self.tr("全不选"))
         self._directory_label.setText(self.tr("导出目录"))

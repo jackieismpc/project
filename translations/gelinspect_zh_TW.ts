@@ -774,12 +774,12 @@
         <translation>匯出異常</translation>
     </message>
     <message>
-        <source>批量导出报告</source>
-        <translation>批次匯出報告</translation>
+        <source>导出实验报告</source>
+        <translation>匯出實驗報告</translation>
     </message>
     <message>
-        <source>把勾选的已签署报告复制到一个目录，并写一份清单 CSV（文件名、SHA-256、签署人和时间）。文件与库里的哈希不符时不导出。</source>
-        <translation>把勾選的已簽署報告複製到一個目錄，並寫一份清單 CSV（檔名、SHA-256、簽署人和時間）。檔案與資料庫裡的雜湊不符時不匯出。</translation>
+        <source>把勾选的实验报告导出到一个目录，并写一份清单 CSV。已签署实验导出带数字签名的正式 PDF，未签署实验按当前排版导出 PDF。</source>
+        <translation>將勾選的實驗報告匯出到指定目錄，並產生一份清單 CSV。已簽署實驗匯出含數位簽章的正式 PDF，未簽署實驗依目前排版匯出 PDF。</translation>
     </message>
     <message>
         <source>全选</source>
@@ -1296,6 +1296,10 @@
         <translation>管號</translation>
     </message>
     <message>
+        <source>试管编号</source>
+        <translation>試管編號</translation>
+    </message>
+    <message>
         <source>排</source>
         <translation>排</translation>
     </message>
@@ -1312,12 +1316,36 @@
         <translation>樣品批號</translation>
     </message>
     <message>
+        <source>试剂批号</source>
+        <translation>試劑批號</translation>
+    </message>
+    <message>
+        <source>报告状态</source>
+        <translation>報告狀態</translation>
+    </message>
+    <message>
+        <source>已签署</source>
+        <translation>已簽署</translation>
+    </message>
+    <message>
+        <source>待签署</source>
+        <translation>待簽署</translation>
+    </message>
+    <message>
+        <source>未完成</source>
+        <translation>未完成</translation>
+    </message>
+    <message>
         <source>稀释倍数</source>
         <translation>稀釋倍數</translation>
     </message>
     <message>
         <source>外加内毒素（EU/mL）</source>
         <translation>外加內毒素（EU/mL）</translation>
+    </message>
+    <message>
+        <source>阴阳性</source>
+        <translation>陰陽性</translation>
     </message>
     <message>
         <source>用途</source>
@@ -1620,10 +1648,6 @@
         <translation>Excel 檔案 (*.xlsx)</translation>
     </message>
     <message>
-        <source>导出历史列表</source>
-        <translation>匯出歷史清單</translation>
-    </message>
-    <message>
         <source>已导出 {rows} 行：{name}</source>
         <translation>已匯出 {rows} 筆：{name}</translation>
     </message>
@@ -1700,12 +1724,12 @@
         <translation>請先選擇要匯出的實驗。</translation>
     </message>
     <message>
-        <source>所选实验没有已签署报告可导出。</source>
-        <translation>所選實驗沒有已簽署報告可匯出。</translation>
-    </message>
-    <message>
         <source>导出所选实验结果</source>
         <translation>匯出所選實驗結果</translation>
+    </message>
+    <message>
+        <source>导出列表</source>
+        <translation>匯出清單</translation>
     </message>
     <message>
         <source>实验</source>
@@ -1758,6 +1782,14 @@
     <message>
         <source>样品批号</source>
         <translation>樣品批號</translation>
+    </message>
+    <message>
+        <source>导出实验报告</source>
+        <translation>匯出實驗報告</translation>
+    </message>
+    <message>
+        <source>导出所选列表</source>
+        <translation>匯出所選清單</translation>
     </message>
     <message>
         <source>鲎试剂批号</source>
@@ -1822,18 +1854,6 @@
     <message>
         <source>关闭</source>
         <translation>關閉</translation>
-    </message>
-    <message>
-        <source>批量导出…</source>
-        <translation>批次匯出…</translation>
-    </message>
-    <message>
-        <source>导出所选结果…</source>
-        <translation>匯出所選結果…</translation>
-    </message>
-    <message>
-        <source>导出当前列表…</source>
-        <translation>匯出目前清單…</translation>
     </message>
     <message>
         <source>开始日期</source>
@@ -2385,6 +2405,10 @@
     <message>
         <source>打开历史记录</source>
         <translation>開啟歷史紀錄</translation>
+    </message>
+    <message>
+        <source>返回实验记录</source>
+        <translation>返回實驗紀錄</translation>
     </message>
     <message>
         <source>重试分析</source>
@@ -3927,10 +3951,6 @@
         <translation>已匯出：{name}</translation>
     </message>
     <message>
-        <source>导出 Excel 数据</source>
-        <translation>匯出 Excel 資料</translation>
-    </message>
-    <message>
         <source>Excel 文件 (*.xlsx)</source>
         <translation>Excel 檔案 (*.xlsx)</translation>
     </message>
@@ -3965,6 +3985,10 @@
     <message>
         <source>签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。</source>
         <translation>簽章憑證已匯出。如需在 WPS / Adobe 中顯示“簽章有效”，請在閱讀器的“受信任憑證清單”（或雙擊安裝至本機受信任的根憑證授權單位）中匯入此憑證；亦可直接在本軟體“實驗記錄 → 驗證外部 PDF”中驗簽。</translation>
+    </message>
+    <message>
+        <source>导出实验数据</source>
+        <translation>匯出實驗資料</translation>
     </message>
     <message>
         <source>返回实验记录</source>
@@ -4065,10 +4089,6 @@
     <message>
         <source>打印</source>
         <translation>列印</translation>
-    </message>
-    <message>
-        <source>导出 Excel 数据…</source>
-        <translation>匯出 Excel 資料…</translation>
     </message>
 </context>
 <context>
@@ -5303,6 +5323,10 @@
         <source>保存</source>
         <translation>儲存</translation>
     </message>
+    <message>
+        <source>运行</source>
+        <translation>執行</translation>
+    </message>
 </context>
 <context>
     <name>TemplateName</name>
@@ -5446,16 +5470,8 @@
         <translation>執行</translation>
     </message>
     <message>
-        <source>空白配置运行</source>
-        <translation>空白設定執行</translation>
-    </message>
-    <message>
         <source>还没有模板</source>
         <translation>還沒有範本</translation>
-    </message>
-    <message>
-        <source>点击右上角“新建模板”创建，或点击“空白配置运行”直接开始实验</source>
-        <translation>點擊右上角“新增範本”建立，或點擊“空白設定執行”直接開始實驗</translation>
     </message>
     <message>
         <source>管位详情</source>
@@ -5468,6 +5484,10 @@
     <message>
         <source>当前角色无此权限</source>
         <translation>目前角色無此權限</translation>
+    </message>
+    <message>
+        <source>点击右上角“新建模板”创建检测模板</source>
+        <translation>點擊右上角「新建範本」建立檢測範本</translation>
     </message>
     <message>
         <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>

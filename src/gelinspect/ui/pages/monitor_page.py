@@ -262,6 +262,8 @@ class MonitorPage(QWidget):
         row = QHBoxLayout(self.header)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(12)
+        self.back_to_list = Button("", ButtonVariant.SECONDARY)
+        self.back_to_list.clicked.connect(lambda: self.navigationRequested.emit("history"))
         self.title = Label("", "h1")
         self.id_label = Label("", "meta", mono=True)
         self.badge = StatusBadge("")
@@ -269,7 +271,7 @@ class MonitorPage(QWidget):
         self.resume_button = Button("", ButtonVariant.PRIMARY, icon="play")
         self.retry_button = Button("", ButtonVariant.SECONDARY, icon="rotate-ccw")
         self.stop_button = Button("", ButtonVariant.DANGER, icon="square")
-        for widget in (self.title, self.id_label, self.badge):
+        for widget in (self.back_to_list, self.title, self.id_label, self.badge):
             row.addWidget(widget)
         row.addStretch(1)
         row.addWidget(self.temperature)
@@ -1360,6 +1362,7 @@ class MonitorPage(QWidget):
             )
         )
         self.empty_history.setText(self.tr("打开历史记录"))
+        self.back_to_list.setText(self.tr("返回实验记录"))
         self.stop_button.setText(self.tr("停止实验"))
         self.resume_button.setText(self.tr("恢复实验"))
         self.retry_button.setText(self.tr("重试分析"))

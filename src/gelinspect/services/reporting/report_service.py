@@ -1357,6 +1357,157 @@ class ReportService:
         )
         return ExportResult(directory, exported, tuple(failures), manifest, elapsed, archive)
 
+    def export_experiment_reports(
+        self,
+        session: Session | None,
+        experiment_ids: Sequence[str],
+        directory: Path,
+        *,
+        language: ReportLanguage = ReportLanguage.ZH_CN,
+        password: str | None = None,
+    ) -> ExportResult:
+        """按试验标识批量导出实验报告 PDF（无论是否已签署均可导出），并写一份清单 CSV。
+
+        已签署且未撤销的试验直接校验哈希并导出带数字签名的正式 PDF；未签署的试验按当前
+        预览排版渲染为 PDF 导出。开启导出加密时打进目录里的 AES-256 加密 ZIP。
+
+        Args:
+            session: 调用者的会话，需要 ``data_export`` 权限。
+            experiment_ids: 要导出的试验标识列表。
+            directory: 目标目录，不存在时创建。
+            language: 未签署报告的排版语言。
+            password: 导出密码；开启了导出加密时必须给出。
+
+        Returns:
+            导出结果。
+
+        Raises:
+            PermissionDeniedError: 没有权限。
+            ServiceError: 没有选择任何试验（``EXPORT_EMPTY``）、目录无法写入（``EXPORT_FAILED``）。
+        """
+        user = self._auth.authorize(session, Permission.DATA_EXPORT)
+        self._export_policy.check(password)
+        unique_ids = list(dict.fromkeys(experiment_ids))
+        if not unique_ids:
+            raise ServiceError("没有可导出的报告", ServiceErrorCode.EXPORT_EMPTY)
+        started = time.perf_counter()
+        packed: list[tuple[str, Path | bytes]] = []
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise ServiceError(
+                f"无法创建导出目录：{exc}", ServiceErrorCode.EXPORT_FAILED, reason=str(exc)
+            ) from exc
+        rows: list[list[str]] = []
+        failures: list[ExportFailure] = []
+        exported = 0
+        used: set[str] = set()
+        for experiment_id in unique_ids:
+            record = self._latest_signed(experiment_id)
+            if record is not None:
+                name = _unique_name(Path(record.path).name, used)
+                status = "ok"
+                try:
+                    data = self._read_checked(record)
+                    if password is None:
+                        (directory / name).write_bytes(data)
+                    else:
+                        packed.append((name, data))
+                    exported += 1
+                except ServiceError as exc:
+                    status = (
+                        "missing"
+                        if exc.code is ServiceErrorCode.REPORT_FILE_MISSING
+                        else "hash_mismatch"
+                    )
+                    failures.append(ExportFailure(experiment_id, status))
+                except OSError as exc:
+                    raise ServiceError(
+                        f"写入导出目录失败：{exc}",
+                        ServiceErrorCode.EXPORT_FAILED,
+                        reason=str(exc),
+                    ) from exc
+                rows.append(
+                    [
+                        record.report_id,
+                        record.experiment_id or experiment_id,
+                        name if status == "ok" else "",
+                        record.sha256,
+                        record.signed_by or "",
+                        record.signed_at.isoformat() if record.signed_at else "",
+                        record.language,
+                        record.content_sha256 or "",
+                        status,
+                    ]
+                )
+                continue
+            name = _unique_name(f"{experiment_id}.pdf", used)
+            try:
+                preview = self.preview(session, experiment_id, language)
+                pdf_bytes, _pages = self._renderer.render_pdf(preview.document, preview.texts)
+                if password is None:
+                    (directory / name).write_bytes(pdf_bytes)
+                else:
+                    packed.append((name, pdf_bytes))
+                exported += 1
+            except ServiceError as exc:
+                reason = (
+                    "not_found"
+                    if exc.code is ServiceErrorCode.EXPERIMENT_NOT_FOUND
+                    else "render_failed"
+                )
+                failures.append(ExportFailure(experiment_id, reason))
+                rows.append(["", experiment_id, "", "", "", "", language.value, "", reason])
+                continue
+            except OSError as exc:
+                raise ServiceError(
+                    f"写入导出目录失败：{exc}",
+                    ServiceErrorCode.EXPORT_FAILED,
+                    reason=str(exc),
+                ) from exc
+            digest = hashlib.sha256(pdf_bytes).hexdigest()
+            rows.append(
+                [
+                    "",
+                    experiment_id,
+                    name,
+                    digest,
+                    "",
+                    "",
+                    language.value,
+                    "",
+                    "unsigned",
+                ]
+            )
+        archive: Path | None = None
+        if password is None:
+            manifest = self._write_manifest(directory, rows)
+        else:
+            archive = directory / f"reports_{self._clock():%Y%m%d_%H%M%S}.zip"
+            packed.append(("manifest.csv", self._manifest_bytes(rows)))
+            try:
+                write_encrypted_zip(archive, packed, password)
+            except (OSError, EncryptedZipError) as exc:
+                raise ServiceError(
+                    f"写入导出目录失败：{exc}", ServiceErrorCode.EXPORT_FAILED, reason=str(exc)
+                ) from exc
+            manifest = archive
+        elapsed = time.perf_counter() - started
+        self._audit_best_effort(
+            AuditEvent(
+                occurred_at=self._clock(),
+                actor=user.username,
+                actor_role=user.role,
+                action=AuditAction.REPORT_EXPORTED,
+                detail=(
+                    f"批量导出实验报告：{exported} 份成功，{len(failures)} 份失败，"
+                    f"目录 {directory.name}"
+                    + ("" if archive is None else f"，已加密（AES-256 ZIP {archive.name}）")
+                ),
+            )
+        )
+        return ExportResult(directory, exported, tuple(failures), manifest, elapsed, archive)
+
     def resolve(self, record: ReportRecord) -> Path:
         """报告文件的绝对路径（记录里存的是相对数据目录的路径）。
 

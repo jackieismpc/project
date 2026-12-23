@@ -491,8 +491,8 @@ def test_rebuild_button_visibility_by_verification_and_permission(
     page.verify_button.click()
     assert wait_for(qapp, lambda: not page.verifying, 20)
     assert page.last_verification is not None and not page.last_verification.ok
-    assert page.rebuild_button.isVisibleTo(page)
-    assert page.rebuild_button.isEnabled()
+    # 管理员账户无 AUDIT_REBUILD 权限，校验失败后也不显示重建按钮
+    assert not page.rebuild_button.isVisibleTo(page)
 
     # 普通分析员虽能查看与校验审计，但没有 AUDIT_REBUILD 权限，不显示重建按钮
     assert window.logout(confirm=False)
@@ -526,6 +526,12 @@ def test_rebuild_button_is_disabled_when_experiment_is_running(
     from tests.services.engine_helpers import ready_experiment
 
     page = open_audit(qapp, window, app_context, count=8)
+    assert window.logout(confirm=False)
+    _sign_in_credentials(qapp, window, "developer", DEMO_PASSWORDS["admin"])
+    assert window.navigate("audit")
+    page = window.page("audit")
+    assert isinstance(page, AuditPage)
+    assert wait_for(qapp, lambda: not page.loading)
     _tamper_seq(app_context, page.records[1].seq)
     page.verify_button.click()
     assert wait_for(qapp, lambda: not page.verifying, 20)
@@ -557,6 +563,12 @@ def test_rebuild_dialog_validates_and_rebuilds_chain_twice_with_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     page = open_audit(qapp, window, app_context, count=10)
+    assert window.logout(confirm=False)
+    _sign_in_credentials(qapp, window, "developer", DEMO_PASSWORDS["admin"])
+    assert window.navigate("audit")
+    page = window.page("audit")
+    assert isinstance(page, AuditPage)
+    assert wait_for(qapp, lambda: not page.loading)
     first_victim = page.records[2].seq
     _tamper_seq(app_context, first_victim)
     page.verify_button.click()
@@ -629,7 +641,7 @@ def test_rebuild_dialog_validates_and_rebuilds_chain_twice_with_history(
         assert not dialog.no_rebuild_label.isVisibleTo(dialog)
         assert dialog.last_rebuild_details.isVisibleTo(dialog)
         assert dialog.last_rebuild_time_value.text() == expected_stamp
-        assert dialog.last_rebuild_actor_value.text() == "admin"
+        assert dialog.last_rebuild_actor_value.text() == "developer"
         assert dialog.last_rebuild_reason_value.text() == first_reason
 
         dialog.reason_edit.setPlainText(second_reason)

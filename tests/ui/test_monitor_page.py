@@ -386,3 +386,20 @@ def test_event_floods_are_coalesced_into_few_redraws(
     assert redraws < events / 20  # 6300 条事件只重绘很少几次
     assert time.monotonic() - started >= 0  # 仅用于说明：不断言时长上限
     assert monitor.table.row_count() == 18
+
+
+def test_monitor_back_button_returns_to_history(
+    qapp: QApplication, window: MainWindow, app_context: AppContext
+) -> None:
+    from tests.services.engine_helpers import ready_experiment
+
+    sign_in(qapp, window, "admin")
+    experiment = ready_experiment(range(1, 9), "EXP-BACK-HISTORY")
+    app_context.database.experiments.save(experiment)
+    assert window.open_experiment("EXP-BACK-HISTORY")
+    monitor = window.page("monitor")
+    assert isinstance(monitor, MonitorPage)
+    assert monitor.back_to_list.text() == "返回实验记录"
+    monitor.back_to_list.click()
+    settle(qapp)
+    assert window.current_route == "history"

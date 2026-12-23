@@ -69,7 +69,8 @@ class RecordsPage(QWidget):
         self.reports_page.bind_session(session)
 
     def set_ui_language(self, code: str) -> None:
-        """同步报告详情页的界面语言。"""
+        """同步实验记录列表页和报告详情页的界面语言。"""
+        self.history_page.set_ui_language(code)
         self.reports_page.set_ui_language(code)
 
     def _on_back_requested(self) -> None:

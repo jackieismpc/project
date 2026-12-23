@@ -21,7 +21,7 @@ from gelinspect.interfaces.storage import (
     PageRequest,
 )
 from gelinspect.services.auth import AuthService, Session
-from gelinspect.services.monitor_service import ExperimentView, MonitorService
+from gelinspect.services.monitor_service import LIVE_STATES, ExperimentView, MonitorService
 from gelinspect.services.reagent_service import ReagentService
 
 EXPIRY_WARN_DAYS = 30
@@ -139,7 +139,10 @@ class DashboardService:
         """
         self._auth.authorize(session, Permission.EXPERIMENT_VIEW)
         active = self._monitor.active_experiment_id()
-        return None if active is None else self._monitor.view(session, active)
+        if active is None:
+            return None
+        view = self._monitor.view(session, active)
+        return view if view.state in LIVE_STATES else None
 
     def recent_results(self, session: Session | None, limit: int = 8) -> list[RecentResult]:
         """最近的试验及其结果汇总。

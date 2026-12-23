@@ -41,7 +41,6 @@ class TemplatesPage(QWidget):
     """模板管理页。"""
 
     use_template_requested = Signal(object)
-    blankRunRequested = Signal()  # noqa: N815
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         """创建页面。
@@ -82,13 +81,11 @@ class TemplatesPage(QWidget):
         self.edit_button = Button("", ButtonVariant.SECONDARY, icon="pencil")
         self.delete_button = Button("", ButtonVariant.DANGER)
         self.use_button = Button("", ButtonVariant.PRIMARY)
-        self.blank_run_button = Button("", ButtonVariant.SECONDARY)
         top.addWidget(self.title)
         top.addWidget(self.readonly_badge)
         top.addStretch(1)
         for button in (
             self.use_button,
-            self.blank_run_button,
             self.new_button,
             self.copy_button,
             self.edit_button,
@@ -119,7 +116,6 @@ class TemplatesPage(QWidget):
         self.edit_button.clicked.connect(self.edit_selected)
         self.delete_button.clicked.connect(self.delete_selected)
         self.use_button.clicked.connect(self.use_selected)
-        self.blank_run_button.clicked.connect(self.blankRunRequested)
         self.retranslate()
 
     # ------------------------------------------------------------------ 列定义
@@ -202,9 +198,19 @@ class TemplatesPage(QWidget):
     # ------------------------------------------------------------------ 操作
 
     def create_template(self) -> None:
-        """打开编辑对话框新建模板。"""
+        """打开编辑对话框新建模板，支持直接保存并运行实验。"""
+        can_create = self._session is not None and self._session.can(Permission.EXPERIMENT_CREATE)
+        if self._running_locked:
+            run_tip = self.tr("实验运行中不可执行此操作")
+        elif not can_create:
+            run_tip = self.tr("当前角色无此权限")
+        else:
+            run_tip = ""
         dialog = TemplateEditorDialog(
             lambda draft: self._services.templates.create_template(self._session, draft),
+            show_run=True,
+            run_enabled=can_create and not self._running_locked,
+            run_tooltip=run_tip,
             parent=self,
         )
         self._finish(dialog, self.tr("模板已创建"))
@@ -283,8 +289,12 @@ class TemplatesPage(QWidget):
     def _finish(self, dialog: TemplateEditorDialog, message: str) -> None:
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted and dialog.saved is not None:
-                self.refresh(select=dialog.saved.template_id)
+                saved = dialog.saved
+                run_after = dialog.run_requested
+                self.refresh(select=saved.template_id)
                 self._toast(message, ToastKind.SUCCESS)
+                if run_after:
+                    self.use_template_requested.emit(saved)
         finally:
             dialog.deleteLater()
 
@@ -312,9 +322,7 @@ class TemplatesPage(QWidget):
         )
         self.list_table.set_empty_text(
             self._error or self.tr("还没有模板"),
-            ""
-            if self._error
-            else self.tr("点击右上角“新建模板”创建，或点击“空白配置运行”直接开始实验"),
+            "" if self._error else self.tr("点击右上角“新建模板”创建检测模板"),
         )
         model = self.list_table.view.selectionModel()
         for row, info in enumerate(self._infos):
@@ -371,7 +379,6 @@ class TemplatesPage(QWidget):
         usable = bool(info and not info.hidden) and can_create and not self._running_locked
         self.use_button.setEnabled(usable)
         self.use_button.setVisible(bool(info and not info.hidden))
-        self.blank_run_button.setEnabled(can_create and not self._running_locked)
         if self._running_locked:
             run_tip = self.tr("实验运行中不可执行此操作")
         elif not can_create:
@@ -379,7 +386,6 @@ class TemplatesPage(QWidget):
         else:
             run_tip = ""
         self.use_button.setToolTip(run_tip)
-        self.blank_run_button.setToolTip(run_tip)
         self.new_button.setEnabled(manage)
         self.new_button.setToolTip("" if manage else denied)
         self.copy_button.setEnabled(manage and info is not None and not info.hidden)
@@ -403,7 +409,6 @@ class TemplatesPage(QWidget):
         self.edit_button.setText(self.tr("编辑"))
         self.delete_button.setText(self.tr("删除"))
         self.use_button.setText(self.tr("运行"))
-        self.blank_run_button.setText(self.tr("空白配置运行"))
         self.list_card.set_title(self.tr("检测模板"))
         self.list_table.set_columns(self._list_columns())
         self.detail_table.set_columns(self._detail_columns())

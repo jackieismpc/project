@@ -28,17 +28,32 @@ def test_excel_button_exports_per_tube_results_and_review_without_rule_summary(
     assert fast_window.navigate("reports")
     page = reports_of(fast_window)
     assert page.open_experiment(experiment_id)
-    assert page.excel_button.text() == "导出 Excel 数据…" and page.excel_button.isEnabled()
+    assert page.excel_button.text() == "导出实验数据" and page.excel_button.isEnabled()
     target = tmp_path / "导出.xlsx"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), ""))
     page.excel_button.click()
     assert target.is_file()
     book = load_workbook(target)
     assert book.sheetnames == ["试验", "单管结果"]
-    summary = [c.value for c in book["试验"][2]]
-    headers = [c.value for c in book["试验"][1]]
+    summary_sheet = book["试验"]
+    summary = [c.value for c in summary_sheet[2]]
+    headers = [c.value for c in summary_sheet[1]]
     assert summary[0] == experiment_id
     assert not {"结论", "结论数值", "规则版本", "实测灵敏度 λc（EU/mL）"} & set(headers)
+    # 主表下方应包含每支试管的数据与结果
+    overview_header = [c.value for c in summary_sheet[4]]
+    assert overview_header[:9] == [
+        "试验编号",
+        "试管编号",
+        "样品名称",
+        "序列号",
+        "样品批号",
+        "稀释倍数",
+        "外加内毒素（EU/mL）",
+        "阴阳性",
+        "复核状态",
+    ]
+    assert summary_sheet.max_row == 4 + 18
     tubes = book["单管结果"]
     header = [c.value for c in tubes[1]]
     reviewed = [

@@ -61,6 +61,9 @@ class TemplateEditorDialog(QDialog):
         initial: TemplateDraft | None = None,
         editing: bool = False,
         per_run: bool = False,
+        show_run: bool = False,
+        run_enabled: bool = True,
+        run_tooltip: str = "",
         parent: QWidget | None = None,
     ) -> None:
         """创建对话框。
@@ -70,6 +73,9 @@ class TemplateEditorDialog(QDialog):
             initial: 初始内容（复制或编辑时），默认是一支空试管。
             editing: 是编辑已有模板（影响标题）。
             per_run: 只用于当前实验，不保存为模板。
+            show_run: 是否在“保存”后显示“运行”按钮（保存并以该模板运行实验）。
+            run_enabled: “运行”按钮是否可用。
+            run_tooltip: “运行”按钮提示文字。
             parent: 父窗口。
         """
         super().__init__(parent)
@@ -81,6 +87,7 @@ class TemplateEditorDialog(QDialog):
         self._per_run = per_run
         self._initial = initial
         self.saved: ExperimentTemplate | None = None
+        self.run_requested: bool = False
         draft = initial or TemplateDraft(
             "", ExperimentType.SENSITIVITY_CONFIRMATION, [TemplateItemInput("")]
         )
@@ -170,13 +177,18 @@ class TemplateEditorDialog(QDialog):
         buttons.addStretch(1)
         self.cancel_button = Button("", ButtonVariant.SECONDARY)
         self.save_button = Button("", ButtonVariant.PRIMARY)
-        for button in (self.cancel_button, self.save_button):
+        self.run_button = Button("", ButtonVariant.PRIMARY)
+        self.run_button.setVisible(show_run)
+        self.run_button.setEnabled(run_enabled)
+        self.run_button.setToolTip(run_tooltip)
+        for button in (self.cancel_button, self.save_button, self.run_button):
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             buttons.addWidget(button)
         layout.addLayout(buttons)
 
         self.cancel_button.clicked.connect(self.reject)
-        self.save_button.clicked.connect(self._save)
+        self.save_button.clicked.connect(lambda: self._save(run_after=False))
+        self.run_button.clicked.connect(lambda: self._save(run_after=True))
         self.add_button.clicked.connect(self._add_row)
         self.remove_button.clicked.connect(self._remove_row)
         self.table.selectionModel().selectionChanged.connect(self._refresh_count)
@@ -289,7 +301,8 @@ class TemplateEditorDialog(QDialog):
 
     # ------------------------------------------------------------------ 保存
 
-    def _save(self) -> None:
+    def _save(self, *, run_after: bool = False) -> None:
+        self.run_requested = False
         try:
             self.saved = self._submit(self.draft())
         except ServiceError as error:
@@ -304,6 +317,7 @@ class TemplateEditorDialog(QDialog):
         except ValueError as error:
             self._show_error(str(error))
             return
+        self.run_requested = run_after
         self.accept()
 
     def _show_error(self, text: str) -> None:
@@ -341,6 +355,7 @@ class TemplateEditorDialog(QDialog):
         self.remove_button.setText(self.tr("删除选中试管"))
         self.cancel_button.setText(self.tr("取消"))
         self.save_button.setText(self.tr("保存"))
+        self.run_button.setText(self.tr("运行"))
         self._refresh_count()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802

@@ -186,6 +186,11 @@ def test_headers_follow_the_label_translation_and_cover_every_export_text(
     pending_exp.state = ExperimentState.PENDING_REVIEW
     pending_exp.completed_at = None
     stack.database.experiments.save(pending_exp)
+    signed_exp = make_completed(stack, experiment_id="EXP-X-0003")
+    signed_exp.state = ExperimentState.SIGNED
+    signed_exp.signed_by = "admin"
+    signed_exp.signed_at = NOW
+    stack.database.experiments.save(signed_exp)
     stack.database.experiments.save_results(
         "EXP-X-0002",
         [

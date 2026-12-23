@@ -102,7 +102,7 @@ def permissions_of(
     if role is Role.DEVELOPER:
         return frozenset(Permission)
     if role is Role.ADMIN:
-        return frozenset(Permission) - {Permission.COMPANY_CONFIGURE}
+        return frozenset(Permission) - {Permission.COMPANY_CONFIGURE, Permission.AUDIT_REBUILD}
     if role is not Role.USER:
         return frozenset()
     return frozenset(p for g in groups for p in PERMISSION_GROUPS[g])

@@ -308,11 +308,11 @@ def test_rebuild_chain_validation_and_guards(stack: Stack, tmp_path: Path) -> No
     seed(stack, 5)
     busy = [False]
     service = _wired_audit(stack, tmp_path, busy=busy)
-    admin = stack.login("admin")
-    admin_pw = PASSWORDS["admin"]
+    dev_pw = PASSWORDS["admin"]
+    dev = stack.auth.login("developer", dev_pw)
 
-    # 无权限用户拒绝
-    for username in ("experimenter", "analyst"):
+    # 无权限用户拒绝（包括管理员和普通用户）
+    for username in ("admin", "experimenter", "analyst"):
         with pytest.raises(PermissionDeniedError):
             service.rebuild_chain(
                 stack.login(username), password=PASSWORDS[username], reason="修复"
@@ -322,51 +322,52 @@ def test_rebuild_chain_validation_and_guards(stack: Stack, tmp_path: Path) -> No
     # 原因为空或超长拒绝
     for bad_reason in ("", "   ", "x" * 501):
         with pytest.raises(ServiceError) as exc:
-            service.rebuild_chain(admin, password=admin_pw, reason=bad_reason)
+            service.rebuild_chain(dev, password=dev_pw, reason=bad_reason)
         assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_REASON_REQUIRED
 
     # 试验运行中拒绝
     busy[0] = True
     with pytest.raises(ServiceError) as exc:
-        service.rebuild_chain(admin, password=admin_pw, reason="试验中测试")
+        service.rebuild_chain(dev, password=dev_pw, reason="试验中测试")
     assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_BUSY
     busy[0] = False
 
     # 未注入 rebuilder 时拒绝
     stub_service = AuditService(stack.auth, stack.database, clock=lambda: NOW)
     with pytest.raises(ServiceError) as exc:
-        stub_service.rebuild_chain(admin, password=admin_pw, reason="无重建器")
+        stub_service.rebuild_chain(dev, password=dev_pw, reason="无重建器")
     assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_UNAVAILABLE
 
     # 密码错误拒绝
     with pytest.raises(InvalidCredentialsError):
-        service.rebuild_chain(admin, password="Wrong@Password", reason="测试")
+        service.rebuild_chain(dev, password="Wrong@Password", reason="测试")
 
     # 链健康时禁止重建
     with pytest.raises(ServiceError) as exc:
-        service.rebuild_chain(admin, password=admin_pw, reason="健康链不允许重建")
+        service.rebuild_chain(dev, password=dev_pw, reason="健康链不允许重建")
     assert exc.value.code is ServiceErrorCode.AUDIT_REBUILD_NOT_NEEDED
 
 
 def test_rebuild_chain_succeeds_and_is_visible_to_users(stack: Stack, tmp_path: Path) -> None:
     seed(stack, 10)
     service = _wired_audit(stack, tmp_path)
-    admin = stack.login("admin")
-    assert service.latest_rebuild(admin) is None
+    dev_pw = PASSWORDS["admin"]
+    dev = stack.auth.login("developer", dev_pw)
+    assert service.latest_rebuild(dev) is None
 
     raw(stack, "UPDATE audit_events SET detail = '恶意篡改' WHERE seq = 3")
     rebuild_rec, after = service.rebuild_chain(
-        admin, password=PASSWORDS["admin"], reason="发现第3条被篡改，经核查后重建"
+        dev, password=dev_pw, reason="发现第3条被篡改，经核查后重建"
     )
     assert after.ok
     assert after.rebuild_count == 1
     assert after.last_rebuild == rebuild_rec
-    assert service.latest_rebuild(admin) == rebuild_rec
+    assert service.latest_rebuild(dev) == rebuild_rec
     assert rebuild_rec.previous_failure is ChainFailure.HASH_MISMATCH
     assert rebuild_rec.previous_first_bad_seq == 3
 
     # AUDIT_CHAIN_REBUILT 在面向用户的查询中可见
-    user_page = service.query(admin, AuditFilter(user_only=True), PageRequest(limit=100))
+    user_page = service.query(dev, AuditFilter(user_only=True), PageRequest(limit=100))
     rebuilt_events = [
         r for r in user_page.items if r.event.action is AuditAction.AUDIT_CHAIN_REBUILT
     ]
@@ -374,22 +375,23 @@ def test_rebuild_chain_succeeds_and_is_visible_to_users(stack: Stack, tmp_path: 
     assert "发现第3条被篡改，经核查后重建" in rebuilt_events[0].event.detail
 
     # 后续仍可正常写审计并通过校验
-    assert service.verify_chain(admin).ok
+    assert service.verify_chain(dev).ok
 
 
 def test_app_context_audit_rebuild_wiring(real_app: object) -> None:
     from gelinspect.app_context import AppContext
 
     assert isinstance(real_app, AppContext)
-    admin = real_app.auth.login("admin", PASSWORDS["admin"])
+    dev_pw = PASSWORDS["admin"]
+    dev = real_app.auth.login("developer", dev_pw)
     db_path = real_app.database.engine.url.database
     assert db_path is not None
     with sqlite3.connect(db_path) as connection:
         connection.execute("UPDATE audit_events SET detail = '装配篡改' WHERE seq = 1")
 
     rebuild_rec, after = real_app.audit.rebuild_chain(
-        admin, password=PASSWORDS["admin"], reason="验证 AppContext 装配重建"
+        dev, password=dev_pw, reason="验证 AppContext 装配重建"
     )
     assert after.ok
     assert after.rebuild_count == 1
-    assert real_app.audit.latest_rebuild(admin) == rebuild_rec
+    assert real_app.audit.latest_rebuild(dev) == rebuild_rec

@@ -27,6 +27,7 @@ from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.export_service import ExportSummary, suggested_filename
 from gelinspect.services.reporting.report_service import ExportResult
+from gelinspect.services.reporting.texts import ReportLanguage
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.export_labels import export_labels
 from gelinspect.ui.labels import (
@@ -37,7 +38,7 @@ from gelinspect.ui.labels import (
 )
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
 from gelinspect.ui.pages.page_frame import build_page_column, labeled
-from gelinspect.ui.pages.report_dialogs import BatchExportDialog
+from gelinspect.ui.pages.report_dialogs import BatchExportCandidate, BatchExportDialog
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
 from gelinspect.ui.widgets.data_table import Column, DataTable
@@ -94,6 +95,7 @@ class HistoryPage(QWidget):
         self._bound: datetime | None = None
         self._bounded = False
         self._export_busy = False
+        self._ui_language = ReportLanguage.ZH_CN
         self._import_verification: object | None = None
         self._runner = BackgroundRunner(self)
 
@@ -106,7 +108,6 @@ class HistoryPage(QWidget):
         self.hint = Label("", "meta")
         self.refresh_button = Button("", ButtonVariant.SECONDARY, icon="rotate-ccw")
         self.import_pdf_button = Button("", ButtonVariant.SECONDARY)
-        self.batch_export_button = Button("", ButtonVariant.PRIMARY)
         self.export_list_button = Button("", ButtonVariant.SECONDARY, icon="copy")
         top.addWidget(self.title)
         top.addWidget(self.hint)
@@ -114,7 +115,6 @@ class HistoryPage(QWidget):
         for button in (
             self.refresh_button,
             self.import_pdf_button,
-            self.batch_export_button,
             self.export_list_button,
         ):
             top.addWidget(button)
@@ -216,7 +216,13 @@ class HistoryPage(QWidget):
         self.open_button = Button("", ButtonVariant.SECONDARY)
         self.open_report_button = Button("", ButtonVariant.SECONDARY)
         self.export_selected_button = Button("", ButtonVariant.SECONDARY, icon="copy")
-        for button in (self.open_button, self.open_report_button, self.export_selected_button):
+        self.batch_export_button = Button("", ButtonVariant.SECONDARY, icon="copy")
+        for button in (
+            self.open_button,
+            self.open_report_button,
+            self.export_selected_button,
+            self.batch_export_button,
+        ):
             row_actions.addWidget(button)
         row_actions.addStretch(1)
         self.card.body.addLayout(row_actions)
@@ -264,6 +270,15 @@ class HistoryPage(QWidget):
     def bind_session(self, session: Session | None) -> None:
         """设置会话但不查询；用于尚未显示的惰性页面。"""
         self._session = session
+
+    def set_ui_language(self, code: str) -> None:
+        """同步界面语言，供批量导出未签署报告时使用。"""
+        if code == ReportLanguage.EN.value:
+            self._ui_language = ReportLanguage.EN
+        elif code == ReportLanguage.ZH_TW.value:
+            self._ui_language = ReportLanguage.ZH_TW
+        else:
+            self._ui_language = ReportLanguage.ZH_CN
 
     @property
     def page_index(self) -> int:
@@ -493,7 +508,9 @@ class HistoryPage(QWidget):
         self.open_button.setEnabled(bool(self._items))
         self.open_report_button.setEnabled(bool(self._items) and can_report)
         self.export_selected_button.setEnabled(can_export and bool(selected) and not busy)
-        self.export_list_button.setEnabled(can_export and self._total > 0 and not busy)
+        self.export_list_button.setEnabled(
+            can_export and (self._total > 0 or self.filters_active()) and not busy
+        )
         self.batch_export_button.setEnabled(can_export and bool(selected) and not busy)
         self.import_pdf_button.setEnabled(can_report)
         tip = "" if can_export else self.tr("当前角色无此权限")
@@ -592,7 +609,7 @@ class HistoryPage(QWidget):
             self.reportRequested.emit(str(experiment_id))
 
     def request_batch_export(self) -> None:
-        """从列表中选择的实验打开批量导出已签署 PDF 报告对话框。"""
+        """从列表中选择的实验打开批量导出实验报告对话框（支持已签署和未签署）。"""
         session = self._session
         if session is None:
             return
@@ -600,11 +617,10 @@ class HistoryPage(QWidget):
         if not selected:
             Toast.show_message(self.window(), self.tr("请先选择要导出的实验。"), ToastKind.WARNING)
             return
-        selected_ids = [
-            self._items[row].experiment_id for row in selected if 0 <= row < len(self._items)
-        ]
+        selected_items = [self._items[row] for row in selected if 0 <= row < len(self._items)]
+        selected_ids = [item.experiment_id for item in selected_items]
         try:
-            records = self._services.reports.latest_signed_reports(session, selected_ids)
+            signed_records = self._services.reports.latest_signed_reports(session, selected_ids)
         except (AuthError, ServiceError) as error:
             text = (
                 describe_auth_error(error)
@@ -613,11 +629,23 @@ class HistoryPage(QWidget):
             )
             Toast.show_message(self.window(), text, ToastKind.WARNING)
             return
-        if not records:
-            Toast.show_message(
-                self.window(), self.tr("所选实验没有已签署报告可导出。"), ToastKind.WARNING
+        signed_by_exp = {
+            record.experiment_id: record
+            for record in signed_records
+            if record.experiment_id is not None
+        }
+        candidates: list[BatchExportCandidate] = []
+        for item in selected_items:
+            record = signed_by_exp.get(item.experiment_id)
+            candidates.append(
+                BatchExportCandidate(
+                    target_id=item.experiment_id,
+                    experiment_id=item.experiment_id,
+                    signed=record is not None,
+                    signed_by=record.signed_by if record is not None else item.signed_by,
+                    signed_at=record.signed_at if record is not None else item.signed_at,
+                )
             )
-            return
 
         def export(ids: Sequence[str], directory: str) -> ExportResult:
             password: str | None = None
@@ -628,11 +656,15 @@ class HistoryPage(QWidget):
                         "已开启导出加密，必须设置导出密码",
                         ServiceErrorCode.EXPORT_PASSWORD_REQUIRED,
                     )
-            return self._services.reports.export_reports(
-                session, ids, Path(directory), password=password
+            return self._services.reports.export_experiment_reports(
+                session,
+                ids,
+                Path(directory),
+                language=self._ui_language,
+                password=password,
             )
 
-        dialog = BatchExportDialog(records, export, parent=self)
+        dialog = BatchExportDialog(candidates, export, parent=self)
         try:
             dialog.exec()
         finally:
@@ -670,10 +702,10 @@ class HistoryPage(QWidget):
         )
 
     def request_export_list(self) -> None:
-        """选择文件并导出符合当前筛选条件的全部试验（不只当前页）。"""
+        """选择文件并导出全部实验记录列表（整列表，不受筛选和分页限制）。"""
         target, _ = QFileDialog.getSaveFileName(
             self,
-            self.tr("导出历史列表"),
+            self.tr("导出列表"),
             suggested_filename("history"),
             self.tr("Excel 文件 (*.xlsx)"),
         )
@@ -681,11 +713,11 @@ class HistoryPage(QWidget):
             self.export_list_to(Path(target))
 
     def export_list_to(self, destination: Path) -> None:
-        """把符合当前筛选条件的历史列表导出到文件（后台线程）。"""
+        """把整个实验记录列表导出到文件（后台线程，不受筛选和分页限制）。"""
         session = self._session
         if session is None:
             return
-        query = replace(self.current_query(), max_created_at=self._bound)
+        query = ExperimentQuery()
         labels = export_labels()
         password, ok = self._export_password()
         if not ok:
@@ -772,11 +804,11 @@ class HistoryPage(QWidget):
         close_text = self.tr("关闭")
         self.import_close.setAccessibleName(close_text)
         self.import_close.setToolTip(close_text)
-        self.batch_export_button.setText(self.tr("批量导出…"))
+        self.batch_export_button.setText(self.tr("导出实验报告"))
         self.open_button.setText(self.tr("打开所选实验"))
         self.open_report_button.setText(self.tr("打开所选报告"))
-        self.export_selected_button.setText(self.tr("导出所选结果…"))
-        self.export_list_button.setText(self.tr("导出当前列表…"))
+        self.export_selected_button.setText(self.tr("导出所选列表"))
+        self.export_list_button.setText(self.tr("导出列表"))
         self.type_label.setText(self.tr("试验类型"))
         self.start_label.setText(self.tr("开始日期"))
         self.end_label.setText(self.tr("结束日期"))

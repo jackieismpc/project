@@ -115,7 +115,7 @@ def test_selected_template_can_be_sent_to_new_experiment(
     )
     page = open_templates(qapp, window, "experimenter")
     assert page.use_button.text() == "运行"
-    assert page.blank_run_button.text() == "空白配置运行"
+    assert not hasattr(page, "blank_run_button")
     select_row(qapp, page, "限度试验")
     selected = page.selected()
     assert selected is not None
@@ -128,9 +128,9 @@ def test_selected_template_can_be_sent_to_new_experiment(
     assert window.current_route == "templates"
 
     page.set_running_locked(True)
-    assert not page.use_button.isEnabled() and not page.blank_run_button.isEnabled()
+    assert not page.use_button.isEnabled()
     page.set_running_locked(False)
-    assert page.use_button.isEnabled() and page.blank_run_button.isEnabled()
+    assert page.use_button.isEnabled()
 
 
 def test_user_template_can_be_copied_and_edited(
@@ -352,3 +352,26 @@ def test_admin_can_save_templates_after_previous_toast_expires(
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         settle(qapp)
     assert sum("新建模板 连续保存模板" in detail for detail in audit(app_context)) == 5
+
+
+def test_create_template_dialog_save_and_run_starts_wizard(
+    qapp: QApplication, window: MainWindow, app_context: AppContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = open_templates(qapp, window, "admin")
+
+    def run_dialog(self: TemplateEditorDialog) -> int:
+        assert self.run_button.isVisibleTo(self)
+        assert self.run_button.text() == "运行"
+        self.name.setText("新建即运行模板")
+        self.table.cell_item(0, COL_SAMPLE).setText("供试品A")
+        self.run_button.click()
+        return int(self.result())
+
+    monkeypatch.setattr(TemplateEditorDialog, "exec", run_dialog)
+    click(qapp, page.new_button)
+    assert window.current_route == "new"
+    wizard = window.page("new")
+    assert isinstance(wizard, NewExperimentPage)
+    assert wizard.draft().template is not None
+    assert wizard.draft().template.name == "新建即运行模板"
+    assert any("新建模板 新建即运行模板" in detail for detail in audit(app_context))

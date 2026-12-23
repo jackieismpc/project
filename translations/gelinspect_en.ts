@@ -774,12 +774,12 @@
         <translation>Export error</translation>
     </message>
     <message>
-        <source>批量导出报告</source>
-        <translation>Export reports in bulk</translation>
+        <source>导出实验报告</source>
+        <translation>Export Experiment Reports</translation>
     </message>
     <message>
-        <source>把勾选的已签署报告复制到一个目录，并写一份清单 CSV（文件名、SHA-256、签署人和时间）。文件与库里的哈希不符时不导出。</source>
-        <translation>Copies the selected signed reports to a folder and writes a manifest CSV (file name, SHA-256, signer and time). Files that do not match the stored hash are not exported.</translation>
+        <source>把勾选的实验报告导出到一个目录，并写一份清单 CSV。已签署实验导出带数字签名的正式 PDF，未签署实验按当前排版导出 PDF。</source>
+        <translation>Export checked experiment reports to a directory with a manifest CSV. Signed experiments export digitally signed PDFs; unsigned experiments export PDFs in the current layout.</translation>
     </message>
     <message>
         <source>全选</source>
@@ -1296,6 +1296,10 @@
         <translation>Tube No.</translation>
     </message>
     <message>
+        <source>试管编号</source>
+        <translation>Tube No.</translation>
+    </message>
+    <message>
         <source>排</source>
         <translation>Row</translation>
     </message>
@@ -1312,12 +1316,36 @@
         <translation>Sample lot</translation>
     </message>
     <message>
+        <source>试剂批号</source>
+        <translation>Reagent Batch</translation>
+    </message>
+    <message>
+        <source>报告状态</source>
+        <translation>Report Status</translation>
+    </message>
+    <message>
+        <source>已签署</source>
+        <translation>Signed</translation>
+    </message>
+    <message>
+        <source>待签署</source>
+        <translation>Pending Signature</translation>
+    </message>
+    <message>
+        <source>未完成</source>
+        <translation>Incomplete</translation>
+    </message>
+    <message>
         <source>稀释倍数</source>
         <translation>Dilution</translation>
     </message>
     <message>
         <source>外加内毒素（EU/mL）</source>
         <translation>Spiked endotoxin (EU/mL)</translation>
+    </message>
+    <message>
+        <source>阴阳性</source>
+        <translation>Result (+/-)</translation>
     </message>
     <message>
         <source>用途</source>
@@ -1612,10 +1640,6 @@
         <translation>Excel files (*.xlsx)</translation>
     </message>
     <message>
-        <source>导出历史列表</source>
-        <translation>Export history</translation>
-    </message>
-    <message>
         <source>已导出 {rows} 行：{name}</source>
         <translation>Exported {rows} rows: {name}</translation>
     </message>
@@ -1692,12 +1716,12 @@
         <translation>Select experiments to export first.</translation>
     </message>
     <message>
-        <source>所选实验没有已签署报告可导出。</source>
-        <translation>None of the selected experiments have a signed report to export.</translation>
-    </message>
-    <message>
         <source>导出所选实验结果</source>
         <translation>Export selected experiment results</translation>
+    </message>
+    <message>
+        <source>导出列表</source>
+        <translation>Export List</translation>
     </message>
     <message>
         <source>实验</source>
@@ -1768,12 +1792,16 @@
         <translation>Close</translation>
     </message>
     <message>
-        <source>批量导出…</source>
-        <translation>Batch Export…</translation>
-    </message>
-    <message>
         <source>样品批号</source>
         <translation>Sample Batch</translation>
+    </message>
+    <message>
+        <source>导出实验报告</source>
+        <translation>Export Reports</translation>
+    </message>
+    <message>
+        <source>导出所选列表</source>
+        <translation>Export Selected</translation>
     </message>
     <message>
         <source>鲎试剂批号</source>
@@ -1810,14 +1838,6 @@
     <message>
         <source>打开所选报告</source>
         <translation>Open Selected Report</translation>
-    </message>
-    <message>
-        <source>导出所选结果…</source>
-        <translation>Export selected results…</translation>
-    </message>
-    <message>
-        <source>导出当前列表…</source>
-        <translation>Export current list…</translation>
     </message>
     <message>
         <source>试验类型</source>
@@ -2269,6 +2289,10 @@
     <message>
         <source>翻转录制中</source>
         <translation>Recording flip</translation>
+    </message>
+    <message>
+        <source>返回实验记录</source>
+        <translation>Back to Records</translation>
     </message>
     <message>
         <source>返回实时视频</source>
@@ -3927,10 +3951,6 @@
         <translation>Exported: {name}</translation>
     </message>
     <message>
-        <source>导出 Excel 数据</source>
-        <translation>Export Excel data</translation>
-    </message>
-    <message>
         <source>Excel 文件 (*.xlsx)</source>
         <translation>Excel files (*.xlsx)</translation>
     </message>
@@ -3965,6 +3985,10 @@
     <message>
         <source>签名证书已导出。如需在 WPS / Adobe 中显示“签名有效”，请在阅读器的“可信证书列表”（或双击安装到本机受信任的根证书颁发机构）中导入此证书；也可直接在本软件“实验记录 → 验证外部 PDF”中验签。</source>
         <translation>Signing certificate exported. To show a valid signature in WPS or Adobe Reader, import this certificate into the reader&apos;s trusted certificate list (or install it into the local Trusted Root Certification Authorities store). You can also verify signed PDFs directly via Experiment Records → Verify External PDF.</translation>
+    </message>
+    <message>
+        <source>导出实验数据</source>
+        <translation>Export Experiment Data</translation>
     </message>
     <message>
         <source>返回实验记录</source>
@@ -4065,10 +4089,6 @@
     <message>
         <source>打印</source>
         <translation>Print</translation>
-    </message>
-    <message>
-        <source>导出 Excel 数据…</source>
-        <translation>Export Excel data…</translation>
     </message>
 </context>
 <context>
@@ -5303,6 +5323,10 @@ Please switch to the existing window to avoid concurrent database read/write con
         <source>保存</source>
         <translation>Save</translation>
     </message>
+    <message>
+        <source>运行</source>
+        <translation>Run</translation>
+    </message>
 </context>
 <context>
     <name>TemplateName</name>
@@ -5446,16 +5470,8 @@ Please switch to the existing window to avoid concurrent database read/write con
         <translation>Run</translation>
     </message>
     <message>
-        <source>空白配置运行</source>
-        <translation>Run Blank Config</translation>
-    </message>
-    <message>
         <source>还没有模板</source>
         <translation>No templates yet</translation>
-    </message>
-    <message>
-        <source>点击右上角“新建模板”创建，或点击“空白配置运行”直接开始实验</source>
-        <translation>Click New Template above, or Blank Run to start an experiment directly</translation>
     </message>
     <message>
         <source>管位详情</source>
@@ -5468,6 +5484,10 @@ Please switch to the existing window to avoid concurrent database read/write con
     <message>
         <source>当前角色无此权限</source>
         <translation>Not permitted for your role</translation>
+    </message>
+    <message>
+        <source>点击右上角“新建模板”创建检测模板</source>
+        <translation>Click &quot;New Template&quot; in the top right to create a template</translation>
     </message>
     <message>
         <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>

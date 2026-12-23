@@ -77,3 +77,40 @@ def test_recent_results_counts_needs_review_independently_of_machine_label(stack
     assert rows_after[0].positives == 1
     assert rows_after[0].negatives == 2
     assert rows_after[0].pending == 0
+
+
+def test_running_returns_none_once_experiment_reaches_finished_state(stack: Stack) -> None:
+    """试验已进入待复核/已完成，但引擎线程仍在收尾期间，工作台不应再显示为进行中。"""
+
+    class _TeardownEngine(_IdleEngine):
+        def __init__(self, active_id: str) -> None:
+            self._active_id = active_id
+
+        @property
+        def active_experiment_id(self) -> str | None:
+            return self._active_id
+
+    experiment = ready_experiment(range(1, 3), "EXP-DASH-TEARDOWN")
+    for event in (ExperimentEvent.START, ExperimentEvent.ROW_DUE, ExperimentEvent.ROW_CAPTURED):
+        experiment.apply(event)
+    mapping = GelStateMapping()
+    for tube_no in (1, 2):
+        experiment.record_result(
+            TubeResult.from_analysis(
+                tube_no=tube_no,
+                status=TubeAnalysisStatus.OK,
+                state=GelState.FULLY_GELLED,
+                mapping=mapping,
+                score=0.60,
+                review_required=True,
+            )
+        )
+    experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
+    stack.database.experiments.save(experiment)
+
+    monitor = MonitorService(stack.auth, stack.database, _TeardownEngine("EXP-DASH-TEARDOWN"))
+    reagents = ReagentService(stack.auth, stack.database, clock=lambda: NOW)
+    dashboard = DashboardService(stack.auth, stack.database, monitor, reagents)
+
+    analyst = stack.login("analyst")
+    assert dashboard.running(analyst) is None
