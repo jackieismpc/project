@@ -114,15 +114,6 @@ def load_fonts(tokens: Tokens | None = None, *, force: bool = False) -> FontRepo
     return _report
 
 
-def last_report() -> FontReport | None:
-    """返回最近一次的加载报告。
-
-    Returns:
-        报告；尚未加载时为 ``None``。
-    """
-    return _report
-
-
 def mono_font(pixel_size: int, *, medium: bool = False) -> QFont:
     """构造一个启用等宽数字的字体对象，用于自绘组件。
 

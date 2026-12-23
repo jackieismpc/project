@@ -585,25 +585,6 @@ def write_private_file(path: Path, data: bytes) -> None:
         os.chmod(path, 0o600)
 
 
-def overwrite_file(path: Path) -> None:
-    """删除前用随机数据覆盖文件内容并落盘（“安全删除”的尽力版本）。
-
-    SSD 的磨损均衡和 APFS、NTFS 的写时复制、快照都可能保留旧数据块，所以这只能防止
-    简单的恢复工具，不能保证物理上不可恢复。
-
-    Args:
-        path: 要覆盖的文件，不存在时什么都不做。
-    """
-    try:
-        size = path.stat().st_size
-    except FileNotFoundError:
-        return
-    with path.open("r+b") as handle:
-        handle.write(secrets.token_bytes(size))
-        handle.flush()
-        os.fsync(handle.fileno())
-
-
 def encode_secret(secret: bytes) -> str:
     """把密钥编码成 JSON 可存的文字。
 

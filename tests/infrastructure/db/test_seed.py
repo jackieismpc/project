@@ -14,7 +14,7 @@ from gelinspect.interfaces.storage import AuditQuery, PageRequest
 PASSWORD = "caller-supplied-pw"
 
 
-def test_seed_creates_templates_and_admin(database: Database) -> None:
+def test_seed_creates_admin_without_builtin_templates(database: Database) -> None:
     result = seed_defaults(database, admin_password=PASSWORD)
     assert result.admin_created
     assert result.templates_added == ()
@@ -59,13 +59,6 @@ def test_seed_is_idempotent_and_does_not_reset_password(database: Database) -> N
     assert after.must_change_password is False
     assert verify_password(after.password_hash, PASSWORD)
     assert len(database.users.list_all()) == 1
-
-
-def test_seed_does_not_overwrite_edited_builtin_template(database: Database) -> None:
-    seed_defaults(database, admin_password=PASSWORD)
-    assert database.templates.list_all() == []
-    seed_defaults(database, admin_password=PASSWORD)
-    assert database.templates.list_all() == []
 
 
 def test_seed_writes_valid_audit_trail(database: Database) -> None:

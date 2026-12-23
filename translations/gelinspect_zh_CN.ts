@@ -227,29 +227,6 @@
     </message>
 </context>
 <context>
-    <name>AnalysisStatus</name>
-    <message>
-        <source>分析成功</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>凝胶缺失</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>未找到试管</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>图像质量不足</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>分析失败</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
     <name>AppShell</name>
     <message>
         <source>取消固定，侧栏改为自动隐藏</source>
@@ -5888,13 +5865,6 @@
     </message>
     <message>
         <source>未指定</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>TubeStrip</name>
-    <message>
-        <source>当前一排 8 支试管的实时画面</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

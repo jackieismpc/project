@@ -6,7 +6,7 @@ from html import escape
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
-from gelinspect.domain.enums import GelState, Interpretation, TubeAnalysisStatus
+from gelinspect.domain.enums import GelState, Interpretation
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.services.engine_types import RowPhase, WellStatus
 from gelinspect.services.monitor_service import ExperimentView
@@ -39,13 +39,6 @@ _GEL_NAMES = {
     GelState.FULLY_GELLED: str(QT_TRANSLATE_NOOP("GelState", "完全凝固")),
     GelState.PARTIALLY_GELLED: str(QT_TRANSLATE_NOOP("GelState", "部分凝固")),
     GelState.NOT_GELLED: str(QT_TRANSLATE_NOOP("GelState", "未凝固")),
-}
-_STATUS_NAMES = {
-    TubeAnalysisStatus.OK: str(QT_TRANSLATE_NOOP("AnalysisStatus", "分析成功")),
-    TubeAnalysisStatus.GEL_MISSING: str(QT_TRANSLATE_NOOP("AnalysisStatus", "凝胶缺失")),
-    TubeAnalysisStatus.TUBE_NOT_FOUND: str(QT_TRANSLATE_NOOP("AnalysisStatus", "未找到试管")),
-    TubeAnalysisStatus.LOW_QUALITY: str(QT_TRANSLATE_NOOP("AnalysisStatus", "图像质量不足")),
-    TubeAnalysisStatus.FAILED: str(QT_TRANSLATE_NOOP("AnalysisStatus", "分析失败")),
 }
 
 
@@ -97,18 +90,6 @@ def gel_state_label(value: GelState | None) -> str:
     if value is None:
         return QCoreApplication.translate("GelState", "无法判定")
     return QCoreApplication.translate("GelState", _GEL_NAMES[value])
-
-
-def analysis_status_label(value: TubeAnalysisStatus) -> str:
-    """算法处理状态的当前语言名称。
-
-    Args:
-        value: 处理状态。
-
-    Returns:
-        例如“图像质量不足”。
-    """
-    return QCoreApplication.translate("AnalysisStatus", _STATUS_NAMES[value])
 
 
 def countdown(phase: RowPhase | None, remaining_s: float | None, *, done: bool) -> tuple[str, bool]:

@@ -62,7 +62,7 @@ def test_experiment_queried_empty_filters_and_all_filter_keys() -> None:
         "}，偏移=20，页大小=20，返回=5"
     )
     formatted = format_audit_detail(_event(AuditAction.EXPERIMENT_QUERIED, full_raw))
-    assert "实验类型：灵敏度复核" in formatted
+    assert "试验类型：灵敏度复核" in formatted
     assert "状态：已完成" in formatted
     assert "操作人：alice" in formatted
     assert "批号：B001" in formatted
@@ -320,4 +320,4 @@ def test_audit_chain_rebuilt_and_permission_denied_formatting() -> None:
     denied = format_audit_detail(
         _event(AuditAction.PERMISSION_DENIED, "拒绝 audit_rebuild：当前角色无此权限")
     )
-    assert denied == "无权执行「重建审计链」：当前角色无此权限"
+    assert denied == "无权执行“重建审计链”：当前角色无此权限"

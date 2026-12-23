@@ -12,7 +12,7 @@ from html import escape
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
-from gelinspect.domain.enums import ExperimentType, Interpretation, TubeRole
+from gelinspect.domain.enums import ExperimentType, Interpretation
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.services.reporting.document import (
     ExperimentSection,
@@ -44,19 +44,6 @@ _TYPE_SOURCES = {
     ExperimentType.SEMI_QUANTITATIVE: str(QT_TRANSLATE_NOOP("ExperimentType", "半定量试验")),
     ExperimentType.LIMIT: str(QT_TRANSLATE_NOOP("ExperimentType", "限度试验")),
     ExperimentType.GENERAL: str(QT_TRANSLATE_NOOP("ExperimentType", "通用检测")),
-}
-_STATE_SOURCES = {
-    ExperimentState.COMPLETED: str(QT_TRANSLATE_NOOP("ExperimentState", "已完成")),
-    ExperimentState.SIGNED: str(QT_TRANSLATE_NOOP("ExperimentState", "已签署")),
-}
-_ROLE_SOURCES = {
-    TubeRole.TEST: str(QT_TRANSLATE_NOOP("TubeRole", "内毒素标准系列")),
-    TubeRole.NEGATIVE_CONTROL: str(QT_TRANSLATE_NOOP("TubeRole", "阴性对照")),
-    TubeRole.SAMPLE: str(QT_TRANSLATE_NOOP("TubeRole", "供试品")),
-    TubeRole.POSITIVE_CONTROL: str(QT_TRANSLATE_NOOP("TubeRole", "阳性对照")),
-    TubeRole.SAMPLE_POSITIVE_CONTROL: str(QT_TRANSLATE_NOOP("TubeRole", "供试品阳性对照")),
-    TubeRole.SAMPLE_SERIES: str(QT_TRANSLATE_NOOP("TubeRole", "供试品内毒素系列")),
-    TubeRole.UNCONFIRMED: str(QT_TRANSLATE_NOOP("TubeRole", "未指定")),
 }
 
 

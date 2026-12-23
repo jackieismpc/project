@@ -24,8 +24,6 @@ from gelinspect.services.auth import AuthService, Session
 from gelinspect.services.monitor_service import LIVE_STATES, ExperimentView, MonitorService
 from gelinspect.services.reagent_service import ReagentService
 
-EXPIRY_WARN_DAYS = 30
-"""试剂距有效期不足这么多天时在工作台提醒。"""
 _FINISHED = frozenset(
     {
         ExperimentState.PENDING_REVIEW,

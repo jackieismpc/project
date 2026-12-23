@@ -227,29 +227,6 @@
     </message>
 </context>
 <context>
-    <name>AnalysisStatus</name>
-    <message>
-        <source>分析成功</source>
-        <translation>Analyzed</translation>
-    </message>
-    <message>
-        <source>凝胶缺失</source>
-        <translation>Gel missing</translation>
-    </message>
-    <message>
-        <source>未找到试管</source>
-        <translation>Tube not found</translation>
-    </message>
-    <message>
-        <source>图像质量不足</source>
-        <translation>Low image quality</translation>
-    </message>
-    <message>
-        <source>分析失败</source>
-        <translation>Analysis failed</translation>
-    </message>
-</context>
-<context>
     <name>AppShell</name>
     <message>
         <source>取消固定，侧栏改为自动隐藏</source>
@@ -1829,7 +1806,7 @@
     </message>
     <message>
         <source>全部内毒素批号</source>
-        <translation>All endotoxin batches</translation>
+        <translation>All endotoxin lots</translation>
     </message>
     <message>
         <source>打开所选实验</source>
@@ -5893,13 +5870,6 @@ Please switch to the existing window to avoid concurrent database read/write con
     <message>
         <source>未指定</source>
         <translation>Not assigned</translation>
-    </message>
-</context>
-<context>
-    <name>TubeStrip</name>
-    <message>
-        <source>当前一排 8 支试管的实时画面</source>
-        <translation>Live view of the 8 tubes in the current row</translation>
     </message>
 </context>
 <context>

@@ -268,3 +268,82 @@ def test_export_signing_certificate_der_and_pem_without_private_key(
     assert pem_bytes == active_cert.public_bytes(serialization.Encoding.PEM)
 
     assert any("导出签名证书：cert.cer" in d for d in stack.audit(AuditAction.DATA_EXPORTED))
+
+
+def test_export_experiment_reports_handles_signed_unsigned_and_failures(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    stack = signing_stack
+    service, _ = make_service(stack, tmp_path)
+    analyst = stack.login("analyst")
+
+    signed = sign_one(stack, service, "EXP-SIGNED")
+    tampered = sign_one(stack, service, "EXP-TAMPERED")
+    missing = sign_one(stack, service, "EXP-MISSING")
+    make_completed(stack, experiment_id="EXP-UNSIGNED")
+
+    tampered_path = service.resolve(tampered)
+    tampered_path.write_bytes(tampered_path.read_bytes() + b"x")
+    service.resolve(missing).unlink()
+
+    with pytest.raises(PermissionDeniedError):
+        service.export_experiment_reports(
+            stack.login("experimenter"), ["EXP-SIGNED"], tmp_path / "denied"
+        )
+    with pytest.raises(ServiceError) as empty_err:
+        service.export_experiment_reports(analyst, [], tmp_path / "empty")
+    assert empty_err.value.code is ServiceErrorCode.EXPORT_EMPTY
+
+    out_dir = tmp_path / "mixed"
+    result = service.export_experiment_reports(
+        analyst,
+        ["EXP-SIGNED", "EXP-UNSIGNED", "EXP-TAMPERED", "EXP-MISSING", "EXP-NOPE", "EXP-SIGNED"],
+        out_dir,
+    )
+    assert result.exported == 2
+    assert {f.report_id: f.reason for f in result.failures} == {
+        "EXP-TAMPERED": "hash_mismatch",
+        "EXP-MISSING": "missing",
+        "EXP-NOPE": "not_found",
+    }
+    assert hashlib.sha256((out_dir / "EXP-SIGNED.pdf").read_bytes()).hexdigest() == signed.sha256
+    assert (out_dir / "EXP-UNSIGNED.pdf").read_bytes().startswith(b"%PDF")
+    assert not (out_dir / "EXP-TAMPERED.pdf").exists()
+
+    rows = {r["experiment_id"]: r for r in read_manifest(result.manifest)}
+    assert rows["EXP-SIGNED"]["status"] == "ok"
+    assert rows["EXP-SIGNED"]["signed_by"] == "analyst"
+    assert rows["EXP-UNSIGNED"]["status"] == "unsigned"
+    assert rows["EXP-UNSIGNED"]["signed_by"] == ""
+    assert rows["EXP-TAMPERED"]["status"] == "hash_mismatch"
+    assert rows["EXP-MISSING"]["status"] == "missing"
+    assert rows["EXP-NOPE"]["status"] == "not_found"
+
+
+def test_export_experiment_reports_supports_encrypted_zip(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    stack = signing_stack
+    service, _ = make_service(stack, tmp_path, export_policy=ExportPolicy(True))
+    analyst = stack.login("analyst")
+
+    signed = sign_one(stack, service, "EXP-S1")
+    make_completed(stack, experiment_id="EXP-U1")
+
+    result = service.export_experiment_reports(
+        analyst,
+        ["EXP-S1", "EXP-U1"],
+        tmp_path / "enc_out",
+        password="ExportPass#1",
+    )
+    assert result.exported == 2 and result.failures == ()
+    assert result.archive is not None and result.archive.is_file()
+    files = read_encrypted_zip(result.archive, "ExportPass#1")
+    assert set(files) == {"EXP-S1.pdf", "EXP-U1.pdf", "manifest.csv"}
+    assert hashlib.sha256(files["EXP-S1.pdf"]).hexdigest() == signed.sha256
+    assert files["EXP-U1.pdf"].startswith(b"%PDF")
+    manifest_rows = list(csv.DictReader(io.StringIO(files["manifest.csv"].decode("utf-8-sig"))))
+    assert {r["experiment_id"]: r["status"] for r in manifest_rows} == {
+        "EXP-S1": "ok",
+        "EXP-U1": "unsigned",
+    }

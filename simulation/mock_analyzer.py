@@ -147,34 +147,6 @@ def score_terms(
     }
 
 
-def compute_score(
-    delta_area_pct: float,
-    delta_s: float,
-    sigma_area_pct: float,
-    sigma_axial: float,
-    *,
-    weights: tuple[float, float, float, float] = DEFAULT_WEIGHTS,
-    limits: tuple[float, float, float, float] = DEFAULT_LIMITS,
-) -> float:
-    """融合评分，越大越凝固。
-
-    Args:
-        delta_area_pct: ΔA，单位 %。
-        delta_s: Δs，按管长归一化。
-        sigma_area_pct: σ_A，单位 %。
-        sigma_axial: σ_s，按管长归一化。
-        weights: 权重 ω1–ω4。
-        limits: 归一化上限。
-
-    Returns:
-        0–1 的评分。
-    """
-    terms = score_terms(
-        delta_area_pct, delta_s, sigma_area_pct, sigma_axial, weights=weights, limits=limits
-    )
-    return float(sum(w * f for w, f in terms.values()))
-
-
 def state_from_score(
     score: float,
     fully_gelled_min: float = FULLY_GELLED_SCORE,

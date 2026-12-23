@@ -5,7 +5,7 @@ from pytestqt.qtbot import QtBot
 
 from gelinspect.domain.plate import TUBE_COUNT, position_to_tube, tube_to_position
 from gelinspect.ui.widgets.marks import WellState
-from gelinspect.ui.widgets.plate_grid import PlateGrid, PlateLegend, PlateMode, TubeStrip
+from gelinspect.ui.widgets.plate_grid import PlateGrid, PlateLegend, PlateMode
 
 
 def test_numbering_matches_domain(qtbot: QtBot) -> None:
@@ -102,14 +102,10 @@ def test_hit_test_outside(qtbot: QtBot) -> None:
     assert grid.tube_at(QPointF(1, 1)) is None
 
 
-def test_legend_and_strip_paint(qtbot: QtBot) -> None:
+def test_legend_paints(qtbot: QtBot) -> None:
     legend = PlateLegend()
-    strip = TubeStrip([0.5, 2.0, -1.0], caption_left="a", caption_right="b")
     qtbot.addWidget(legend)
-    qtbot.addWidget(strip)
-    assert strip.levels() == [0.5, 1.0, 0.0, 0, 0, 0, 0, 0]
     assert not legend.grab().isNull()
-    assert not strip.resize(360, 190) or not strip.grab().isNull()
 
 
 def test_row_headers_select_only_valid_display_rows(qtbot: QtBot) -> None:

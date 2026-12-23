@@ -1788,10 +1788,6 @@ class ReportService:
             _log.exception("审计没有写入：%s %s", event.action.value, event.detail)
 
 
-_REPORTABLE = (ExperimentState.COMPLETED, ExperimentState.SIGNED)
-"""可以出报告的试验状态。"""
-
-
 def _unique_name(name: str, used: set[str]) -> str:
     """导出目录里不重名：同名时加序号。"""
     candidate, stem, suffix, counter = name, Path(name).stem, Path(name).suffix, 1

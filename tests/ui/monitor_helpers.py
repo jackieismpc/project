@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -187,6 +187,3 @@ def click_well(plate: object, tube_no: int) -> None:
     QTest.mouseClick(
         plate, Qt.MouseButton.LeftButton, pos=QPoint(round(center.x()), round(center.y()))
     )
-
-
-Predicate = Callable[[], object]

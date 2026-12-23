@@ -26,9 +26,6 @@ RAW_IMAGE_NAME = re.compile(
 ALGORITHM_FRAME_NAME = re.compile(r"^(?P<frame>t_pre|t0|t2)\.(?:png|jpg|jpeg)$", re.IGNORECASE)
 """算法切分整排关键帧的文件名。"""
 
-ALGORITHM_TUBE_CROP_NAME = re.compile(r"^(?P<frame>t_pre|t2)\.(?:png|jpg|jpeg)$", re.IGNORECASE)
-"""算法单管裁剪图的文件名。"""
-
 ALGORITHM_TUBE_DIR = re.compile(r"^tube_(?P<pos>\d{2})$", re.IGNORECASE)
 """算法单管裁剪目录名。"""
 
@@ -151,26 +148,6 @@ def latest_algorithm_images(files: Sequence[MediaFile]) -> dict[str, MediaFile]:
         by_dir,
         key=lambda d: (max(i.created_at for _, i in by_dir[d]), d.name),
     )
-    return dict(by_dir[newest])
-
-
-def latest_tube_crops(files: Sequence[MediaFile], position: int) -> dict[str, MediaFile]:
-    """一排最新一次算法落盘的单管裁剪图（``t_pre``/``t2``）。"""
-    target_dir = f"tube_{position:02d}"
-    by_dir: dict[Path, list[tuple[str, MediaFile]]] = {}
-    for item in files:
-        if item.kind is not MediaKind.IMAGE:
-            continue
-        path = Path(item.path)
-        if path.parent.name.lower() != target_dir or path.parent.parent.parent.name != "tubes":
-            continue
-        match = ALGORITHM_TUBE_CROP_NAME.match(path.name)
-        if match is None:
-            continue
-        by_dir.setdefault(path.parent, []).append((match["frame"].lower(), item))
-    if not by_dir:
-        return {}
-    newest = max(by_dir, key=lambda d: (max(i.created_at for _, i in by_dir[d]), str(d)))
     return dict(by_dir[newest])
 
 

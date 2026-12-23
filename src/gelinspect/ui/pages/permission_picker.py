@@ -246,6 +246,3 @@ class PermissionDialog(QDialog):
             self.error.show()
             return
         self.accept()
-
-
-EditUserDialog = PermissionDialog

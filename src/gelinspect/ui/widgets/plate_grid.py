@@ -1,4 +1,4 @@
-"""12 排×8 支孔板 PlateGrid、图例 PlateLegend 与暗底 8 连管 TubeStrip。
+"""12 排×8 支孔板 PlateGrid 与图例 PlateLegend。
 
 管号一律通过 :mod:`gelinspect.domain.plate` 换算：每排一竖列，第 1 列（Row01）是 1–8，
 第 2 列（Row02）是 9–16，依此类推，第 12 列（Row12）是 89–96。
@@ -17,10 +17,8 @@ from PySide6.QtGui import (
     QFont,
     QFontMetrics,
     QKeyEvent,
-    QLinearGradient,
     QMouseEvent,
     QPainter,
-    QPainterPath,
     QPaintEvent,
     QPen,
 )
@@ -817,162 +815,4 @@ class PlateLegend(QWidget):
                 state_label(state),
             )
             x += width + 16
-        p.end()
-
-
-def _tube_path(rect: QRectF, radius: float) -> QPainterPath:
-    """上方平直、下方圆底的试管轮廓。
-
-    Args:
-        rect: 试管外框。
-        radius: 底部圆角半径。
-
-    Returns:
-        闭合路径。
-    """
-    r = min(radius, rect.width() / 2)
-    path = QPainterPath()
-    path.moveTo(rect.left(), rect.top())
-    path.lineTo(rect.right(), rect.top())
-    path.lineTo(rect.right(), rect.bottom() - r)
-    path.arcTo(QRectF(rect.right() - 2 * r, rect.bottom() - 2 * r, 2 * r, 2 * r), 0, -90)
-    path.lineTo(rect.left() + r, rect.bottom())
-    path.arcTo(QRectF(rect.left(), rect.bottom() - 2 * r, 2 * r, 2 * r), 270, -90)
-    path.closeSubpath()
-    return path
-
-
-class TubeStrip(QWidget):
-    """暗底 8 连管：视频卡中一排试管的示意画面。
-
-    浅色背板上画 8 支玻璃管，管内按比例填充凝胶色；底部两行说明用等宽小字。
-    """
-
-    def __init__(
-        self,
-        levels: Sequence[float] = (),
-        *,
-        caption_left: str = "",
-        caption_right: str = "",
-        parent: QWidget | None = None,
-    ) -> None:
-        """创建试管条。
-
-        Args:
-            levels: 8 支管的凝胶高度比例（0–1）。
-            caption_left: 左下说明，例如 ``Row02 · 翻转后``。
-            caption_right: 右下说明，例如 ``4000×3000 · 15 fps``。
-            parent: 父控件。
-        """
-        super().__init__(parent)
-        self._levels = [0.0] * HOLES_PER_ROW
-        self._caption = (caption_left, caption_right)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(18 + 12 + 112 + 12 + 10 + 16 + 10)
-        self.set_levels(levels)
-        self.setAccessibleName(self.tr("当前一排 8 支试管的实时画面"))
-
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
-        """语言切换时刷新无障碍名称。
-
-        Args:
-            event: 事件。
-        """
-        if event.type() == QEvent.Type.LanguageChange:
-            self.setAccessibleName(self.tr("当前一排 8 支试管的实时画面"))
-        super().changeEvent(event)
-
-    def set_levels(self, levels: Sequence[float]) -> None:
-        """设置 8 支管的凝胶高度。
-
-        Args:
-            levels: 比例序列，不足 8 个的尾部按 0 处理，超出部分忽略；值截断到 0–1。
-        """
-        padded = [*levels, *([0.0] * HOLES_PER_ROW)][:HOLES_PER_ROW]
-        self._levels = [max(0.0, min(1.0, v)) for v in padded]
-        self.update()
-
-    def levels(self) -> list[float]:
-        """返回当前凝胶高度。
-
-        Returns:
-            长度为 8 的比例列表。
-        """
-        return list(self._levels)
-
-    def set_captions(self, left: str, right: str) -> None:
-        """更新底部说明。
-
-        Args:
-            left: 左侧文字。
-            right: 右侧文字。
-        """
-        self._caption = (left, right)
-        self.update()
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        """建议尺寸。
-
-        Returns:
-            宽 360 的建议尺寸。
-        """
-        return QSize(360, self.height())
-
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        """绘制暗底、背板、试管和说明。
-
-        Args:
-            event: 绘制事件。
-        """
-        c = current_tokens().colors
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        outer = QRectF(self.rect())
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(c.video_bg))
-        p.drawRoundedRect(outer, 6, 6)
-
-        strip = QRectF(14, 18, outer.width() - 28, 12 + 112 + 12)
-        grad = QLinearGradient(strip.topLeft(), strip.bottomLeft())
-        grad.setColorAt(0, QColor(c.strip_top))
-        grad.setColorAt(1, QColor(c.strip_bottom))
-        p.setBrush(grad)
-        p.drawRoundedRect(strip, 3, 3)
-
-        inner = strip.adjusted(8, 12, -8, -12)
-        gap = 6.0
-        tube_w = (inner.width() - gap * (HOLES_PER_ROW - 1)) / HOLES_PER_ROW
-        for i, level in enumerate(self._levels):
-            rect = QRectF(inner.left() + i * (tube_w + gap), inner.top(), tube_w, inner.height())
-            path = _tube_path(rect.adjusted(0.5, 0.5, -0.5, -0.5), 14)
-            glass = QColor(255, 255, 255)
-            glass.setAlphaF(0.35)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(glass)
-            p.drawPath(path)
-            if level > 0:
-                gel = QColor(c.gel)
-                gel.setAlphaF(0.62)
-                p.save()
-                p.setClipPath(path)
-                height = rect.height() * level
-                p.fillRect(QRectF(rect.left(), rect.bottom() - height, rect.width(), height), gel)
-                p.restore()
-            p.setPen(QPen(QColor(c.tube_edge), 1))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawPath(path)
-
-        p.setFont(mono_font(12))
-        p.setPen(QColor(c.video_text))
-        caption = QRectF(14, strip.bottom() + 10, outer.width() - 28, 16)
-        p.drawText(
-            caption,
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            self._caption[0],
-        )
-        p.drawText(
-            caption,
-            int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
-            self._caption[1],
-        )
         p.end()

@@ -227,29 +227,6 @@
     </message>
 </context>
 <context>
-    <name>AnalysisStatus</name>
-    <message>
-        <source>分析成功</source>
-        <translation>分析成功</translation>
-    </message>
-    <message>
-        <source>凝胶缺失</source>
-        <translation>凝膠缺失</translation>
-    </message>
-    <message>
-        <source>未找到试管</source>
-        <translation>未找到試管</translation>
-    </message>
-    <message>
-        <source>图像质量不足</source>
-        <translation>影像品質不足</translation>
-    </message>
-    <message>
-        <source>分析失败</source>
-        <translation>分析失敗</translation>
-    </message>
-</context>
-<context>
     <name>AppShell</name>
     <message>
         <source>取消固定，侧栏改为自动隐藏</source>
@@ -5487,7 +5464,7 @@
     </message>
     <message>
         <source>点击右上角“新建模板”创建检测模板</source>
-        <translation>點擊右上角「新建範本」建立檢測範本</translation>
+        <translation>點擊右上角“新建範本”建立檢測範本</translation>
     </message>
     <message>
         <source>当前账号只能查看模板，新建、复制和编辑需要模板管理权限。</source>
@@ -5893,13 +5870,6 @@
     <message>
         <source>未指定</source>
         <translation>未指定</translation>
-    </message>
-</context>
-<context>
-    <name>TubeStrip</name>
-    <message>
-        <source>当前一排 8 支试管的实时画面</source>
-        <translation>目前一排 8 支試管的即時畫面</translation>
     </message>
 </context>
 <context>

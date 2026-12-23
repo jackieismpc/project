@@ -248,11 +248,11 @@ def test_empty_state_and_language_follow(
     assert isinstance(records, RecordsPage)
     history = records.history_page
     assert history.table.row_count() == 0
-    assert history.batch_export_button.text() == "批量导出…"
+    assert history.batch_export_button.text() == "导出实验报告"
     assert history.import_pdf_button.text() == "验证外部 PDF…"
     language.set_language(Language.EN)
     settle(qapp)
-    assert history.batch_export_button.text() == "Batch Export…"
+    assert history.batch_export_button.text() == "Export Reports"
     assert history.import_pdf_button.text() == "Verify External PDF…"
     assert records.reports_page._ui_language is ReportLanguage.EN
     language.set_language(Language.ZH_CN)

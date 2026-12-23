@@ -176,7 +176,7 @@ _CHAIN_FAILURE_NAMES: dict[str, str] = {
 }
 
 _QUERY_FILTER_NAMES: dict[str, str] = {
-    "experiment_type": "实验类型",
+    "experiment_type": "试验类型",
     "start": "开始时间",
     "end": "结束时间",
     "batch_no": "批号",
@@ -582,7 +582,7 @@ def format_audit_detail(event: AuditEvent) -> str:
     # 6. 权限拒绝英文权限键转中文
     if event.action is AuditAction.PERMISSION_DENIED:
         text = _PERM_DENIED_RE.sub(
-            lambda m: f"无权执行「{_PERMISSION_NAMES.get(m.group(1), m.group(1))}」",
+            lambda m: f"无权执行“{_PERMISSION_NAMES.get(m.group(1), m.group(1))}”",
             text,
         )
 
