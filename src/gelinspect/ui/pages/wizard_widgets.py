@@ -186,8 +186,6 @@ class ReagentCard(QFrame):
         self.batch_label = Label("", "field-lab")
         self.expiry_label = Label("", "field-lab")
         self.sensitivity_label = Label("", "field-lab")
-        self.expiry_hint = Label("", "meta")
-        self.expiry_hint.setWordWrap(True)
         self.manual_fields = [
             self.product_input,
             self.batch_input,
@@ -199,29 +197,20 @@ class ReagentCard(QFrame):
         self.manual_fields_box = QVBoxLayout()
         self.manual_fields_box.setSpacing(8)
         self._manual_rows: list[tuple[QWidget, QLineEdit]] = []
-        for label, field, hint in (
-            (self.product_label, self.product_input, None),
-            (self.batch_label, self.batch_input, None),
-            (self.expiry_label, self.expiry_input, self.expiry_hint),
-            (self.sensitivity_label, self.sensitivity_input, None),
+        for label, field in (
+            (self.product_label, self.product_input),
+            (self.batch_label, self.batch_input),
+            (self.expiry_label, self.expiry_input),
+            (self.sensitivity_label, self.sensitivity_input),
         ):
             label.setMinimumWidth(92)
             label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             row_widget = QWidget()
-            row_layout = QVBoxLayout(row_widget)
-            row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(3)
-            line = QHBoxLayout()
+            line = QHBoxLayout(row_widget)
             line.setContentsMargins(0, 0, 0, 0)
             line.setSpacing(10)
             line.addWidget(label, 0)
             line.addWidget(field, 1)
-            row_layout.addLayout(line)
-            if hint is not None:
-                hint_row = QHBoxLayout()
-                hint_row.setContentsMargins(102, 0, 0, 0)
-                hint_row.addWidget(hint, 1)
-                row_layout.addLayout(hint_row)
             row_widget.setVisible(False)
             self._manual_rows.append((row_widget, field))
             self.manual_fields_box.addWidget(row_widget)
@@ -471,7 +460,8 @@ class ReagentCard(QFrame):
         self.product_label.setText(self.tr("产品编码"))
         self.batch_label.setText(self.tr("批号"))
         self.expiry_label.setText(self.tr("有效期"))
-        self.expiry_hint.setText(self.tr("格式：YYYY-MM-DD（可由备案记录补全）"))
+        self.expiry_input.setPlaceholderText("YYYY-MM-DD")
+        self.expiry_input.setToolTip(self.tr("格式：YYYY-MM-DD（可由备案记录补全）"))
         self.sensitivity_label.setText(self.tr("标示灵敏度 λ"))
         self.product_input.setAccessibleName(self.tr("产品编码"))
         self.batch_input.setAccessibleName(self.tr("批号"))
