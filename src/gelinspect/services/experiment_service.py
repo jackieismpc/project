@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Protocol
 
@@ -86,6 +86,18 @@ def check_limit(value: float | None, field: str) -> float | None:
 def _limits_text(mvd: float | None, limit: float | None) -> str:
     shown = {"MVD": mvd, "内毒素限值": limit}
     return "，".join(f"{name} {value:g}" for name, value in shown.items() if value is not None)
+
+
+@dataclass(frozen=True, slots=True)
+class TubeAssignmentUpdate:
+    """编辑单支试管的实验记录数据。"""
+
+    tube_no: int
+    sample_name: str
+    serial_no: str | None = None
+    batch_no: str | None = None
+    dilution_factor: float | None = None
+    spiked_endotoxin: float | None = None
 
 
 class ExperimentStarter(Protocol):
@@ -617,6 +629,113 @@ class ExperimentService:
                 experiment_id, experiment.state, expected=ExperimentState.READY
             )
             uow.audit.append(event)
+
+    def update_assignments(
+        self,
+        session: Session | None,
+        experiment_id: str,
+        updates: Sequence[TubeAssignmentUpdate],
+    ) -> int:
+        """编辑试验记录中的样品名称、序列号、批号、稀释倍数和外加内毒素。
+
+        Args:
+            session: 调用者会话，需要 ``experiment_create`` 权限。
+            experiment_id: 试验标识。
+            updates: 待更新的管位数据。
+
+        Returns:
+            实际发生变更的管数。
+        """
+        user = self._auth.authorize(session, Permission.EXPERIMENT_CREATE)
+        experiment = self._storage.experiments.get(experiment_id)
+        if experiment is None:
+            raise ServiceError(
+                f"试验不存在：{experiment_id}",
+                ServiceErrorCode.EXPERIMENT_NOT_FOUND,
+                id=experiment_id,
+            )
+        if experiment.state is ExperimentState.SIGNED:
+            raise ServiceError(
+                "报告已签署锁定，禁止编辑实验数据；如需修改请先取消签署",
+                ServiceErrorCode.EXPERIMENT_SIGNED,
+            )
+        by_tube = {item.tube_no: item for item in experiment.assignments}
+        changed: list[TubeAssignment] = []
+        changed_nos: list[int] = []
+        for item in updates:
+            existing = by_tube.get(item.tube_no)
+            if existing is None:
+                raise ServiceError(
+                    f"管号 {item.tube_no} 不属于本试验",
+                    ServiceErrorCode.TUBE_NOT_FOUND,
+                    tube=item.tube_no,
+                )
+            sample_name = item.sample_name.strip()
+            if not sample_name:
+                raise ServiceError(
+                    f"{item.tube_no} 号管样品名称不能为空",
+                    ServiceErrorCode.DRAFT_SAMPLE_NAME_REQUIRED,
+                    tube=item.tube_no,
+                )
+            serial_no = (item.serial_no or "").strip() or None
+            batch_no = (item.batch_no or "").strip() or None
+            dilution = item.dilution_factor
+            if dilution is not None and not (math.isfinite(dilution) and dilution > 0):
+                raise ServiceError(
+                    f"{item.tube_no} 号管稀释倍数必须是大于 0 的数字",
+                    ServiceErrorCode.INVALID_INPUT,
+                    tube=item.tube_no,
+                )
+            spike = item.spiked_endotoxin
+            if spike is not None and not (math.isfinite(spike) and spike >= 0):
+                raise ServiceError(
+                    f"{item.tube_no} 号管外加内毒素必须是非负数字",
+                    ServiceErrorCode.INVALID_INPUT,
+                    tube=item.tube_no,
+                )
+            updated = TubeAssignment(
+                tube_no=existing.tube_no,
+                sample=Sample(
+                    sample_id=existing.sample.sample_id,
+                    name=sample_name,
+                    serial_no=serial_no,
+                    batch_no=batch_no,
+                ),
+                role=existing.role,
+                dilution_factor=dilution,
+                spiked_endotoxin=spike,
+            )
+            if updated != existing:
+                changed.append(updated)
+                changed_nos.append(existing.tube_no)
+        if not changed:
+            return 0
+        tubes_summary = ", ".join(str(n) for n in changed_nos[:12])
+        ellipsis = "…" if len(changed_nos) > 12 else ""
+        event = AuditEvent(
+            occurred_at=self._clock(),
+            actor=user.username,
+            actor_role=user.role,
+            action=AuditAction.EXPERIMENT_EDITED,
+            detail=f"编辑实验数据记录（共 {len(changed)} 管：{tubes_summary}{ellipsis}）",
+            experiment_id=experiment_id,
+        )
+        with self._storage.unit_of_work() as uow:
+            persisted = uow.experiments.get(experiment_id)
+            if persisted is None:
+                raise ServiceError(
+                    f"试验不存在：{experiment_id}",
+                    ServiceErrorCode.EXPERIMENT_NOT_FOUND,
+                    id=experiment_id,
+                )
+            if persisted.state is ExperimentState.SIGNED:
+                raise ServiceError(
+                    "报告已签署锁定，禁止编辑实验数据；如需修改请先取消签署",
+                    ServiceErrorCode.EXPERIMENT_SIGNED,
+                )
+            uow.experiments.update_assignments(experiment_id, changed)
+            uow.audit.append(event)
+        return len(changed)
 
     # ------------------------------------------------------------------ 内部
 

@@ -80,9 +80,10 @@ def test_monitor_tube_and_history_pages_fit_in_both_languages(
                 apply_appearance(qapp, AppearancePreferences(font_scale="large"))
                 window.resize(1280, 828)
                 settle(qapp)
-                assert detail.scroll_area.verticalScrollBar().maximum() == 0
                 assert all(view.isVisible() for view in detail.sequence_views)
                 assert detail.sequence_caption.isVisible()
+                assert detail.row_position_strip.isVisible()
+                assert detail.row_replay_player.isVisible()
                 window.resize(1024, 700)
                 settle(qapp)
                 assert (

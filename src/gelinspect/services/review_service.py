@@ -207,3 +207,96 @@ class ReviewService:
                 "试验状态已被其他操作改变，请刷新后重试", ServiceErrorCode.REVIEW_CONFLICT
             ) from exc
         return ReviewOutcome(reviewed, experiment.pending_review_tubes, experiment.state)
+
+    def accept_auto_result(
+        self,
+        session: Session | None,
+        experiment_id: str,
+        tube_no: int,
+    ) -> ReviewOutcome:
+        """接受机器判读结果（无需复核），不要求填写复核意见，且不标记为人工判读。
+
+        Args:
+            session: 调用者的会话，需要 ``result_review`` 权限。
+            experiment_id: 试验标识。
+            tube_no: 管号。
+
+        Returns:
+            复核结果。
+        """
+        user = self._auth.authorize(session, Permission.RESULT_REVIEW)
+        experiment = self._storage.experiments.get(experiment_id)
+        if experiment is None:
+            raise ServiceError(
+                f"试验不存在：{experiment_id}",
+                ServiceErrorCode.EXPERIMENT_NOT_FOUND,
+                id=experiment_id,
+            )
+        if experiment.state is ExperimentState.SIGNED:
+            raise ServiceError(
+                "报告已签署锁定，禁止人工复核；如需修改请先取消签署",
+                ServiceErrorCode.EXPERIMENT_SIGNED,
+            )
+        if experiment.state is ExperimentState.STOPPED:
+            raise ServiceError(
+                "已停止的实验禁止人工复核",
+                ServiceErrorCode.REVIEW_NOT_ALLOWED,
+                state=experiment.state.value,
+            )
+        if tube_no not in experiment.results:
+            raise ServiceError(
+                f"管号 {tube_no} 没有结果", ServiceErrorCode.TUBE_NOT_FOUND, tube=tube_no
+            )
+        before = experiment.state
+        expected_reviews = review_snapshot(experiment)
+        now = self._clock()
+        auto = experiment.results[tube_no]
+        try:
+            accepted = experiment.accept_auto_result(tube_no)
+        except TransitionGuardError as exc:
+            raise ServiceError(str(exc), ServiceErrorCode.REVIEW_CONCLUSION_INVALID) from exc
+        events = [
+            audit_event(
+                user,
+                AuditAction.TUBE_REVIEWED,
+                f"{tube_no} 号管：无需复核，接受机器判读（{auto.auto_interpretation.value}）",
+                experiment_id,
+                now,
+            )
+        ]
+        completed_now = (
+            before is ExperimentState.PENDING_REVIEW and not experiment.pending_review_tubes
+        )
+        if completed_now:
+            current = experiment.apply(ExperimentEvent.REVIEW_COMPLETED)
+            events.append(
+                audit_event(
+                    user,
+                    AuditAction.EXPERIMENT_STATE_CHANGED,
+                    f"{before.value} → {current.value}"
+                    f"（{ExperimentEvent.REVIEW_COMPLETED.value}）：全部待复核的试管已处理，可以签署",
+                    experiment_id,
+                    now,
+                )
+            )
+            experiment.completed_at = now
+        try:
+            with self._storage.unit_of_work() as uow:
+                uow.experiments.update_state(experiment_id, experiment.state, expected=before)
+                persisted = uow.experiments.get(experiment_id)
+                if persisted is None or persisted.state is ExperimentState.SIGNED:
+                    raise StateConflictError(f"试验 {experiment_id} 已签署锁定")
+                if review_snapshot(persisted) != expected_reviews:
+                    raise StateConflictError(f"试验 {experiment_id} 的复核历史已被其他操作修改")
+                uow.experiments.save_results(experiment_id, [accepted])
+                if completed_now and experiment.completed_at is not None:
+                    uow.experiments.record_completion(
+                        experiment_id,
+                        completed_at=experiment.completed_at,
+                    )
+                uow.audit.append_many(events)
+        except StateConflictError as exc:
+            raise ServiceError(
+                "试验状态已被其他操作改变，请刷新后重试", ServiceErrorCode.REVIEW_CONFLICT
+            ) from exc
+        return ReviewOutcome(accepted, experiment.pending_review_tubes, experiment.state)

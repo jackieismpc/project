@@ -18,7 +18,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Generic, Protocol, TypeVar
 
-from gelinspect.domain.entities import AuditEvent, Experiment, TubeResult, User
+from gelinspect.domain.entities import AuditEvent, Experiment, TubeAssignment, TubeResult, User
 from gelinspect.domain.enums import (
     AuditAction,
     ExperimentType,
@@ -768,6 +768,14 @@ class ExperimentRepository(Protocol):
 
         Raises:
             NotFoundError: 试验不存在。
+        """
+        ...
+
+    def update_assignments(self, experiment_id: str, assignments: Sequence[TubeAssignment]) -> None:
+        """更新试验中指定管位的样品/稀释倍数/外加内毒素等数据。
+
+        Raises:
+            NotFoundError: 试验或管位不存在。
         """
         ...
 

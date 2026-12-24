@@ -53,6 +53,7 @@ from gelinspect.services.engine_types import (
     WellUpdated,
 )
 from gelinspect.services.errors import ServiceError
+from gelinspect.services.experiment_service import TubeAssignmentUpdate
 from gelinspect.services.monitor_service import ExperimentView
 from gelinspect.services.reporting.renderer import configure_printer
 from gelinspect.services.video.events import VideoEvent, VideoEventCode, VideoEventLevel
@@ -84,6 +85,7 @@ from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
 from gelinspect.ui.widgets.data_table import Column, DataTable
 from gelinspect.ui.widgets.dialog import ConfirmDialog
+from gelinspect.ui.widgets.edit_table import EditColumn, EditTable
 from gelinspect.ui.widgets.icons import IconLoader
 from gelinspect.ui.widgets.label import Label
 from gelinspect.ui.widgets.marks import StateCell, WellState
@@ -172,6 +174,7 @@ class MonitorPage(QWidget):
         self._reload_pending = False
         self._dirty = False
         self._closed = False
+        self._editing_data = False
         self._signature: object = None
         self._replay_dialog: ReplayDialog | None = None
         self._angle: float | None = None
@@ -371,8 +374,23 @@ class MonitorPage(QWidget):
         layout.addLayout(work)
 
         self.table_card = Card(" ")
+        assert self.table_card.header is not None
+        self.edit_data_button = Button("", ButtonVariant.SECONDARY)
+        self.cancel_edit_data_button = Button("", ButtonVariant.SECONDARY)
+        self.save_edit_data_button = Button("", ButtonVariant.PRIMARY)
+        self.edit_data_button.clicked.connect(self.start_edit_data)
+        self.cancel_edit_data_button.clicked.connect(self.cancel_edit_data)
+        self.save_edit_data_button.clicked.connect(self.save_edit_data)
+        self.cancel_edit_data_button.setVisible(False)
+        self.save_edit_data_button.setVisible(False)
+        self.table_card.header.addWidget(self.edit_data_button)
+        self.table_card.header.addWidget(self.cancel_edit_data_button)
+        self.table_card.header.addWidget(self.save_edit_data_button)
         self.table = DataTable(self._columns(), fit_content=True)
+        self.edit_table = EditTable(self._edit_columns())
+        self.edit_table.setVisible(False)
         self.table_card.body.addWidget(self.table)
+        self.table_card.body.addWidget(self.edit_table)
         layout.addWidget(self.table_card)
         self.stack.addWidget(data)
 
@@ -562,6 +580,17 @@ class MonitorPage(QWidget):
             Column("result", self.tr("阴阳性"), kind="state"),
         ]
 
+    def _edit_columns(self) -> list[EditColumn]:
+        return [
+            EditColumn(self.tr("试管编号"), kind="readonly", mono=True),
+            EditColumn(self.tr("样品名称"), kind="text", max_length=128),
+            EditColumn(self.tr("序列号"), kind="text", mono=True, placeholder="–", max_length=64),
+            EditColumn(self.tr("批号"), kind="text", mono=True, placeholder="–", max_length=64),
+            EditColumn(self.tr("稀释倍数"), kind="number", mono=True, placeholder="–"),
+            EditColumn(self.tr("外加内毒素"), kind="number", mono=True, placeholder="–"),
+            EditColumn(self.tr("阴阳性"), kind="readonly"),
+        ]
+
     # ------------------------------------------------------------------ 打开
 
     def set_session(self, session: Session | None) -> None:
@@ -600,6 +629,7 @@ class MonitorPage(QWidget):
         """
         self.close_replay_dialog()
         self.replay_player.unload()
+        self._set_editing_data(False)
         self._selected_video_row = None
         self.plate.set_active_row(None)
         try:
@@ -839,7 +869,18 @@ class MonitorPage(QWidget):
             }
             for t in view.tubes
         ]
-        signature = tuple((r["tube"], r["result"]) for r in rows)
+        signature = tuple(
+            (
+                r["tube"],
+                r["sample"],
+                r["serial"],
+                r["batch"],
+                r["dilution"],
+                r["spike"],
+                r["result"],
+            )
+            for r in rows
+        )
         if signature != self._signature:
             self._signature = signature
             self.table.set_rows(rows)
@@ -910,6 +951,29 @@ class MonitorPage(QWidget):
         can_print = self._session is not None and self._session.can(Permission.REPORT_PRINT)
         self.print_button.setEnabled(view is not None and can_print)
         self.print_button.setToolTip("" if can_print else self.tr("当前角色无此权限"))
+        can_edit_perm = self._session is not None and self._session.can(
+            Permission.EXPERIMENT_CREATE
+        )
+        signed = view is not None and view.state is ExperimentState.SIGNED
+        live = view is not None and view.live
+        can_edit = view is not None and can_edit_perm and not signed and not live
+        if self._editing_data and not can_edit:
+            self._set_editing_data(False)
+        self.edit_data_button.setVisible(view is not None and not self._editing_data)
+        self.edit_data_button.setEnabled(can_edit)
+        if not can_edit_perm:
+            self.edit_data_button.setToolTip(self.tr("当前角色无此权限"))
+        elif signed:
+            self.edit_data_button.setToolTip(
+                self.tr("报告已签署锁定，请先在报告页取消签署后再编辑")
+            )
+        elif live:
+            self.edit_data_button.setToolTip(self.tr("实验运行中不能编辑数据记录"))
+        else:
+            self.edit_data_button.setToolTip("")
+        self.cancel_edit_data_button.setVisible(view is not None and self._editing_data)
+        self.save_edit_data_button.setVisible(view is not None and self._editing_data)
+        self.save_edit_data_button.setEnabled(can_edit)
 
     def _render_recovery_hint(self) -> None:
         view = self._view
@@ -1196,6 +1260,127 @@ class MonitorPage(QWidget):
         if row is not None:
             self.table.view.selectRow(row)
 
+    def _set_editing_data(self, editing: bool) -> None:
+        self._editing_data = editing
+        self.table.setVisible(not editing)
+        self.edit_table.setVisible(editing)
+        self._render_permissions()
+
+    def start_edit_data(self) -> bool:
+        """进入实验数据记录编辑模式。"""
+        view = self._view
+        if view is None or view.live or view.state is ExperimentState.SIGNED:
+            return False
+        states = {t.tube_no: well_state(self._status.get(t.tube_no, t.status)) for t in view.tubes}
+        rows: list[list[str]] = []
+        for t in view.tubes:
+            cell = StateCell(
+                states[t.tube_no],
+                manual=t.reviewed,
+                pending_review=t.needs_review,
+                machine_state=(
+                    interpretation_state(t.result.auto_interpretation)
+                    if t.result is not None
+                    and t.result.auto_interpretation
+                    in (Interpretation.POSITIVE, Interpretation.NEGATIVE)
+                    else None
+                ),
+            )
+            rows.append(
+                [
+                    str(t.tube_no),
+                    builtin_name_text(t.sample_name),
+                    t.serial_no or "",
+                    t.batch_no or "",
+                    _plain(t.dilution_factor),
+                    _plain(t.spiked_endotoxin),
+                    cell.label,
+                ]
+            )
+        self.edit_table.set_rows(rows)
+        header_h = max(36, self.edit_table.horizontalHeader().height())
+        row_h = self.edit_table.verticalHeader().defaultSectionSize()
+        self.edit_table.setFixedHeight(header_h + len(rows) * row_h + 4)
+        self._set_editing_data(True)
+        return True
+
+    def cancel_edit_data(self) -> None:
+        """取消实验数据记录编辑。"""
+        self._set_editing_data(False)
+
+    def save_edit_data(self) -> bool:
+        """保存实验数据记录修改并同步刷新页面与报告预览。"""
+        view = self._view
+        if view is None or not self._editing_data:
+            return False
+        updates: list[TubeAssignmentUpdate] = []
+        for row_idx, tube in enumerate(view.tubes):
+            sample_name = self.edit_table.cell_text(row_idx, 1).strip()
+            if not sample_name:
+                Toast.show_message(
+                    self,
+                    self.tr("{no} 号管样品名称不能为空").format(no=tube.tube_no),
+                    ToastKind.WARNING,
+                )
+                return False
+            serial_no = self.edit_table.cell_text(row_idx, 2).strip() or None
+            batch_no = self.edit_table.cell_text(row_idx, 3).strip() or None
+            dilution_raw = self.edit_table.cell_text(row_idx, 4).strip()
+            spike_raw = self.edit_table.cell_text(row_idx, 5).strip()
+            try:
+                dilution = float(dilution_raw) if dilution_raw else None
+            except ValueError:
+                Toast.show_message(
+                    self,
+                    self.tr("{no} 号管稀释倍数必须是数字").format(no=tube.tube_no),
+                    ToastKind.WARNING,
+                )
+                return False
+            try:
+                spike = float(spike_raw) if spike_raw else None
+            except ValueError:
+                Toast.show_message(
+                    self,
+                    self.tr("{no} 号管外加内毒素必须是数字").format(no=tube.tube_no),
+                    ToastKind.WARNING,
+                )
+                return False
+            updates.append(
+                TubeAssignmentUpdate(
+                    tube_no=tube.tube_no,
+                    sample_name=sample_name,
+                    serial_no=serial_no,
+                    batch_no=batch_no,
+                    dilution_factor=dilution,
+                    spiked_endotoxin=spike,
+                )
+            )
+        try:
+            changed = self._services.experiments.update_assignments(
+                self._session, view.experiment_id, updates
+            )
+        except AuthError as error:
+            Toast.show_message(self, describe_auth_error(error), ToastKind.WARNING)
+            return False
+        except ServiceError as error:
+            Toast.show_message(self, describe_service_error(error), ToastKind.WARNING)
+            return False
+        except StorageBusyError:
+            Toast.show_message(self, describe_storage_busy(), ToastKind.WARNING)
+            return False
+        self._set_editing_data(False)
+        self._signature = None
+        self.reload_quiet()
+        self._flush()
+        Toast.show_message(
+            self,
+            self.tr("已保存 {n} 管实验数据，报告已同步更新").format(n=changed)
+            if changed
+            else self.tr("实验数据未发生变化"),
+            ToastKind.SUCCESS if changed else ToastKind.INFO,
+        )
+        return True
+
     def request_stop(self) -> bool:
         """弹出确认框，确认后停止试验。
 
@@ -1384,7 +1569,11 @@ class MonitorPage(QWidget):
         self.back_to_live_button.setText(self.tr("返回实时视频"))
         self.replay_empty.setText(self.tr("这个实验没有录像"))
         self.table_card.set_title(self.tr("实验数据记录"))
+        self.edit_data_button.setText(self.tr("编辑"))
+        self.cancel_edit_data_button.setText(self.tr("取消"))
+        self.save_edit_data_button.setText(self.tr("保存"))
         self.table.set_columns(self._columns())
+        self.edit_table.set_columns(self._edit_columns())
         self.table.set_empty_text(self.tr("没有试管"))
         self.report_headline.setText(self.tr("报告打印预览"))
         self.report_open.setText(self.tr("查看完整报告"))

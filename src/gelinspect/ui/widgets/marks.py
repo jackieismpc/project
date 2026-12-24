@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 
 from gelinspect.ui.theme.tokens import Tokens
 
@@ -140,7 +140,7 @@ def paint_well(
     elif state is WellState.POSITIVE:
         fill, border, text_color = QColor(c.positive), QColor(c.positive), QColor(c.on_accent)
     elif state is WellState.NEGATIVE:
-        fill, border, border_w = QColor(c.surface), QColor(c.negative), 3.0
+        fill, border, text_color = QColor(c.negative), QColor(c.negative), QColor(c.on_accent)
     elif state is WellState.REVIEW:
         fill, border, border_w = QColor(c.surface), QColor(c.review), 2.0
     elif state is WellState.ERROR:
@@ -194,11 +194,28 @@ def paint_well(
         and rect.width() >= 20
         and state in (WellState.POSITIVE, WellState.NEGATIVE)
     ):
-        badge_r = max(3.5, min(5.0, rect.width() * 0.12))
-        badge_center = QPointF(rect.right() - badge_r * 0.65, rect.top() + badge_r * 0.65)
-        painter.setPen(QPen(QColor(c.surface), 1.5))
-        painter.setBrush(QColor(c.review))
-        painter.drawEllipse(badge_center, badge_r, badge_r)
+        tri_w = max(8.0, min(11.0, rect.width() * 0.28))
+        tri_h = tri_w * 0.88
+        cx = rect.right() - tri_w * 0.35
+        cy = rect.top() + tri_h * 0.40
+        triangle = QPolygonF(
+            [
+                QPointF(cx, cy - tri_h * 0.52),
+                QPointF(cx - tri_w * 0.52, cy + tri_h * 0.48),
+                QPointF(cx + tri_w * 0.52, cy + tri_h * 0.48),
+            ]
+        )
+        painter.setPen(
+            QPen(
+                QColor(c.surface),
+                1.3,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+        )
+        painter.setBrush(QColor(c.review_badge))
+        painter.drawPolygon(triangle)
     painter.restore()
 
 

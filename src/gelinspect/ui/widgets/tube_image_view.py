@@ -91,13 +91,9 @@ class TubeImageView(QWidget):
         self._image = None if image is None else bgr_to_qimage(image)
         self._gel = polygons_path(gel)
         self._tube = polygons_path(tube)
-        if self._image is None:
-            self.setMaximumWidth(_UNLIMITED)
-            self.setCursor(Qt.CursorShape.ArrowCursor)
-        else:
-            aspect = self._image.width() / max(1, self._image.height())
-            self.setMaximumWidth(max(MIN_WIDTH, round(self._max_height * aspect)))
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCursor(
+            Qt.CursorShape.ArrowCursor if self._image is None else Qt.CursorShape.PointingHandCursor
+        )
         self.updateGeometry()
         self.update()
 
@@ -161,10 +157,7 @@ class TubeImageView(QWidget):
         Returns:
             尺寸。
         """
-        if self._image is None:
-            return QSize(240, 340)
-        aspect = self._image.width() / max(1, self._image.height())
-        return QSize(max(MIN_WIDTH, round(self._max_height * aspect)), self._max_height)
+        return QSize(240, self._max_height)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         """绘制图像和叠加层。
@@ -180,7 +173,7 @@ class TubeImageView(QWidget):
         image = self._image
         if image is None or image.isNull():
             p.setBrush(QColor(c.video_bg))
-            p.drawRoundedRect(QRectF(self.rect()), 3, 3)
+            p.drawRoundedRect(QRectF(self.rect()), 6, 6)
             p.setFont(sans_font(13))
             p.setPen(QColor(c.video_text))
             p.drawText(
@@ -191,12 +184,15 @@ class TubeImageView(QWidget):
             p.end()
             return
         area = QRectF(self.rect())
-        scale = min(area.width() / max(1, image.width()), area.height() / max(1, image.height()))
+        p.setBrush(QColor(c.video_bg))
+        p.drawRoundedRect(area, 6, 6)
+        inner = area.adjusted(6, 6, -6, -6)
+        scale = min(inner.width() / max(1, image.width()), inner.height() / max(1, image.height()))
         if scale <= 0:
             p.end()
             return
         w, h = image.width() * scale, image.height() * scale
-        target = QRectF(area.center().x() - w / 2, area.center().y() - h / 2, w, h)
+        target = QRectF(inner.center().x() - w / 2, inner.center().y() - h / 2, w, h)
         p.drawImage(target, image)
         if self._overlay:
             p.save()

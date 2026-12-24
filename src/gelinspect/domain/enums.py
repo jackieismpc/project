@@ -184,6 +184,7 @@ class AuditAction(StrEnum):
     REAGENT_ATTENTION_DISMISSED = "reagent_attention_dismissed"
     CONSUMABLE_CHANGED = "consumable_changed"
     EXPERIMENT_CREATED = "experiment_created"
+    EXPERIMENT_EDITED = "experiment_edited"
     EXPERIMENT_STATE_CHANGED = "experiment_state_changed"
     EXPERIMENT_QUERIED = "experiment_queried"
     EXPERIMENT_VIEWED = "experiment_viewed"

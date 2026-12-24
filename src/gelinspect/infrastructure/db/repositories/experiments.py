@@ -461,6 +461,21 @@ class SqlExperimentRepository(ExperimentRepository):
                 raise NotFoundError(f"试验不存在：{experiment_id}")
             _upsert_results(session, experiment_id, results, self._paths)
 
+    def update_assignments(self, experiment_id: str, assignments: Sequence[TubeAssignment]) -> None:
+        """更新试验中指定管位的样品名称、序列号、批号、稀释倍数和外加内毒素。"""
+        with translate_lock_errors(), self._sessions() as session:
+            if session.get(ExperimentRow, experiment_id) is None:
+                raise NotFoundError(f"试验不存在：{experiment_id}")
+            for item in assignments:
+                row = session.get(TubeAssignmentRow, (experiment_id, item.tube_no))
+                if row is None:
+                    raise NotFoundError(f"试验 {experiment_id} 不存在管号 {item.tube_no}")
+                row.sample_name = item.sample.name
+                row.sample_serial_no = item.sample.serial_no
+                row.sample_batch_no = item.sample.batch_no
+                row.dilution_factor = item.dilution_factor
+                row.spiked_endotoxin = item.spiked_endotoxin
+
     def record_completion(
         self,
         experiment_id: str,

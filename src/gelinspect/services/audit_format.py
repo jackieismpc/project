@@ -36,6 +36,7 @@ AUDIT_ACTION_NAMES: dict[AuditAction, str] = {
     AuditAction.REAGENT_ATTENTION_DISMISSED: "试剂提醒",
     AuditAction.CONSUMABLE_CHANGED: "耗材管理",
     AuditAction.EXPERIMENT_CREATED: "新建实验",
+    AuditAction.EXPERIMENT_EDITED: "编辑实验数据",
     AuditAction.EXPERIMENT_STATE_CHANGED: "实验状态",
     AuditAction.EXPERIMENT_QUERIED: "查询实验",
     AuditAction.EXPERIMENT_VIEWED: "查看实验",

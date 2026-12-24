@@ -350,6 +350,26 @@ class TubeResult:
             ),
         )
 
+    def accept_auto(self) -> TubeResult:
+        """接受机器判读结果（无需复核），清除人工复核与待复核标记。
+
+        Returns:
+            新的单管结果，``review_status`` 为 ``NOT_REQUIRED`` 且无人工复核结论。
+
+        Raises:
+            ValueError: 机器未给出明确的阴阳性结果。
+        """
+        if self.auto_interpretation not in (Interpretation.POSITIVE, Interpretation.NEGATIVE):
+            raise ValueError("机器未给出明确的阴阳性结果，无法设为无需复核")
+        return replace(
+            self,
+            review_status=ReviewStatus.NOT_REQUIRED,
+            reviewed_interpretation=None,
+            reviewed_by=None,
+            reviewed_at=None,
+            review_note=None,
+        )
+
 
 @dataclass(slots=True)
 class Experiment:
@@ -536,6 +556,31 @@ class Experiment:
         )
         self.results[tube_no] = reviewed
         return reviewed
+
+    def accept_auto_result(self, tube_no: int) -> TubeResult:
+        """接受机器判读结果（无需复核），结果与报告中不标记为人工判读。
+
+        Args:
+            tube_no: 管号。
+
+        Returns:
+            更新后的单管结果。
+
+        Raises:
+            TransitionGuardError: 试验已签署/已停止、管号无结果或机器未给出明确阴阳性。
+        """
+        if self.state is ExperimentState.SIGNED:
+            raise TransitionGuardError("已签署试验禁止修改或人工复核")
+        if self.state is ExperimentState.STOPPED:
+            raise TransitionGuardError("已停止试验禁止修改或人工复核")
+        if tube_no not in self.results:
+            raise TransitionGuardError(f"管号 {tube_no} 没有结果")
+        try:
+            accepted = self.results[tube_no].accept_auto()
+        except ValueError as exc:
+            raise TransitionGuardError(str(exc)) from exc
+        self.results[tube_no] = accepted
+        return accepted
 
     def sign(self, signed_by: str, signed_at: datetime) -> ExperimentState:
         """签署试验。

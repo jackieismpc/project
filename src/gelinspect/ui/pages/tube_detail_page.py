@@ -31,7 +31,7 @@ from gelinspect.domain.entities import TubeResult
 from gelinspect.domain.enums import Interpretation
 from gelinspect.domain.judgment import JudgmentBasis, Thresholds, read_judgment
 from gelinspect.domain.permissions import Permission
-from gelinspect.domain.plate import row_label, tube_to_position
+from gelinspect.domain.plate import HOLES_PER_ROW, position_to_tube, row_label, tube_to_position
 from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
@@ -51,14 +51,17 @@ from gelinspect.ui.pages.monitor_format import (
     interpretation_label,
     interpretation_state,
     number,
+    well_state,
 )
+from gelinspect.ui.theme.fonts import mono_font
 from gelinspect.ui.theme.tokens import current_tokens
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
 from gelinspect.ui.widgets.dialog import ConfirmDialog
 from gelinspect.ui.widgets.imaging import bgr_to_qimage
 from gelinspect.ui.widgets.label import Label
-from gelinspect.ui.widgets.marks import WellState, paint_well
+from gelinspect.ui.widgets.marks import WellState, paint_focus_ring, paint_well
+from gelinspect.ui.widgets.replay_player import ReplayPlayer
 from gelinspect.ui.widgets.toast import Toast, ToastKind
 from gelinspect.ui.widgets.tube_image_view import TubeImageView
 from gelinspect.ui.widgets.video_view import VideoView
@@ -79,15 +82,18 @@ class StateMark(QWidget):
         """
         super().__init__(parent)
         self._state = WellState.EMPTY
+        self._manual = False
         self.setFixedSize(36, 36)
 
-    def set_state(self, state: WellState) -> None:
+    def set_state(self, state: WellState, *, manual: bool = False) -> None:
         """设置显示状态。
 
         Args:
             state: 孔状态。
+            manual: 是否人工复核。
         """
         self._state = state
+        self._manual = manual
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
@@ -97,7 +103,61 @@ class StateMark(QWidget):
             event: 绘制事件。
         """
         p = QPainter(self)
-        paint_well(p, QRectF(0, 0, 36, 36), self._state, current_tokens())
+        paint_well(p, QRectF(0, 0, 36, 36), self._state, current_tokens(), manual=self._manual)
+        p.end()
+
+
+class _RowPositionStrip(QWidget):
+    """单管所属排的 8 孔位置示意图（从左到右 1–8 孔，高亮当前管位）。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._row_index = 1
+        self._current_tube = 0
+        self._states: dict[int, WellState] = {}
+        self._reviewed: set[int] = set()
+        self.setFixedHeight(64)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_row_data(
+        self,
+        row_index: int,
+        current_tube: int,
+        states: dict[int, WellState],
+        reviewed: set[int],
+    ) -> None:
+        self._row_index = row_index
+        self._current_tube = current_tube
+        self._states = dict(states)
+        self._reviewed = set(reviewed)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        tokens = current_tokens()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        width = max(1, self.width())
+        col_w = width / HOLES_PER_ROW
+        diameter = max(24.0, min(38.0, col_w - 10.0))
+        top = (self.height() - diameter) / 2.0
+        num_font = mono_font(max(10, min(14, round(diameter * 0.34))))
+        for hole in range(1, HOLES_PER_ROW + 1):
+            tube_no = position_to_tube(self._row_index, hole)
+            x = (hole - 1) * col_w + (col_w - diameter) / 2.0
+            rect = QRectF(x, top, diameter, diameter)
+            state = self._states.get(tube_no, WellState.EMPTY)
+            paint_well(
+                p,
+                rect,
+                state,
+                tokens,
+                text=str(tube_no),
+                font=num_font,
+                manual=tube_no in self._reviewed,
+            )
+            if tube_no == self._current_tube:
+                paint_focus_ring(p, rect, tokens, offset=2.5)
         p.end()
 
 
@@ -359,7 +419,11 @@ class TubeDetailPage(QWidget):
         work = QHBoxLayout(self.body)
         work.setContentsMargins(0, 0, 0, 0)
         work.setSpacing(14)
-        work.addWidget(self._build_compare(), 2)
+        left = QVBoxLayout()
+        left.setSpacing(14)
+        left.addWidget(self._build_compare(), 1)
+        left.addWidget(self._build_row_video())
+        work.addLayout(left, 2)
         self.judgment_card = self._build_judgment()
         self.judgment_card.hide()
         self.source_card = self._build_source()
@@ -370,8 +434,7 @@ class TubeDetailPage(QWidget):
         right.addWidget(self._build_review())
         right.addStretch(1)
         work.addLayout(right, 1)
-        col.addWidget(self.body)
-        col.addStretch(1)
+        col.addWidget(self.body, 1)
 
         self.mask_toggle.toggled.connect(self._on_mask_toggled)
         self.before_view.clicked.connect(
@@ -384,6 +447,7 @@ class TubeDetailPage(QWidget):
             frame_view.clicked.connect(lambda i=index: self._zoom_sequence_frame(i))
         self.positive_button.clicked.connect(lambda: self._choose(Interpretation.POSITIVE))
         self.negative_button.clicked.connect(lambda: self._choose(Interpretation.NEGATIVE))
+        self.accept_auto_button.clicked.connect(self.accept_auto_review)
         self.submit_button.clicked.connect(self.submit_review)
         self.guide_button.clicked.connect(self.open_guide)
         self.note.textChanged.connect(self._clear_error)
@@ -399,45 +463,65 @@ class TubeDetailPage(QWidget):
         self.mask_toggle.setChecked(False)
         self.mask_toggle.setVisible(False)
         card.header.addWidget(self.mask_toggle)
-        pair = QHBoxLayout()
-        pair.setSpacing(12)
-        self.before_view = TubeImageView(min_height=110, max_height=250)
-        self.after_view = TubeImageView(min_height=110, max_height=250)
+        pair = QGridLayout()
+        pair.setContentsMargins(0, 0, 0, 0)
+        pair.setHorizontalSpacing(12)
+        pair.setVerticalSpacing(6)
+        self.before_view = TubeImageView(min_height=180, max_height=280)
+        self.after_view = TubeImageView(min_height=180, max_height=280)
+        self.before_view.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        self.after_view.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.before_view.setToolTip(self.tr("点击图像放大查看"))
         self.after_view.setToolTip(self.tr("点击图像放大查看"))
         self.before_view.set_overlay_visible(False)
         self.after_view.set_overlay_visible(False)
         self.before_caption = Label("", "meta", mono=True)
         self.after_caption = Label("", "meta", mono=True)
-        for view, caption in (
-            (self.before_view, self.before_caption),
-            (self.after_view, self.after_caption),
-        ):
-            cell = QVBoxLayout()
-            cell.setSpacing(6)
-            cell.addWidget(view, 1, Qt.AlignmentFlag.AlignHCenter)
-            cell.addWidget(caption, 0, Qt.AlignmentFlag.AlignHCenter)
-            pair.addLayout(cell, 1)
-        card.body.addLayout(pair)
+        pair.addWidget(self.before_view, 0, 0)
+        pair.addWidget(self.after_view, 0, 1)
+        pair.addWidget(self.before_caption, 1, 0, Qt.AlignmentFlag.AlignHCenter)
+        pair.addWidget(self.after_caption, 1, 1, Qt.AlignmentFlag.AlignHCenter)
+        pair.setColumnStretch(0, 1)
+        pair.setColumnStretch(1, 1)
+        card.body.addLayout(pair, 1)
         self.sequence_box = QWidget()
         sequence_layout = QVBoxLayout(self.sequence_box)
         sequence_layout.setContentsMargins(0, 0, 0, 0)
-        sequence_layout.setSpacing(4)
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(8)
+        sequence_layout.setSpacing(6)
+        self.sequence_before_label = Label("", "lab")
+        self.sequence_after_label = Label("", "lab")
+        before_row = QHBoxLayout()
+        before_row.setContentsMargins(0, 0, 0, 0)
+        before_row.setSpacing(8)
+        after_row = QHBoxLayout()
+        after_row.setContentsMargins(0, 0, 0, 0)
+        after_row.setSpacing(8)
         self.sequence_views: list[_ZoomableVideoView] = []
         for index in range(6):
-            frame_view = _ZoomableVideoView(min_height=72, max_height=100)
+            frame_view = _ZoomableVideoView(min_height=84, max_height=120)
             frame_view.setToolTip(self.tr("点击图像放大查看"))
             self.sequence_views.append(frame_view)
-            grid.addWidget(frame_view, index // 3, index % 3)
-        sequence_layout.addLayout(grid)
+            (before_row if index < 3 else after_row).addWidget(frame_view, 1)
+        sequence_layout.addWidget(self.sequence_before_label)
+        sequence_layout.addLayout(before_row)
+        sequence_layout.addWidget(self.sequence_after_label)
+        sequence_layout.addLayout(after_row)
         self.sequence_caption = Label("", "meta")
         self.sequence_caption.setWordWrap(True)
         sequence_layout.addWidget(self.sequence_caption)
         card.body.addWidget(self.sequence_box)
-        card.body.addStretch(1)
+        return card
+
+    def _build_row_video(self) -> Card:
+        card = Card(" ")
+        self.row_video_card = card
+        assert card.header is not None
+        self.row_position_meta = Label("", "meta", mono=True)
+        card.header.addWidget(self.row_position_meta)
+        self.row_position_strip = _RowPositionStrip()
+        card.body.addWidget(self.row_position_strip)
+        self.row_replay_player = ReplayPlayer()
+        card.body.addWidget(self.row_replay_player)
         return card
 
     def _build_verdict(self) -> Card:
@@ -532,6 +616,7 @@ class TubeDetailPage(QWidget):
         self.note = QPlainTextEdit()
         self.note.setMinimumHeight(68)
         self.note.setMaximumHeight(110)
+        self.accept_auto_button = Button("", ButtonVariant.SECONDARY)
         self.submit_button = Button("", ButtonVariant.PRIMARY)
         self.review_error = Label("", "danger")
         self.review_error.setWordWrap(True)
@@ -550,7 +635,13 @@ class TubeDetailPage(QWidget):
             self.review_hint,
         ):
             card.body.addWidget(widget)
-        card.body.addWidget(self.submit_button, 0, Qt.AlignmentFlag.AlignLeft)
+        action_row = QHBoxLayout()
+        action_row.setContentsMargins(0, 0, 0, 0)
+        action_row.setSpacing(8)
+        action_row.addWidget(self.accept_auto_button)
+        action_row.addWidget(self.submit_button)
+        action_row.addStretch(1)
+        card.body.addLayout(action_row)
         return card
 
     def _build_source(self) -> Card:
@@ -619,6 +710,7 @@ class TubeDetailPage(QWidget):
         self.negative_button.setChecked(False)
         self.before_view.set_content(None)
         self.after_view.set_content(None)
+        self.row_replay_player.unload()
         for frame_view in self.sequence_views:
             frame_view.set_image(None)
             frame_view.set_text(self.tr("正在读取图像…"))
@@ -641,6 +733,7 @@ class TubeDetailPage(QWidget):
         self.body.setVisible(True)
         self._render()
         self._load_images()
+        self._load_row_video()
         return True
 
     def reload(self) -> None:
@@ -799,9 +892,41 @@ class TubeDetailPage(QWidget):
         result = row.result
         self._apply_images_to_views()
         self._render_verdict(result)
+        self._render_row_position()
         self._render_source(result)
         self._render_review()
         self._render_captions()
+
+    def _render_row_position(self) -> None:
+        view, row = self._view, self._row()
+        if view is None or row is None:
+            return
+        pos = tube_to_position(row.tube_no)
+        self.row_position_meta.setText(
+            self.tr("{row} · 第 {hole} 孔（{no} 号管）").format(
+                row=row_label(pos.row_index),
+                hole=pos.hole_index,
+                no=row.tube_no,
+            )
+        )
+        states = {
+            t.tube_no: well_state(t.status) for t in view.tubes if t.row_index == pos.row_index
+        }
+        reviewed = {t.tube_no for t in view.tubes if t.row_index == pos.row_index and t.reviewed}
+        self.row_position_strip.set_row_data(pos.row_index, row.tube_no, states, reviewed)
+
+    def _load_row_video(self) -> None:
+        view, row = self._view, self._row()
+        if view is None or row is None:
+            self.row_replay_player.show_message(self.tr("本排暂无翻转视频"))
+            return
+        pos = tube_to_position(row.tube_no)
+        try:
+            clip = self._services.media.open_clip(self._session, view.experiment_id, pos.row_index)
+        except (AuthError, ServiceError):
+            self.row_replay_player.show_message(self.tr("本排暂无翻转视频"))
+            return
+        self.row_replay_player.load(clip, autoplay=False)
 
     def _render_verdict(self, result: TubeResult | None) -> None:
         for tile, key, label, digits, unit in zip(
@@ -833,7 +958,7 @@ class TubeDetailPage(QWidget):
         algorithm = gel_state_label(result.gel_state)
         gel_inspection_mode = _is_gel_inspection_result(result)
         if reviewed is not None:
-            self.mark.set_state(interpretation_state(reviewed))
+            self.mark.set_state(interpretation_state(reviewed), manual=True)
             self.verdict_title.setText(
                 self.tr("{human}（人工）").format(human=interpretation_label(reviewed))
             )
@@ -1048,6 +1173,11 @@ class TubeDetailPage(QWidget):
         signed = self._view is not None and self._view.state is ExperimentState.SIGNED
         stopped = self._view is not None and self._view.state is ExperimentState.STOPPED
         editable = can_review and result is not None and not signed and not stopped
+        can_accept_auto = (
+            editable
+            and result is not None
+            and result.auto_interpretation in (Interpretation.POSITIVE, Interpretation.NEGATIVE)
+        )
         for widget in (
             self.positive_button,
             self.negative_button,
@@ -1055,6 +1185,7 @@ class TubeDetailPage(QWidget):
             self.submit_button,
         ):
             widget.setEnabled(editable)
+        self.accept_auto_button.setEnabled(can_accept_auto)
         hint = ""
         if signed:
             hint = self.tr("报告已签署锁定，禁止人工复核或修改；如需调整，请先在报告页取消签署。")
@@ -1066,9 +1197,14 @@ class TubeDetailPage(QWidget):
             hint = self.tr("当前角色没有复核权限，只有分析员可以复核")
         self.review_hint.setText(hint)
         self.review_hint.setVisible(bool(hint))
-        shown = self._pick if editable else None
-        if shown is None and result is not None:
-            shown = result.reviewed_interpretation
+        default_pick: Interpretation | None = None
+        if result is not None:
+            candidate = result.reviewed_interpretation or result.auto_interpretation
+            if candidate in (Interpretation.POSITIVE, Interpretation.NEGATIVE):
+                default_pick = candidate
+        if editable and self._pick is None and default_pick is not None:
+            self._pick = default_pick
+        shown = self._pick if editable else default_pick
         self.positive_button.setChecked(shown is Interpretation.POSITIVE)
         self.negative_button.setChecked(shown is Interpretation.NEGATIVE)
         if result is not None and result.reviewed_interpretation is not None:
@@ -1174,6 +1310,42 @@ class TubeDetailPage(QWidget):
         self.reviewed.emit(view.experiment_id)
         return True
 
+    def accept_auto_review(self) -> bool:
+        """无需复核：接受机器判读结果，不标记为人工判读且无需填写复核意见。
+
+        Returns:
+            成功写入时为 True。
+        """
+        view = self._view
+        if view is None:
+            return False
+        self._clear_error()
+        try:
+            outcome = self._services.reviews.accept_auto_result(
+                self._session,
+                view.experiment_id,
+                self._tube_no,
+            )
+        except AuthError as error:
+            self._fail(describe_auth_error(error))
+            return False
+        except ServiceError as error:
+            self._fail(describe_service_error(error))
+            return False
+        self.note.clear()
+        self._pick = None
+        self.reload()
+        if self._session is not None:
+            Toast.show_message(
+                self,
+                self.tr("已接受机器判读结果（无需复核）")
+                if outcome.remaining
+                else self.tr("全部待复核的试管已处理，实验可以签署"),
+                ToastKind.SUCCESS,
+            )
+        self.reviewed.emit(view.experiment_id)
+        return True
+
     def _fail(self, text: str) -> None:
         self.review_error.setText(text)
         self.review_error.setVisible(True)
@@ -1227,6 +1399,9 @@ class TubeDetailPage(QWidget):
         """按当前语言刷新全部文字。"""
         self.back_button.setText(self.tr("返回孔板"))
         self.compare_card.set_title(self.tr("翻转前后对比"))
+        self.row_video_card.set_title(self.tr("所属排位置与翻转视频"))
+        self.sequence_before_label.setText(self.tr("翻转前 3 帧"))
+        self.sequence_after_label.setText(self.tr("翻转后 3 帧"))
         self.mask_toggle.setText(self.tr("显示算法掩码"))
         self.sequence_caption.setText(self.tr("3帧序列：翻转前3帧、翻转后3帧"))
         for view in (self.before_view, self.after_view, *self.sequence_views):
@@ -1249,8 +1424,9 @@ class TubeDetailPage(QWidget):
         self.review_card.set_title(self.tr("人工复核"))
         self.positive_button.setText(self.tr("判为阳性"))
         self.negative_button.setText(self.tr("判为阴性"))
-        self.note_label.setText(self.tr("复核意见（必填）"))
+        self.note_label.setText(self.tr("复核意见（提交复核时必填）"))
         self.note.setPlaceholderText(self.tr("说明判定依据，会写入审计追踪"))
+        self.accept_auto_button.setText(self.tr("无需复核"))
         self.submit_button.setText(self.tr("提交复核"))
         self.source_card.set_title(self.tr("判读来源"))
         for label, text in zip(
@@ -1287,6 +1463,7 @@ class TubeDetailPage(QWidget):
         self._runner.cancel()
         self._runner.wait(2000)
         self._images = None
+        self.row_replay_player.unload()
         self.before_view.set_content(None)
         self.after_view.set_content(None)
         for frame_view in self.sequence_views:

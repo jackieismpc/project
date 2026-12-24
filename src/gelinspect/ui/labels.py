@@ -69,6 +69,7 @@ _AUDIT_ACTIONS: dict[AuditAction, str] = {
     AuditAction.REAGENT_ATTENTION_DISMISSED: str(QT_TRANSLATE_NOOP("AuditAction", "试剂提醒")),
     AuditAction.CONSUMABLE_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "耗材管理")),
     AuditAction.EXPERIMENT_CREATED: str(QT_TRANSLATE_NOOP("AuditAction", "新建实验")),
+    AuditAction.EXPERIMENT_EDITED: str(QT_TRANSLATE_NOOP("AuditAction", "编辑实验数据")),
     AuditAction.EXPERIMENT_STATE_CHANGED: str(QT_TRANSLATE_NOOP("AuditAction", "实验状态")),
     AuditAction.EXPERIMENT_QUERIED: str(QT_TRANSLATE_NOOP("AuditAction", "查询实验")),
     AuditAction.EXPERIMENT_VIEWED: str(QT_TRANSLATE_NOOP("AuditAction", "查看实验")),
