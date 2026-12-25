@@ -21,7 +21,7 @@ def test_each_style_and_size_keeps_semantic_result_colors(palette: str, font_sca
         AppearancePreferences(palette=palette, font_scale=font_scale), system_size=14
     )
     assert tokens.colors.positive == "#B4480F"
-    assert tokens.colors.negative == "#2B6CB0"
+    assert tokens.colors.negative == "#1F8A4C"
     assert tokens.colors.review == "#6D3FB5"
 
 

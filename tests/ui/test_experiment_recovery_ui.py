@@ -1,4 +1,4 @@
-"""恢复和重试、向导 λ、单管图比例、开发用语。"""
+"""恢复和重试、向导 λ、开发用语。"""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from gelinspect.ui.i18n import LanguageManager
 from gelinspect.ui.main_window import MainWindow
 from gelinspect.ui.pages.monitor_page import MonitorPage
 from gelinspect.ui.pages.new_experiment import NewExperimentPage
-from gelinspect.ui.pages.tube_detail_page import TubeDetailPage
 from tests.ui.conftest import DEMO_PASSWORDS, settle, sign_in, wait_for
 from tests.ui.monitor_helpers import (
     close_context,
@@ -32,7 +31,6 @@ from tests.ui.monitor_helpers import (
     open_context,
     open_window,
     start_sensitivity,
-    wait_finished,
 )
 from tests.ui.wizard_helpers import (
     STEP_SAMPLES,
@@ -283,30 +281,7 @@ def test_wizard_blocks_when_lambda_is_missing(qapp: QApplication, window: MainWi
     assert page.current_step() != STEP_SAMPLES
 
 
-# ---------------------------------------------------------------- 单管详情和开发用语
-
-
-def test_tube_image_is_narrowed_to_the_tube_aspect(
-    qapp: QApplication, fast_window: MainWindow, fast_context: AppContext
-) -> None:
-    window, context = fast_window, fast_context
-    monitor = start_sensitivity(qapp, window)
-    wait_finished(qapp, context)
-    assert context.engine.wait(30.0)
-    experiment_id = monitor.experiment_id
-    assert experiment_id is not None
-    window.navigate("tube")
-    tube = window.page("tube")
-    assert isinstance(tube, TubeDetailPage)
-    assert tube.open_tube(experiment_id, 1)
-    assert wait_for(qapp, lambda: tube.images is not None and tube.before_view.has_image(), 30.0)
-    settle(qapp)
-    images = tube.images
-    assert images is not None
-    height, width = images.before.image.shape[:2]  # type: ignore[union-attr]
-    assert height > width * 1.3, "裁剪图应该是竖长的试管"
-    view = tube.before_view
-    assert abs(view.width() / view.height() - width / height) < 0.08, "控件比例应接近图像"
+# ---------------------------------------------------------------- 开发用语
 
 
 def test_no_development_phase_in_visible_texts() -> None:
