@@ -234,3 +234,60 @@ def test_monitor_edit_data_persists_and_syncs_to_report(
     finally:
         monitor.shutdown()
         bridge.close()
+
+
+def test_start_failure_reason_classification_and_no_duplicate_toast(
+    qapp: QApplication, window: object
+) -> None:
+    from gelinspect.interfaces.device import DeviceConnectionError
+    from gelinspect.interfaces.video import VideoOpenError
+    from gelinspect.services.engine_run import EngineRun
+    from gelinspect.services.engine_types import AlertCode, AlertLevel, EngineAlert
+    from gelinspect.services.errors import ServiceError, ServiceErrorCode
+    from gelinspect.ui.main_window import MainWindow
+    from gelinspect.ui.widgets.toast import Toast
+    from tests.ui.conftest import sign_in
+
+    # 1. 启动失败原因细分，不再全部混成笼统的“请检查设备与磁盘空间”
+    assert (
+        EngineRun._start_failure_reason(
+            ServiceError("磁盘空间不足", ServiceErrorCode.DISK_SPACE_LOW)
+        )
+        == "磁盘可用空间不足（低于 100 MB），请先清理磁盘空间后重试"
+    )
+    assert (
+        EngineRun._start_failure_reason(VideoOpenError("camera busy"))
+        == "相机或视频源启动失败，请检查相机连接与运行模式配置后重试"
+    )
+    assert (
+        EngineRun._start_failure_reason(DeviceConnectionError("port closed"))
+        == "仪器设备连接或初始化失败，请检查设备状态后重试"
+    )
+
+    # 2. 在“新建实验”页触发 START_FAILED 时，不再弹出重复的全局 Toast
+    assert isinstance(window, MainWindow)
+    sign_in(qapp, window, "admin")
+    window.navigate("new")
+    settle(qapp)
+    for existing in window.findChildren(Toast):
+        existing.close()
+    settle(qapp)
+
+    alert = EngineAlert(
+        "EXP-TEST-001",
+        datetime.now(UTC),
+        AlertLevel.ERROR,
+        AlertCode.START_FAILED,
+        "启动失败",
+        reason="相机或视频源启动失败，请检查相机连接与运行模式配置后重试",
+    )
+    window._on_alert(alert)
+    settle(qapp)
+    assert not [t for t in window.findChildren(Toast) if t.isVisible()]
+
+    # 切到其他页面（如工作台）时，后台告警仍正常弹出全局 Toast
+    window.navigate("dashboard")
+    settle(qapp)
+    window._on_alert(alert)
+    settle(qapp)
+    assert any(t.isVisible() for t in window.findChildren(Toast))

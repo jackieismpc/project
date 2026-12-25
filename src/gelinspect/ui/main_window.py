@@ -26,6 +26,7 @@ from gelinspect.services.app_services import AppServices
 from gelinspect.services.appearance_service import AppearancePreferences
 from gelinspect.services.auth import AccountLockedError, AuthError, Session
 from gelinspect.services.engine_types import (
+    AlertCode,
     AlertLevel,
     EngineAlert,
     StateChanged,
@@ -869,6 +870,26 @@ class MainWindow(QMainWindow):
 
     def _on_alert(self, alert: EngineAlert) -> None:
         if self._screen is not Screen.SHELL:
+            return
+        # 当前页面已经有内联横幅展示该告警时，不再重复弹出全局 Toast。
+        current_page = self._pages.get(self._current_route)
+        if (
+            self._current_route == "new"
+            and isinstance(current_page, NewExperimentPage)
+            and (
+                alert.code in (AlertCode.START_FAILED, AlertCode.START_CANCELLED)
+                or (
+                    alert.level is AlertLevel.ERROR
+                    and current_page._created_id == alert.experiment_id
+                )
+            )
+        ):
+            return
+        if (
+            self._current_route == "monitor"
+            and isinstance(current_page, MonitorPage)
+            and current_page.experiment_id == alert.experiment_id
+        ):
             return
         kind = {
             "info": ToastKind.INFO,

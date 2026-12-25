@@ -94,9 +94,15 @@ from gelinspect.services.engine_workers import (
     AnalysisWorker,
     EventDispatcher,
 )
+from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.mask_archive import archive_masks
 from gelinspect.services.video.clock import Clock
-from gelinspect.services.video.errors import InsufficientFramesError, RecorderError, SnapshotError
+from gelinspect.services.video.errors import (
+    InsufficientFramesError,
+    RecorderError,
+    SnapshotError,
+    VideoPipelineError,
+)
 from gelinspect.services.video.events import VideoEvent, VideoEventCode, VideoEventLevel
 from gelinspect.services.video.media import (
     collect_algorithm_media,
@@ -637,7 +643,7 @@ class EngineRun:
                 AlertLevel.ERROR,
                 f"启动失败，试验仍为就绪：{exc}",
                 user=self._user,
-                reason=str(exc) if isinstance(exc, _StartBlockedError) else None,
+                reason=self._start_failure_reason(exc),
             )
             return False
         info = self._analyzer_info
@@ -690,7 +696,14 @@ class EngineRun:
                 )
             )
         self._check_cancelled()
-        self._analyzer_info = self._await(self._worker.load(self._deps.analyzer_config_path))
+        try:
+            self._analyzer_info = self._await(self._worker.load(self._deps.analyzer_config_path))
+        except _CancelledError:
+            raise
+        except Exception as exc:
+            raise _StartBlockedError(
+                "分析算法或模型加载失败，请检查算法配置与模型文件后重试"
+            ) from exc
         self._check_cancelled()
         self._owns_pipeline = not self._pipeline.is_running
         self._pipeline.add_event_listener(self._on_video_event)
@@ -703,6 +716,19 @@ class EngineRun:
         self._device.move_tray(TrayPosition.IN)
         self._tray_in = True
         self._check_cancelled()
+
+    @staticmethod
+    def _start_failure_reason(exc: Exception) -> str | None:
+        """把启动前异常归类为可安全展示给用户的脱敏原因，避免全部混为笼统报错。"""
+        if isinstance(exc, _StartBlockedError):
+            return str(exc)
+        if isinstance(exc, ServiceError) and exc.code is ServiceErrorCode.DISK_SPACE_LOW:
+            return "磁盘可用空间不足（低于 100 MB），请先清理磁盘空间后重试"
+        if isinstance(exc, (VideoError, VideoPipelineError)):
+            return "相机或视频源启动失败，请检查相机连接与运行模式配置后重试"
+        if isinstance(exc, DeviceError):
+            return "仪器设备连接或初始化失败，请检查设备状态后重试"
+        return None
 
     def _check_cancelled(self) -> None:
         if self._is_aborting():
