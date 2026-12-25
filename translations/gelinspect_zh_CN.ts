@@ -304,6 +304,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>编辑实验数据</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>实验状态</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2172,6 +2176,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>报告已签署锁定，请先在报告页取消签署后再编辑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验运行中不能编辑数据记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>软件重启过，调度已经丢失，这个实验不能恢复。第 {rows} 排已抓帧，可以重试分析（不翻转）；第 {unread} 排错过了读数时间，所以分析后实验仍只能停止。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2268,11 +2280,43 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{no} 号管样品名称不能为空</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{no} 号管稀释倍数必须是数字</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{no} 号管外加内毒素必须是数字</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已保存 {n} 管实验数据，报告已同步更新</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验数据未发生变化</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>返回实验记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>返回实时视频</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>保存</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5693,6 +5737,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{row} · 第 {hole} 孔（{no} 号管）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>本排暂无翻转视频</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>{human}（人工）</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5761,6 +5813,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>已接受机器判读结果（无需复核）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>所属排位置与翻转视频</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>翻转前 3 帧</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>翻转后 3 帧</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>判读过程</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5801,11 +5869,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>复核意见（必填）</source>
+        <source>复核意见（提交复核时必填）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>说明判定依据，会写入审计追踪</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>无需复核</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
