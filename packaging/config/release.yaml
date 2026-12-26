@@ -1,3 +1,5 @@
+# 默认模拟发行预设（SimDevice + SimVideoSource + MockAnalyzer，time_scale: 600）。
+# 真实设备/生产现场请使用 packaging/config/production.yaml 并确保 engine.time_scale 为 1。
 analysis:
   backend: simulation.mock_analyzer:MockAnalyzer
   config_path: simulation/analyzer.simulation.yaml

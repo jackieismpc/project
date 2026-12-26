@@ -2180,6 +2180,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>实验已停止，不能编辑数据记录</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>实验运行中不能编辑数据记录</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2277,6 +2281,22 @@
     </message>
     <message>
         <source>翻转录制中</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃未保存的编辑？</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>实验数据记录修改还没有保存，离开后会丢失。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>放弃并离开</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>留在本页</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2980,10 +3000,6 @@
     <message>
         <source>请返回检查 MVD 和内毒素限值。</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>现有试验未能放弃，无法返回修改试剂。</source>
-        <translation>现有试验未能放弃，无法返回修改试剂。</translation>
     </message>
     <message>
         <source>实验启动异常，请检查设备状态后重试</source>
@@ -4531,27 +4547,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>视频文件的完整路径</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>图片文件夹的完整路径</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>有 {count} 项设置不合法，没有保存。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>选择视频文件</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>视频文件 (*.mp4 *.avi *.mov *.mkv *.m4v);;所有文件 (*)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>选择图片文件夹</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4672,6 +4668,10 @@
     </message>
     <message>
         <source>只能选择有效的配置文件和已存在的数据目录。切换数据目录不会搬动或删除现有数据；原目录保留。实验运行中不能切换。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前视频源</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4808,18 +4808,6 @@
     </message>
     <message>
         <source>开启后每次导出都要设置密码，文件为 AES-256 加密的 ZIP。请用 7-Zip、Keka 等工具解压，系统自带的解压不支持这种加密。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>沿用配置文件</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>视频文件</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>图片文件夹</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5742,6 +5730,10 @@
     </message>
     <message>
         <source>本排暂无翻转视频</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>正在加载翻转视频…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -1,6 +1,6 @@
 # 待接入文档
 
-更新日期：2026-12-23。本文件是当前接入约定及外部输入的唯一登记；软件自身未完成任务和验证结果见[未完成任务](remaining-work.md)。旧阶段计划及已失效截图已移除，历史内容可从Git历史追溯。
+更新日期：2026-12-26。本文件是当前接入约定及外部输入的唯一登记；软件自身未完成任务和验证结果见[未完成任务](remaining-work.md)。旧阶段计划及已失效截图已移除，历史内容可从Git历史追溯。
 
 当前发行只有一种启动／构建路径。默认设备、视频、分析和试剂校验仍为用于流程联调的替代实现；固定结果可重复，但不证明真实检测结论、准确率或整机节拍。当前界面与报告按已批准方案不显示实现来源，因此这些边界必须在交付接入时核对。
 
@@ -10,9 +10,9 @@
 |---|---|---|
 | 设备控制 | `interfaces/device.py`；模板`infrastructure/device/adapter_template.py`；当前`simulation/sim_device.py` | 控制器型号、通信协议、动作／状态／故障码、急停与门禁、超时重试和恢复边界；真实机械翻转、温控与运动由硬件／下位团队负责 |
 | 工业相机 | `interfaces/video.py`；已实现海康威视 MVS 适配器 `infrastructure/video/hikvision_sdk.py` + `hikvision_source.py`（别名 `hikvision`，配置样例 `packaging/config/production.yaml`、`packaging/config/manual_test.yaml`）；默认替代实现仍为 `simulation/sim_video.py` | 现场真机（镜头／照明／序列号或 `auto`）、触发与曝光参数标定、成像坐标、分辨率、时钟同步；在目标 Windows 机验收断流、重连、掉帧、抓拍、录像与长时运行 |
-| 判读算法 | `interfaces/analysis.py`；已实现 ONNX Runtime YOLOv8-seg 推理后端 `infrastructure/analysis/yolo_onnx.py` + vendored `infrastructure/analysis/gel_inspection/`（配置样例 `packaging/config/production.yaml`、`packaging/config/analyzer.yolo_onnx.yaml`，配合 `post_flip_span` + `after_span_s` 获取 `t0`/`t2` 帧对）；通用 JSON 协议适配 `infrastructure/analysis/algorithm_json.py`；默认模拟 `simulation/mock_analyzer.py` | 目标部署机手动放置 `ckpt/gel-seg-v1.onnx`（Windows GPU 可选安装 `onnxruntime-gpu`），结合真机现场样本标定 `after_span_s` 窗口及特征阈值，并完成端到端准确率与节拍验收 |
+| 判读算法 | `interfaces/analysis.py`；已实现 ONNX Runtime YOLOv8-seg 推理后端 `infrastructure/analysis/yolo_onnx.py` + vendored `infrastructure/analysis/gel_inspection/`（`production.yaml` 与 `manual_test.yaml` 使用 `trigger_mode: "video_algorithm"`，将整段 MP4 传入 `YoloOnnxAnalyzer` → `video_splitter.py` 并在 `t0`/`t2` 执行亮帧选择，而非 `post_flip_span` 帧对抓拍）；通用 JSON 协议适配 `infrastructure/analysis/algorithm_json.py`；默认模拟 `simulation/mock_analyzer.py` | 目标部署机手动放置 `ckpt/gel-seg-v1.onnx`（Windows/Linux GPU 可选安装 `onnxruntime-gpu`），结合真机现场样本标定视频切帧与特征阈值，并完成端到端准确率与节拍验收 |
 | 试剂与政府接口 | `interfaces/traceability.py`；当前`simulation/reagents.py` | 正式编码规范、可信产品／备案数据、鉴权、网络接口、撤销／过期／不可用处理；在资料与授权到位前不声称已连接真实政府平台 |
-| 检测规程与报告 | `domain/templates.py`及报告服务 | 实际检测方法、管位、复试方式由使用人员确定；内置模板仅作起点，软件不按固定药典布局自动作整次实验合规判定。验收逐管结果、人工复核和报告字段 |
+| 检测规程与报告 | `domain/templates.py`及报告服务 | 实际检测方法、管位、复试方式由使用人员确定（v0.3.0 起已移除预置内置模板），软件不按固定药典布局自动作整次实验合规判定。验收逐管结果、人工复核和报告字段 |
 | 现场账号和数据 | 当前新数据目录按配置初始化，原数据目录保留账号 | 现场名单及权限、初始凭据交付／轮换、备份恢复、存储位置及保留期；最终清库／重建必须在交付窗口确认，不在本轮执行 |
 | 报告字体 | 中文SimSun，英文和数字Times New Roman；依赖目标系统 | 合法字体来源、简繁字形、PDF嵌入和打印表现。本机缺SimSun，不以回退字体测试替代目标字体验收 |
 | 发行与签名 | `scripts/build.py`及`.github/workflows/build.yml`，Nuitka目录发行 | Windows／macOS目标配置、正式证书、公证、安装和升级验收；字体、Qt、模型及依赖的分发条件与许可联系人需交付前落实 |
@@ -36,13 +36,13 @@
 
 针对算法端实际产出的 `result.json`（当前三帧格式，`t_pre` 可选、`t0` 与 `t2` 必需），`src/gelinspect/infrastructure/analysis/algorithm_json.py` 已提供 Pydantic 解析与契约转换器：
 
-- `prediction` 映射：`positive` → `OK + FULLY_GELLED`；`negative` → `OK + NOT_GELLED`；`review_required` 原样保留供人工复核。凝胶缺失（如 `orig_instance is None` 或 `t2_instance is None`）→ `GEL_MISSING`（缺失侧特征置 `None`），仍按 `prediction` 映射状态。
+- `prediction` 映射：`prediction` 字段严格为 `"positive"` 或 `"negative"`（`Literal["positive", "negative"]`），`review_required` 为独立布尔字段。`positive` → `FULLY_GELLED`；`negative` → `NOT_GELLED`；`review_required` 原样保留，决定是否进入人工复核。凝胶缺失（如 `orig_instance is None` 或 `t2_instance is None`）→ `GEL_MISSING`（缺失侧特征置 `None`），仍按 `prediction` 映射 `state`，当 `review_required=False` 时直接按映射规则判读，不强制待复核。
 - 掩码匹配：算法端 YOLO 独立检出的 `tube_inst` 与 `gel_inst` 序号不一定一致，适配器按空间包含率与 x 质心距离为每个凝胶掩码匹配对应的试管掩码。
 - 扩展特征保留：`fill_ratio_t0`、`height_norm_t2`、`curvature_t2`、`fill_score`、`height_score`、`flatness_score`、`x_center` 等写入 `GelFeatures.extra` 随结果入库和诊断包归档。
 
 ## 3. 检测方法与验收输入
 
-当前支持的试验类型为灵敏度复核、干扰试验、限度试验与半定量试验（已移除预置内置模板，且隐藏旧版“通用检测”类型，仅保留旧库反序列化兼容）。实际检测方法、管数与布局由使用人员通过模板管理或“空白配置运行”自行确定，软件不按固定药典布局自动作整次实验合规判定；软件保留逐管阳性／阴性和人工复核，部分凝固默认判为阳性，未检测到凝胶、质量异常或识别失败保留待复核等处理状态，不默认判阴性；人工复核后的结果在界面与报告中标注 `阳性（人工）` / `阴性（人工）`。
+当前支持的试验类型为灵敏度复核、干扰试验、限度试验与半定量试验（已移除预置内置模板，且隐藏旧版“通用检测”类型，仅保留旧库反序列化兼容）。实际检测方法、管数与布局由使用人员通过模板管理或“空白配置运行”自行确定，软件不按固定药典布局自动作整次实验合规判定；软件保留逐管阳性／阴性和人工复核，部分凝固默认判为阳性；状态属于 `_TRUSTED_STATUSES = {OK, GEL_MISSING, TUBE_NOT_FOUND}` 且 `state` 非空、未标记 `review_required` 时可直接按映射规则判读，而 `LOW_QUALITY`、`FAILED`、`review_required=True` 或 `state is None` 保留待复核，不默认判阴性；人工复核后的结果在界面与报告中标注 `阳性（人工）` / `阴性（人工）`。
 
 需甲方提供：各实验实际操作规程、浓度与平行数、对照和无效／待定条件、不连续阴阳系列处理、MVD／限值口径、异常恢复后是否允许重复翻转，以及数据保留与归档要求。已批准的软件权限、菜单和修订报告行为不再作为待决定问题。
 
@@ -92,13 +92,15 @@ class GelAnalyzer(Protocol):
 | `experiment_id` | `str` | 追溯用，算法无需理解 |
 | `row_index` | `int` | 排号 1–12，追溯用，算法无需理解 |
 | `tubes` | `list[TubeSlot]` | 本排**有样品**的管位，1–8 个。可能不满 8 支，也不保证按孔号排序 |
-| `frames_before` | `list[CapturedFrame]` | 翻转前的帧，至少 3 帧，按时间升序 |
-| `frames_after` | `list[CapturedFrame]` | 翻转后的帧，至少 3 帧，按时间升序 |
+| `frames_before` | `list[CapturedFrame]` | 翻转前的帧，默认帧对模式下至少 3 帧，按时间升序；`video_path` 模式下可为空列表 |
+| `frames_after` | `list[CapturedFrame]` | 翻转后的帧，默认帧对模式下至少 3 帧，按时间升序；`video_path` 模式下可为空列表 |
+| `video_path` | `Path \| None` | 整段排录像 MP4 路径（`video_algorithm` 模式下传入，由算法切帧） |
+| `output_dir` | `Path \| None` | 可选算法输出目录，用于保存切帧、掩码与 `result.json` |
 | `flip_angle_deg` | `float \| None` | 编码器读到的实际角度，用于校正坐标系。没有编码器时为 `None` |
 | `tube_spec` | `str \| None` | 管型，用于选择标定配置 |
 | `reagent_batch` | `str \| None` | 鲎试剂批号，用于选择标定配置 |
 
-`request.image_size` 返回 `(高, 宽)`，也就是掩码必须具有的形状。
+`request.image_size` 在有帧时返回 `(高, 宽)`，也就是掩码必须具有的形状；`video_path` 模式下帧列表为空时返回 `None`。
 
 ### `TubeSlot`
 
@@ -124,6 +126,8 @@ class GelAnalyzer(Protocol):
 | `analyzer_info` | `AnalyzerInfo` | 模型版本 `model_version`，阈值配置版本 `config_version`，都不能为空；可选 `thresholds`（`StateThresholds`：`not_gelled_max`、`fully_gelled_min`，0–1，前者小于后者），用于诊断与结果追溯，不要求在用户界面展示内部阈值 |
 | `elapsed_ms` | `float` | 算法自测耗时，单位毫秒 |
 | `tubes` | `list[TubeAnalysis]` | 与输入 `tubes` **一一对应**：不缺、不多、不重复。顺序不限 |
+| `output_dir` | `Path \| None` | 可选，算法实际写入产物（切帧、可视化、掩码）的目录 |
+| `result_json_path` | `Path \| None` | 可选，算法产出的 `result.json` 路径 |
 
 ### `TubeAnalysis`
 
@@ -137,17 +141,18 @@ class GelAnalyzer(Protocol):
 | `features` | `GelFeatures` | 特征，默认全空 |
 | `masks` | `TubeMasks \| None` | 掩码，用于证据存档 |
 | `message` | `str \| None` | 失败原因，会显示给复核人员 |
-| `score_terms` | `dict[str, ScoreTerm] \| None` | 可选。评分分项，键为 `delta_area_pct`、`delta_s`、`sigma_area`、`sigma_axial` 中的若干个，值为 `ScoreTerm(weight, normalized)`（都在 0–1，`normalized` 越大越凝固）。给出时必须给出 `score`，且各项 `weight × normalized` 之和与 `score` 相差不超过 0.001。软件记录这些值供诊断追溯，用户界面不展示内部指标 |
+| `review_required` | `bool` | 是否要求人工复核，默认 `False`；为 `True` 时软件强制进入待复核 |
+| `score_terms` | `dict[str, ScoreTerm] \| None` | 可选。评分分项，键为传统 `SCORE_FEATURES`（`delta_area_pct`、`delta_s`、`sigma_area`、`sigma_axial`）或 `ALGO_SCORE_FEATURES`（`fill_ratio_t0`、`height_norm_t2`、`curvature_t2`）中的若干个，值为 `ScoreTerm(weight, normalized)`（都在 0–1，`normalized` 越大越凝固）。给出时必须给出 `score`，且各项 `weight × normalized` 之和与 `score` 相差不超过 0.001。软件记录这些值供诊断追溯，用户界面不展示内部指标 |
 
 各状态的字段要求（构造对象时自动校验，不满足会抛 `pydantic.ValidationError`）：
 
 | `status` | 含义 | `state` | `score`、`confidence` | `masks` | `message` | 软件的处理 |
 |---|---|---|---|---|---|---|
-| `ok` | 分析成功 | **必填** | 可选 | **必填** | 可选 | 按映射规则判读 |
-| `gel_missing` | 翻转前或翻转后凝胶缺失 | 可选 | 可选 | 可选 | 可选 | 一律待复核（软件不采信 `state`） |
-| `low_quality` | 图像质量不足 | 可选，软件不采信 | 可选 | 可选 | **必填** | 待复核 |
-| `tube_not_found` | 未找到试管 | 必须为 `None` | 必须为 `None` | 必须为 `None` | **必填** | 待复核 |
-| `failed` | 该支分析失败 | 必须为 `None` | 必须为 `None` | 必须为 `None` | **必填** | 待复核 |
+| `ok` | 分析成功 | **必填** | 可选 | **必填** | 可选 | 未标记 `review_required` 时按映射规则判读 |
+| `gel_missing` | 翻转前或翻转后凝胶缺失 | 可选 | 可选 | 可选 | 可选 | 属于 `_TRUSTED_STATUSES`：`state` 非空且 `review_required=False` 时按映射规则直接判读；否则待复核 |
+| `low_quality` | 图像质量不足 | 可选，软件不采信 | 可选 | 可选 | **必填** | 一律待复核 |
+| `tube_not_found` | 未找到试管 | 可选 | 必须为 `None` | 必须为 `None` | **必填** | 属于 `_TRUSTED_STATUSES`：`state` 非空且 `review_required=False` 时按映射规则判读；否则待复核 |
+| `failed` | 该支分析失败 | 必须为 `None` | 必须为 `None` | 必须为 `None` | **必填** | 一律待复核 |
 
 ### `GelFeatures`
 
@@ -162,6 +167,7 @@ class GelAnalyzer(Protocol):
 | `delta_s` | `float \| None` | 轴向质心偏移 Δs，试管坐标系，单位待确认（见第 9 节） |
 | `sigma_area`、`sigma_axial` | `float \| None` | 时序标准差 σ_A、σ_s，≥0 |
 | `gel_missing_before`、`gel_missing_after` | `bool` | 凝胶是否缺失，默认 `False` |
+| `extra` | `dict[str, float \| int \| str \| bool \| None]` | 扩展特征字典（如 `fill_ratio_t0`、`height_norm_t2`、`curvature_t2`、`fill_score`、`height_score`、`flatness_score`、`x_center` 等） |
 
 **凝胶缺失规则：**
 
@@ -169,7 +175,7 @@ class GelAnalyzer(Protocol):
 - 缺失的一侧：`area_*`、`centroid_*`、`axial_*` 和 `masks.gel_*` 都必须为 `None`。
 - 任意一侧缺失：`delta_area_pct` 和 `delta_s` 都必须为 `None`。
 - `sigma_area`、`sigma_axial` 由算法决定是否给出。
-- 算法输出 `gel_missing` 时，软件适配器层统一将 `state` 置为 `None` 并转入待复核（不要求修改算法端本身，不默认判为阴性）。
+- `gel_missing` 在 `domain/interpretation.py` 中属于 `_TRUSTED_STATUSES`：若算法给出非空 `state` 且 `review_required=False`，软件直接按映射规则判读；若 `review_required=True` 或 `state is None`，则进入待复核（绝不因缺省而盲判阴性）。
 
 ### `TubeMasks`
 
@@ -204,8 +210,8 @@ class GelAnalyzer(Protocol):
 
 ## 6. 耗时和线程
 
-- **耗时**：8 支试管的一次 `analyze_row` 应 ≤2 秒。超时时软件记录告警，不中断流程，也不重试。
-- **线程**：软件在**同一条专用工作线程**上调用 `load`、`analyze_row` 和 `close`，并保证不并发。你不需要加锁。可以在内部使用线程池或 ONNX Runtime 的多线程。
+- **耗时**：默认模拟配置下 8 支试管的一次 `analyze_row` 应 ≤2 秒；`production.yaml` 与 `manual_test.yaml` 当前配置 `timeout_ms: 30000`（30 秒）。超时仅写入后台日志和审计记录（前端告警静默），不中断流程，也不重试。
+- **线程**：当前 `AnalysisWorker(max_workers=2)` 使用并行工作线程池，**`analyze_row()` 可能在多个工作线程上并发调用**，因此算法实现必须保证 `analyze_row()` 线程安全（例如避免共享可变推理状态或对非线程安全对象加锁）。`load()` 在任何 `analyze_row()` 之前调用；`close()` 在所有工作线程退出后只调用一次。
 - **禁止**：不要导入 PySide6 或操作界面；不要联网（软件离线运行，权重不能在运行时下载）；不要使用 `print`，日志请使用标准库 `logging`。
 - **确定性**：相同输入和相同配置应该得到相同结果，以保证结果可追溯。
 
@@ -408,7 +414,7 @@ class MinimalAnalyzer:
 | PLAN-5 | 算法方案说“三类指标”，权重却有 4 个（ω1–ω4） | 按 ΔA、Δs、σ_A、σ_s 四项 | 只影响 `GelFeatures` 的字段，需要同步修改接口 |
 | PLAN-8 | 输入是整排大图还是单管裁剪图？文档未写明 | 整排大图加管位信息，单管切分由算法完成 | 要在软件侧增加裁剪，并修改 `RowAnalysisRequest` |
 | PLAN-9 | Score 的方向是什么（越大越凝固，还是相反）？Δs 的单位是像素还是归一化？ | 软件只存储和展示，不用于计算。Score 按 0–1 校验 | Score 超出 0–1 时需要放宽校验 |
-| PLAN-10 | 凝胶缺失时如何判定？未凝固样本的 Δs 无法计算 | 软件侧 `gel_missing` 一律转待复核（不采信 `state`，不默认判阴性） | 无 |
+| PLAN-10 | 凝胶缺失时如何判定？未凝固样本的 Δs 无法计算 | `gel_missing` 属于 `_TRUSTED_STATUSES`：若 `state` 非空且 `review_required=False`，软件按映射规则直接判读；否则转待复核 | 无 |
 | A | 缺失一侧的面积和 ΔA 必须为 `None`，这是否可接受？算法方案只说缺失帧不参与 Δs 计算，而 ΔA 是主判据，算法内部可能仍然需要它 | 对外输出 `None`；算法内部可以照常使用 | 如需存档 ΔA，可放宽校验器 |
 | B | `position_in_row=1` 在图像的哪一侧？翻转后左右顺序是否变化？这取决于相机安装和翻转方向 | 暂定位置 1 在最左侧，翻转前后顺序不变 | 需要在标定配置中声明方向 |
 | C | 掩码按整张原图输出，4000×3000 下每排最多约 384 MB（8 支×4 个×12 MB）。是否要改成“裁剪框加局部掩码”？ | 按整图输出，软件收到后尽快压缩存档 | 修改 `TubeMasks`，契约测试同步调整 |

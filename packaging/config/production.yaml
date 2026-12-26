@@ -15,6 +15,7 @@ video:
   exposure_us: 5000          # 手动曝光时间（微秒），可在设置页直接调整
   snapshot:
     trigger_mode: "video_algorithm" # 视频算法自动检测翻转并抓取 t_pre/t0/t2
+    # 以下 settle_s / after_span_s / flip_detect 仅在 trigger_mode 为 device_time / auto_flip 时生效，video_algorithm 模式下忽略
     settle_s: 0.0            # 翻转刚结束即抓第 1 帧 (t0)
     after_span_s: 2.0        # 跨度 2 秒抓第 3 帧 (t2)，与 gel_inspection 一致
     wait_timeout_s: 15.0
