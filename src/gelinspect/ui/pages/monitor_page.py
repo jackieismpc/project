@@ -175,6 +175,7 @@ class MonitorPage(QWidget):
         self._dirty = False
         self._closed = False
         self._editing_data = False
+        self._edit_original_names: list[tuple[str, str]] = []
         self._signature: object = None
         self._replay_dialog: ReplayDialog | None = None
         self._angle: float | None = None
@@ -666,7 +667,7 @@ class MonitorPage(QWidget):
 
     def reload(self) -> None:
         """重新读取当前试验（复核后、状态变化后）。"""
-        if self._view is None:
+        if self._view is None or self._editing_data:
             return
         try:
             view = self._services.monitor.view(self._session, self._view.experiment_id)
@@ -815,6 +816,9 @@ class MonitorPage(QWidget):
     def _flush(self) -> None:
         """合并后的刷新：必要时先重读视图，再重绘孔板和表格。"""
         self._timer.stop()
+        if self._editing_data:
+            self._dirty = True
+            return
         if self._reload_pending:
             self._reload_pending = False
             self.reload_quiet()
@@ -957,8 +961,9 @@ class MonitorPage(QWidget):
             Permission.EXPERIMENT_CREATE
         )
         signed = view is not None and view.state is ExperimentState.SIGNED
+        stopped = view is not None and view.state is ExperimentState.STOPPED
         live = view is not None and view.live
-        can_edit = view is not None and can_edit_perm and not signed and not live
+        can_edit = view is not None and can_edit_perm and not signed and not stopped and not live
         if self._editing_data and not can_edit:
             self._set_editing_data(False)
         self.edit_data_button.setVisible(view is not None and not self._editing_data)
@@ -969,6 +974,8 @@ class MonitorPage(QWidget):
             self.edit_data_button.setToolTip(
                 self.tr("报告已签署锁定，请先在报告页取消签署后再编辑")
             )
+        elif stopped:
+            self.edit_data_button.setToolTip(self.tr("实验已停止，不能编辑数据记录"))
         elif live:
             self.edit_data_button.setToolTip(self.tr("实验运行中不能编辑数据记录"))
         else:
@@ -1264,17 +1271,52 @@ class MonitorPage(QWidget):
 
     def _set_editing_data(self, editing: bool) -> None:
         self._editing_data = editing
+        if not editing:
+            self._edit_original_names.clear()
         self.table.setVisible(not editing)
         self.edit_table.setVisible(editing)
         self._render_permissions()
 
+    def is_dirty(self) -> bool:
+        """是否有未保存的实验数据记录编辑。
+
+        Returns:
+            处于编辑模式时为 True。
+        """
+        return self._editing_data
+
+    def confirm_leave(self) -> bool:
+        """离开监控页前确认：正在编辑数据记录时询问是否放弃修改。
+
+        Returns:
+            可以离开时为 True。
+        """
+        if not self._editing_data:
+            return True
+        confirmed = ConfirmDialog.ask(
+            self,
+            self.tr("放弃未保存的编辑？"),
+            self.tr("实验数据记录修改还没有保存，离开后会丢失。"),
+            confirm_text=self.tr("放弃并离开"),
+            cancel_text=self.tr("留在本页"),
+            danger=True,
+        )
+        if confirmed:
+            self.cancel_edit_data()
+        return confirmed
+
     def start_edit_data(self) -> bool:
         """进入实验数据记录编辑模式。"""
         view = self._view
-        if view is None or view.live or view.state is ExperimentState.SIGNED:
+        if (
+            view is None
+            or view.live
+            or view.state in (ExperimentState.SIGNED, ExperimentState.STOPPED)
+        ):
             return False
         states = {t.tube_no: well_state(self._status.get(t.tube_no, t.status)) for t in view.tubes}
         rows: list[list[str]] = []
+        original_names: list[tuple[str, str]] = []
         for t in view.tubes:
             cell = StateCell(
                 states[t.tube_no],
@@ -1288,10 +1330,12 @@ class MonitorPage(QWidget):
                     else None
                 ),
             )
+            displayed_name = builtin_name_text(t.sample_name)
+            original_names.append((t.sample_name, displayed_name))
             rows.append(
                 [
                     str(t.tube_no),
-                    builtin_name_text(t.sample_name),
+                    displayed_name,
                     t.serial_no or "",
                     t.batch_no or "",
                     _plain(t.dilution_factor),
@@ -1299,6 +1343,7 @@ class MonitorPage(QWidget):
                     cell.label,
                 ]
             )
+        self._edit_original_names = original_names
         self.edit_table.set_rows(rows)
         header_h = max(36, self.edit_table.horizontalHeader().height())
         row_h = self.edit_table.verticalHeader().defaultSectionSize()
@@ -1315,9 +1360,15 @@ class MonitorPage(QWidget):
         view = self._view
         if view is None or not self._editing_data:
             return False
+        self.edit_table.commit_editor()
         updates: list[TubeAssignmentUpdate] = []
         for row_idx, tube in enumerate(view.tubes):
-            sample_name = self.edit_table.cell_text(row_idx, 1).strip()
+            edited_name = self.edit_table.cell_text(row_idx, 1).strip()
+            if row_idx < len(self._edit_original_names):
+                raw_name, displayed_name = self._edit_original_names[row_idx]
+                sample_name = raw_name if edited_name == displayed_name else edited_name
+            else:
+                sample_name = edited_name
             if not sample_name:
                 Toast.show_message(
                     self,
@@ -1413,6 +1464,9 @@ class MonitorPage(QWidget):
         except ServiceError as error:
             Toast.show_message(self, describe_service_error(error), ToastKind.WARNING)
             return False
+        except StorageBusyError:
+            Toast.show_message(self, describe_storage_busy(), ToastKind.WARNING)
+            return False
         self.stop_button.setEnabled(False)
         Toast.show_message(self, self.tr("已请求停止，正在收尾"), ToastKind.INFO)
         return True
@@ -1464,6 +1518,9 @@ class MonitorPage(QWidget):
             return False
         except ServiceError as error:
             Toast.show_message(self, describe_service_error(error), ToastKind.WARNING)
+            return False
+        except StorageBusyError:
+            Toast.show_message(self, describe_storage_busy(), ToastKind.WARNING)
             return False
         Toast.show_message(self, done, ToastKind.INFO)
         self._reload_pending = True
@@ -1618,6 +1675,7 @@ class MonitorPage(QWidget):
     def hideEvent(self, event: object) -> None:  # noqa: N802
         """监控页隐藏时暂停实时预览拷贝以节省 CPU。"""
         self._bridge.set_preview_enabled(False)
+        self.replay_player.unload()
         self.close_replay_dialog()
         super().hideEvent(event)  # type: ignore[arg-type]
 

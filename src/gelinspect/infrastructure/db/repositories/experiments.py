@@ -466,8 +466,18 @@ class SqlExperimentRepository(ExperimentRepository):
         with translate_lock_errors(), self._sessions() as session:
             if session.get(ExperimentRow, experiment_id) is None:
                 raise NotFoundError(f"试验不存在：{experiment_id}")
+            if not assignments:
+                return
+            tube_nos = [item.tube_no for item in assignments]
+            rows = session.scalars(
+                select(TubeAssignmentRow).where(
+                    TubeAssignmentRow.experiment_id == experiment_id,
+                    TubeAssignmentRow.tube_no.in_(tube_nos),
+                )
+            ).all()
+            by_tube = {row.tube_no: row for row in rows}
             for item in assignments:
-                row = session.get(TubeAssignmentRow, (experiment_id, item.tube_no))
+                row = by_tube.get(item.tube_no)
                 if row is None:
                     raise NotFoundError(f"试验 {experiment_id} 不存在管号 {item.tube_no}")
                 row.sample_name = item.sample.name

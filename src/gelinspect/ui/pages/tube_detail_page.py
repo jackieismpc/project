@@ -33,15 +33,18 @@ from gelinspect.domain.judgment import JudgmentBasis, Thresholds, read_judgment
 from gelinspect.domain.permissions import Permission
 from gelinspect.domain.plate import HOLES_PER_ROW, position_to_tube, row_label, tube_to_position
 from gelinspect.domain.state_machine import ExperimentState
+from gelinspect.interfaces.storage import StorageBusyError
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.errors import ServiceError
 from gelinspect.services.media_service import TubeImages
 from gelinspect.services.monitor_service import ExperimentView, TubeRow
+from gelinspect.services.replay import VideoClip
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.labels import (
     describe_auth_error,
     describe_service_error,
+    describe_storage_busy,
     role_label,
 )
 from gelinspect.ui.pages.judgment_guide import JudgmentGuideDialog
@@ -379,6 +382,8 @@ class TubeDetailPage(QWidget):
         self._tube_no = 0
         self._images: TubeImages | None = None
         self._runner = BackgroundRunner(self)
+        self._video_runner = BackgroundRunner(self)
+        self._video_gen = 0
         self._pick: Interpretation | None = None
         self._guide_dialog: JudgmentGuideDialog | None = None
 
@@ -701,6 +706,8 @@ class TubeDetailPage(QWidget):
             成功时为 True；试验或试管不存在、无权限时显示说明并返回 False。
         """
         self._runner.cancel()
+        self._video_gen += 1
+        self._video_runner.cancel()
         self._images = None
         self._view = None
         self._tube_no = 0
@@ -916,17 +923,51 @@ class TubeDetailPage(QWidget):
         self.row_position_strip.set_row_data(pos.row_index, row.tube_no, states, reviewed)
 
     def _load_row_video(self) -> None:
+        self._video_gen += 1
+        self._video_runner.cancel()
         view, row = self._view, self._row()
         if view is None or row is None:
             self.row_replay_player.show_message(self.tr("本排暂无翻转视频"))
             return
         pos = tube_to_position(row.tube_no)
-        try:
-            clip = self._services.media.open_clip(self._session, view.experiment_id, pos.row_index)
-        except (AuthError, ServiceError):
+        gen = self._video_gen
+        session = self._session
+        experiment_id = view.experiment_id
+        tube_no = row.tube_no
+        row_index = pos.row_index
+        self.row_replay_player.show_message(self.tr("正在加载翻转视频…"))
+
+        def _open() -> VideoClip | None:
+            if gen != self._video_gen:
+                return None
+            clip = self._services.media.open_clip(session, experiment_id, row_index)
+            if gen != self._video_gen:
+                clip.close()
+                return None
+            return clip
+
+        def _on_loaded(clip: VideoClip | None) -> None:
+            if clip is None:
+                return
+            if (
+                gen != self._video_gen
+                or tube_no != self._tube_no
+                or experiment_id != self.experiment_id
+            ):
+                clip.close()
+                return
+            self.row_replay_player.load(clip, autoplay=False)
+
+        def _on_failed(_error: Exception) -> None:
+            if (
+                gen != self._video_gen
+                or tube_no != self._tube_no
+                or experiment_id != self.experiment_id
+            ):
+                return
             self.row_replay_player.show_message(self.tr("本排暂无翻转视频"))
-            return
-        self.row_replay_player.load(clip, autoplay=False)
+
+        self._video_runner.submit(_open, _on_loaded, _on_failed)
 
     def _render_verdict(self, result: TubeResult | None) -> None:
         for tile, key, label, digits, unit in zip(
@@ -1294,6 +1335,9 @@ class TubeDetailPage(QWidget):
         except ServiceError as error:
             self._fail(describe_service_error(error))
             return False
+        except StorageBusyError:
+            self._fail(describe_storage_busy())
+            return False
         self.note.clear()
         self._pick = None
         self.positive_button.setChecked(False)
@@ -1331,6 +1375,9 @@ class TubeDetailPage(QWidget):
             return False
         except ServiceError as error:
             self._fail(describe_service_error(error))
+            return False
+        except StorageBusyError:
+            self._fail(describe_storage_busy())
             return False
         self.note.clear()
         self._pick = None
@@ -1458,10 +1505,20 @@ class TubeDetailPage(QWidget):
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()
 
+    def hideEvent(self, event: object) -> None:  # noqa: N802
+        """详情页隐藏时停止视频加载并释放回放句柄。"""
+        self._video_gen += 1
+        self._video_runner.cancel()
+        self.row_replay_player.unload()
+        super().hideEvent(event)  # type: ignore[arg-type]
+
     def shutdown(self) -> None:
-        """页面销毁前取消后台图像任务。"""
+        """页面销毁前取消后台图像和视频任务。"""
         self._runner.cancel()
+        self._video_gen += 1
+        self._video_runner.cancel()
         self._runner.wait(2000)
+        self._video_runner.wait(2000)
         self._images = None
         self.row_replay_player.unload()
         self.before_view.set_content(None)

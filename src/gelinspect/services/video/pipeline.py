@@ -284,6 +284,7 @@ class VideoPipeline:
             self._reap_capture_or_raise()
             self._finish_helper_shutdown_or_raise()
             self._snapshots.close()
+            self._info = None
             self._source = source
             self._config = config
             self._snapshots = SnapshotGrabber(self._buffer, config.data_dir, config.snapshot)
@@ -302,6 +303,7 @@ class VideoPipeline:
                 return self._info
             self._reap_capture_or_raise()
             self._finish_helper_shutdown_or_raise()
+            self._recorder.reset()
             self._buffer.clear()
             self._bus.start()
             self._quality.start()
@@ -348,6 +350,7 @@ class VideoPipeline:
             if capture is not None and not capture.stop(timeout):
                 self._warn_timeout("采集线程")
             self._running = False
+            self._info = None
             if capture is None or not capture.is_alive:
                 self._capture = None
             self._helpers_stopped = self._stop_helpers()

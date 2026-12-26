@@ -12,6 +12,7 @@ from typing import Any
 
 from PySide6.QtCore import (
     QEvent,
+    QLocale,
     QModelIndex,
     QPersistentModelIndex,
     QRectF,
@@ -152,6 +153,7 @@ class _Delegate(QStyledItemDelegate):
         edit.setAccessibleName(column.title)
         if column.kind == "number":
             validator = QDoubleValidator(0.0, 1.0e9, 6, edit)
+            validator.setLocale(QLocale.c())
             validator.setNotation(QDoubleValidator.Notation.StandardNotation)
             edit.setValidator(validator)
         return edit

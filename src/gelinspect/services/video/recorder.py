@@ -239,15 +239,20 @@ class SegmentRecorder:
         Returns:
             :class:`RecorderStats`。
         """
-        segment = self._segment
-        queued = len(segment.queue) if segment is not None else 0
         with self._lock:
+            segment = self._segment
+            if segment is not None:
+                with segment.cond:
+                    queued = len(segment.queue)
+                    dropped = segment.dropped
+            else:
+                queued = 0
+                dropped = 0
             return RecorderStats(
                 active=segment is not None,
                 queued_frames=queued,
                 segments_finished=self._segments_finished,
-                total_dropped_frames=self._total_dropped
-                + (segment.dropped if segment is not None else 0),
+                total_dropped_frames=self._total_dropped + dropped,
             )
 
     # ------------------------------------------------------------------ 开始与结束
@@ -366,6 +371,11 @@ class SegmentRecorder:
         if segment is not None:
             self._request_close(segment, reason)
 
+    def reset(self) -> None:
+        """清空上次运行遗留的待取走段列表（管线重启前调用）。"""
+        with self._lock:
+            self._finished.clear()
+
     def close(self, timeout_s: float) -> bool:
         """终止进行中的段并等待全部写盘线程退出（管线停止时调用）。
 
@@ -378,7 +388,13 @@ class SegmentRecorder:
         self.abort_segment("pipeline_stopped")
         with self._lock:
             segments = [s for s in (self._segment, *self._finished) if s is not None]
-        return all(s.done.wait(timeout_s) for s in segments)
+        deadline = self._clock.monotonic() + max(0.0, timeout_s)
+        all_done = True
+        for segment in segments:
+            remaining = max(0.0, deadline - self._clock.monotonic())
+            if not segment.done.wait(remaining):
+                all_done = False
+        return all_done
 
     def _request_close(self, segment: _Segment, reason: str | None) -> None:
         with segment.cond:

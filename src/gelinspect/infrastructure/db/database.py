@@ -282,6 +282,8 @@ class Database:
                 if uow.poisoned:
                     raise StorageError("工作单元内有写入失败，事务已回滚")
         except (SQLAlchemyError, sqlite3.Error) as error:
+            if is_lock_error(error):
+                raise StorageBusyError(f"数据库忙，请稍后重试：{error}") from error
             raise StorageError(f"工作单元提交失败：{error}") from error
         finally:
             if uow is not None:

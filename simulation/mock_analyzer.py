@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import math
 import time
-import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal
@@ -220,9 +219,10 @@ def _measure(
     if not side.any():
         raise _QualityError(TubeAnalysisStatus.TUBE_NOT_FOUND, "管位超出图像范围")
     side_vals = np.where(side, region, np.nan)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        background_rows = np.nanmedian(side_vals, axis=1)
+    has_valid = ~np.all(np.isnan(side_vals), axis=1)
+    background_rows = np.full(side_vals.shape[0], np.nan, dtype=np.float64)
+    if has_valid.any():
+        background_rows[has_valid] = np.nanmedian(side_vals[has_valid], axis=1)
     valid_rows = ~np.isnan(background_rows)
     level = float(np.median(background_rows[valid_rows])) if valid_rows.any() else 0.0
     if level < _DARK_LEVEL:

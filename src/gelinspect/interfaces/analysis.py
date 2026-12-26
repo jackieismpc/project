@@ -413,7 +413,8 @@ class RowAnalysisResult(ContractModel):
 class GelAnalyzer(Protocol):
     """算法入口。
 
-    软件在同一条专用工作线程上调用全部方法，并保证不并发，实现无需加锁。
+    ``load()`` 在任何 ``analyze_row()`` 之前完成；``analyze_row()`` 可能在多个工作线程上并发调用，
+    实现需保证推理调用的线程安全；``close()`` 在全部工作线程退出后调用一次。
     后端类必须能无参构造，构造时不得加载模型。
     """
 

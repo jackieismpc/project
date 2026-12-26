@@ -257,21 +257,28 @@ def _save_selected_frames(
 ) -> cv2.VideoCapture:
     """回卷视频并仅解码保存选定的关键帧索引，避免全片帧缓存进内存。"""
     max_idx = max(targets)
+    replaced = False
     if not cap.set(cv2.CAP_PROP_POS_FRAMES, 0):
         cap.release()
         cap = cv2.VideoCapture(str(open_path))
+        replaced = True
         if not cap.isOpened():
             raise ValueError(f"无法重新打开视频：{open_path}")
-    for idx in range(max_idx + 1):
-        if idx in targets:
-            ok, frame = cap.read()
-            if not ok or frame is None:
-                raise ValueError(f"无法读取切分帧索引：{idx}")
-            for frame_name in targets[idx]:
-                if not write_image(sample_dir / f"{frame_name}.jpg", frame):
-                    raise OSError(f"无法保存切分帧：{sample_dir / f'{frame_name}.jpg'}")
-        elif not cap.grab():
-            raise ValueError(f"无法定位切分帧索引：{idx}")
+    try:
+        for idx in range(max_idx + 1):
+            if idx in targets:
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    raise ValueError(f"无法读取切分帧索引：{idx}")
+                for frame_name in targets[idx]:
+                    if not write_image(sample_dir / f"{frame_name}.jpg", frame):
+                        raise OSError(f"无法保存切分帧：{sample_dir / f'{frame_name}.jpg'}")
+            elif not cap.grab():
+                raise ValueError(f"无法定位切分帧索引：{idx}")
+    except BaseException:
+        if replaced:
+            cap.release()
+        raise
     return cap
 
 

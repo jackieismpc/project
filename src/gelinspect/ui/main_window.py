@@ -567,9 +567,9 @@ class MainWindow(QMainWindow):
                 page.focus_batch(kind, batch_no)
 
     def _confirm_leave_current(self) -> bool:
-        """离开当前页面前的确认：向导、详情或设置页有未保存改动时先确认。"""
+        """离开当前页面前的确认：向导、详情、监控或设置页有未保存改动时先确认。"""
         page = self._pages.get(self._current_route)
-        if isinstance(page, NewExperimentPage | TubeDetailPage | SettingsPage):
+        if isinstance(page, MonitorPage | NewExperimentPage | TubeDetailPage | SettingsPage):
             return page.confirm_leave()
         return True
 

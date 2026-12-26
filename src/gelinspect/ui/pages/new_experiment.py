@@ -47,7 +47,7 @@ from gelinspect.interfaces.traceability import ReagentInput
 from gelinspect.services.app_services import AppServices
 from gelinspect.services.auth import AuthError, Session
 from gelinspect.services.engine_types import AlertCode, EngineAlert, StateChanged
-from gelinspect.services.errors import ServiceError
+from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.experiment_draft import ExperimentDraft, SampleRow
 from gelinspect.services.reagent_service import ReagentLockedError, ReagentScan
 from gelinspect.services.template_service import (
@@ -1992,7 +1992,17 @@ class NewExperimentPage(QWidget):
             return False
         try:
             self._services.experiments.abandon_experiment(self._session, created)
-        except (AuthError, ServiceError, StorageBusyError):
+        except ServiceError as exc:
+            if exc.code in (
+                ServiceErrorCode.EXPERIMENT_NOT_READY,
+                ServiceErrorCode.EXPERIMENT_NOT_FOUND,
+            ):
+                _log.info("试验 %s 已不在就绪状态 (%s)，直接清除本地记录", created, exc.code)
+                return True
+            _log.warning("放弃未启动的试验 %s 失败，它会保持就绪状态", created, exc_info=True)
+            self._created_id = created
+            return False
+        except (AuthError, StorageBusyError):
             _log.warning("放弃未启动的试验 %s 失败，它会保持就绪状态", created, exc_info=True)
             self._created_id = created
             return False
@@ -2053,15 +2063,13 @@ class NewExperimentPage(QWidget):
 
     def _on_locked_at_service(self, error: ReagentLockedError) -> None:
         """服务层复核发现试剂不合格（例如隔夜过期）：回到“校验试剂”并锁定。"""
-        if not self._discard_created():
-            self._set_confirm_error(lambda: self.tr("现有试验未能放弃，无法返回修改试剂。"))
-            self._render()
-            return
+        self._created_id = None
         for kind, scan in error.scans.items():
             if scan.valid:
                 continue
             self._scans[kind] = scan
             self._draft.reagent_codes.pop(kind, None)
+            self._draft.reagent_inputs.pop(kind, None)
             self.reagent_cards[kind].set_scan(scan)
         self._dismissed_lock_key = None
         self._go(STEP_REAGENTS)

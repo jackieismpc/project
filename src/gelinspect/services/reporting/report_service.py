@@ -752,6 +752,7 @@ class ReportService:
                 if (
                     current is None
                     or review_snapshot(current) != review_snapshot(experiment)
+                    or current.assignments != experiment.assignments
                     or current.mvd != experiment.mvd
                     or current.endotoxin_limit != experiment.endotoxin_limit
                 ):
@@ -1450,10 +1451,11 @@ class ReportService:
                 else:
                     packed.append((name, pdf_bytes))
                 exported += 1
-            except ServiceError as exc:
+            except (ServiceError, RuntimeError) as exc:
                 reason = (
                     "not_found"
-                    if exc.code is ServiceErrorCode.EXPERIMENT_NOT_FOUND
+                    if isinstance(exc, ServiceError)
+                    and exc.code is ServiceErrorCode.EXPERIMENT_NOT_FOUND
                     else "render_failed"
                 )
                 failures.append(ExportFailure(experiment_id, reason))

@@ -198,6 +198,7 @@ class AnalysisWorker:
         self._max_workers = max_workers
         self._cond = threading.Condition()
         self._jobs: deque[Callable[[], None]] = deque()
+        self._pending_loads: list[Future[AnalyzerInfo]] = []
         self._closing = False
         self._active_workers = 0
         self._threads: list[threading.Thread] = []
@@ -236,12 +237,20 @@ class AnalysisWorker:
         future: Future[AnalyzerInfo] = Future()
 
         def job() -> None:
+            with self._cond:
+                if future in self._pending_loads:
+                    self._pending_loads.remove(future)
+            if not future.set_running_or_notify_cancel():
+                return
             try:
                 future.set_result(self._analyzer.load(config_path))
             except Exception as exc:
                 future.set_exception(exc)
 
-        self._enqueue(job)
+        with self._cond:
+            self._pending_loads.append(future)
+            self._jobs.append(job)
+            self._cond.notify()
         return future
 
     def submit(
@@ -291,9 +300,13 @@ class AnalysisWorker:
         """
         with self._cond:
             self._jobs.clear()
+            pending_loads = list(self._pending_loads)
+            self._pending_loads.clear()
             self._closing = True
             self._cond.notify_all()
             threads = list(self._threads)
+        for future in pending_loads:
+            future.cancel()
         if not threads:
             return True
         deadline = None if timeout_s is None else (self._clock.monotonic() + max(0.0, timeout_s))

@@ -150,9 +150,16 @@ _VIDEO_CONDITIONS = frozenset(
 
 def _preserve_existing_reviews(result: TubeResult, existing: TubeResult | None) -> TubeResult:
     """替换算法字段时，完整保留已有人工复核字段与历史顺序。"""
-    if existing is None or (
-        existing.reviewed_interpretation is None and not existing.review_history
+    if existing is None:
+        return result
+    if (
+        existing.review_status is ReviewStatus.NOT_REQUIRED
+        and existing.reviewed_interpretation is None
     ):
+        if existing.review_history:
+            return replace(result, review_history=existing.review_history)
+        return result
+    if existing.reviewed_interpretation is None and not existing.review_history:
         return result
     latest = existing.review_history[-1] if existing.review_history else None
     return replace(
@@ -1159,10 +1166,16 @@ class EngineRun:
                 raise
             row_dir = self._next_row_output_dir(row.row_index)
             video_path = record.path
+            row_index = row.row_index
+            tubes = tuple(TubeSlot.from_tube_no(no) for no in row.tubes)
+            flip_angle_deg = row.flip_angle_deg
+            reagent_batch = self._lal_batch_no()
             self._worker.submit(
-                row.row_index,
+                row_index,
                 row.attempt,
-                lambda: self._build_video_request(row, video_path, row_dir),
+                lambda: self._build_video_request(
+                    row_index, tubes, video_path, row_dir, flip_angle_deg, reagent_batch
+                ),
             )
             if capture.restore_failure is not None:
                 self._fault(
@@ -1218,11 +1231,17 @@ class EngineRun:
             row.phase = RowPhase.READ_FAILED
             self._pending.discard(row.row_index)
             raise
-        before, after = snapshot.frames_before, snapshot.frames_after
+        before, after = tuple(snapshot.frames_before), tuple(snapshot.frames_after)
+        row_index = row.row_index
+        tubes = tuple(TubeSlot.from_tube_no(no) for no in row.tubes)
+        flip_angle_deg = row.flip_angle_deg
+        reagent_batch = self._lal_batch_no()
         self._worker.submit(
-            row.row_index,
+            row_index,
             row.attempt,
-            lambda: self._build_request(row, before, after),
+            lambda: self._build_request(
+                row_index, tubes, before, after, flip_angle_deg, reagent_batch
+            ),
         )
         if capture.restore_failure is not None:
             self._fault(
@@ -1245,38 +1264,49 @@ class EngineRun:
         base = experiment_dir(self._pipeline.data_dir, "images", self.experiment_id)
         return base / next_free_name(base, f"row_{row_index:02d}", "")
 
-    def _build_video_request(
-        self, row: _Row, video_path: Path, output_dir: Path
-    ) -> RowAnalysisRequest:
-        lal = next(
+    def _lal_batch_no(self) -> str | None:
+        return next(
             (r.batch_no for r in self._exp.reagents if r.kind is ReagentKind.LAL_REAGENT), None
         )
+
+    def _build_video_request(
+        self,
+        row_index: int,
+        tubes: Sequence[TubeSlot],
+        video_path: Path,
+        output_dir: Path,
+        flip_angle_deg: float | None,
+        reagent_batch: str | None,
+    ) -> RowAnalysisRequest:
         return RowAnalysisRequest(
             experiment_id=self.experiment_id,
-            row_index=row.row_index,
-            tubes=[TubeSlot.from_tube_no(no) for no in row.tubes],
+            row_index=row_index,
+            tubes=list(tubes),
             frames_before=[],
             frames_after=[],
             video_path=video_path,
             output_dir=output_dir,
-            flip_angle_deg=row.flip_angle_deg,
-            reagent_batch=lal,
+            flip_angle_deg=flip_angle_deg,
+            reagent_batch=reagent_batch,
         )
 
     def _build_request(
-        self, row: _Row, before: Sequence[CapturedFrame], after: Sequence[CapturedFrame]
+        self,
+        row_index: int,
+        tubes: Sequence[TubeSlot],
+        before: Sequence[CapturedFrame],
+        after: Sequence[CapturedFrame],
+        flip_angle_deg: float | None,
+        reagent_batch: str | None,
     ) -> RowAnalysisRequest:
-        lal = next(
-            (r.batch_no for r in self._exp.reagents if r.kind is ReagentKind.LAL_REAGENT), None
-        )
         return RowAnalysisRequest(
             experiment_id=self.experiment_id,
-            row_index=row.row_index,
-            tubes=[TubeSlot.from_tube_no(no) for no in row.tubes],
+            row_index=row_index,
+            tubes=list(tubes),
             frames_before=list(before),
             frames_after=list(after),
-            flip_angle_deg=row.flip_angle_deg,
-            reagent_batch=lal,
+            flip_angle_deg=flip_angle_deg,
+            reagent_batch=reagent_batch,
         )
 
     # ------------------------------------------------------------------ 分析结局
@@ -1322,6 +1352,7 @@ class EngineRun:
             return
         if self._exp.state is not ExperimentState.ANALYZING:
             # 异常期间不能写结果（领域规则），恢复后再处理，结果不会丢。
+            row.analysis_started_s = None
             self._deferred.append(outcome)
             return
         self._report_timeout(row, outcome.wall_s)
@@ -1867,6 +1898,11 @@ class EngineRun:
         files = list(row.files)
         video_path = row.video_path
         video_sha256 = row.video_sha256
+        row_index = row.row_index
+        tubes = tuple(TubeSlot.from_tube_no(no) for no in row.tubes)
+        flip_angle_deg = row.flip_angle_deg
+        reagent_batch = self._lal_batch_no()
+        row_dir = self._next_row_output_dir(row_index) if video_path is not None else None
 
         def build() -> RowAnalysisRequest:
             if video_path is not None:
@@ -1876,12 +1912,16 @@ class EngineRun:
                     raise SnapshotError(
                         f"原排录像 {video_path} 与入库的 SHA-256 不符，可能已被改动"
                     )
-                row_dir = self._next_row_output_dir(row.row_index)
-                return self._build_video_request(row, video_path, row_dir)
+                assert row_dir is not None
+                return self._build_video_request(
+                    row_index, tubes, video_path, row_dir, flip_angle_deg, reagent_batch
+                )
             before, after = load_saved_frames(files)
-            return self._build_request(row, before, after)
+            return self._build_request(
+                row_index, tubes, before, after, flip_angle_deg, reagent_batch
+            )
 
-        self._worker.submit(row.row_index, row.attempt, build)
+        self._worker.submit(row_index, row.attempt, build)
 
     # ------------------------------------------------------------------ 停止
 

@@ -1,11 +1,14 @@
 """ONNX Runtime 逐实例掩码生成。"""
 
+from __future__ import annotations
+
 import ast
 import ctypes
 from dataclasses import dataclass
 import os
 from pathlib import Path
 import sys
+import threading
 
 import cv2
 import numpy as np
@@ -258,6 +261,7 @@ class OnnxSessionBundle:
     output_names: list[str]
     names: dict[int, str]
     provider: str
+    lock: threading.Lock | None = None
 
 
 def load_onnx_session(
@@ -306,6 +310,7 @@ def load_onnx_session(
         output_names=output_names,
         names=names,
         provider=provider,
+        lock=threading.Lock() if provider == "CUDAExecutionProvider" else None,
     )
 
 
@@ -347,7 +352,11 @@ def run_predict(
         tensor = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)
         tensor = np.ascontiguousarray(tensor[None], dtype=np.float32) / 255.0
 
-        outputs = session.run(output_names[:2], {input_name: tensor})
+        if bundle.lock is not None:
+            with bundle.lock:
+                outputs = session.run(output_names[:2], {input_name: tensor})
+        else:
+            outputs = session.run(output_names[:2], {input_name: tensor})
         proto = outputs[1][0]
         detections = _decode_detections(outputs[0], proto, names, conf, nms_iou)
         if not len(detections):

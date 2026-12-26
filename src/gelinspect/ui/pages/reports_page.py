@@ -792,6 +792,9 @@ class ReportsPage(QWidget):
         except (AuthError, ServiceError) as error:
             self._fail(error)
             return
+        except StorageBusyError:
+            Toast.show_message(self, describe_storage_busy(), ToastKind.WARNING)
+            return
         finally:
             QApplication.restoreOverrideCursor()
         self._verification = (result, Path(record.path).name, True)
@@ -830,6 +833,9 @@ class ReportsPage(QWidget):
         except (AuthError, ServiceError) as error:
             self._fail(error)
             return 0
+        except StorageBusyError:
+            Toast.show_message(self, describe_storage_busy(), ToastKind.WARNING)
+            return 0
         finally:
             QApplication.restoreOverrideCursor()
         self._toast(self.tr("已发送到打印机（{pages} 页）").format(pages=pages), ToastKind.SUCCESS)
@@ -855,6 +861,9 @@ class ReportsPage(QWidget):
             )
         except (AuthError, ServiceError, OSError) as error:
             self._fail(error)
+            return
+        except StorageBusyError:
+            Toast.show_message(self, describe_storage_busy(), ToastKind.WARNING)
             return
         finally:
             QApplication.restoreOverrideCursor()

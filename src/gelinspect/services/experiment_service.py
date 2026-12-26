@@ -387,11 +387,25 @@ class ExperimentService:
             if request.incubation_minutes is not None
             else template.incubation_minutes
         )
+        if incubation_minutes is not None and not (
+            math.isfinite(incubation_minutes) and 0 < incubation_minutes <= 1440
+        ):
+            raise ServiceError(
+                "孵育时间必须是大于 0 且不超过 1440 的有效分钟数",
+                ServiceErrorCode.INVALID_INPUT,
+            )
         temperature_target_c = (
             request.temperature_target_c
             if request.temperature_target_c is not None
             else template.temperature_target_c
         )
+        if temperature_target_c is not None and not (
+            math.isfinite(temperature_target_c) and 0 < temperature_target_c <= 100
+        ):
+            raise ServiceError(
+                "目标温度必须是大于 0 且不超过 100 的有效摄氏温度",
+                ServiceErrorCode.INVALID_INPUT,
+            )
         snapshot = ExperimentTemplate(
             template_id=template.template_id,
             name=template.name,
@@ -647,92 +661,103 @@ class ExperimentService:
             实际发生变更的管数。
         """
         user = self._auth.authorize(session, Permission.EXPERIMENT_CREATE)
-        experiment = self._storage.experiments.get(experiment_id)
-        if experiment is None:
-            raise ServiceError(
-                f"试验不存在：{experiment_id}",
-                ServiceErrorCode.EXPERIMENT_NOT_FOUND,
-                id=experiment_id,
-            )
-        if experiment.state is ExperimentState.SIGNED:
-            raise ServiceError(
-                "报告已签署锁定，禁止编辑实验数据；如需修改请先取消签署",
-                ServiceErrorCode.EXPERIMENT_SIGNED,
-            )
-        by_tube = {item.tube_no: item for item in experiment.assignments}
-        changed: list[TubeAssignment] = []
-        changed_nos: list[int] = []
+        seen_tubes: set[int] = set()
         for item in updates:
-            existing = by_tube.get(item.tube_no)
-            if existing is None:
+            if item.tube_no in seen_tubes:
                 raise ServiceError(
-                    f"管号 {item.tube_no} 不属于本试验",
-                    ServiceErrorCode.TUBE_NOT_FOUND,
-                    tube=item.tube_no,
-                )
-            sample_name = item.sample_name.strip()
-            if not sample_name:
-                raise ServiceError(
-                    f"{item.tube_no} 号管样品名称不能为空",
-                    ServiceErrorCode.DRAFT_SAMPLE_NAME_REQUIRED,
-                    tube=item.tube_no,
-                )
-            serial_no = (item.serial_no or "").strip() or None
-            batch_no = (item.batch_no or "").strip() or None
-            dilution = item.dilution_factor
-            if dilution is not None and not (math.isfinite(dilution) and dilution > 0):
-                raise ServiceError(
-                    f"{item.tube_no} 号管稀释倍数必须是大于 0 的数字",
+                    f"管号 {item.tube_no} 重复提交",
                     ServiceErrorCode.INVALID_INPUT,
                     tube=item.tube_no,
                 )
-            spike = item.spiked_endotoxin
-            if spike is not None and not (math.isfinite(spike) and spike >= 0):
-                raise ServiceError(
-                    f"{item.tube_no} 号管外加内毒素必须是非负数字",
-                    ServiceErrorCode.INVALID_INPUT,
-                    tube=item.tube_no,
-                )
-            updated = TubeAssignment(
-                tube_no=existing.tube_no,
-                sample=Sample(
-                    sample_id=existing.sample.sample_id,
-                    name=sample_name,
-                    serial_no=serial_no,
-                    batch_no=batch_no,
-                ),
-                role=existing.role,
-                dilution_factor=dilution,
-                spiked_endotoxin=spike,
-            )
-            if updated != existing:
-                changed.append(updated)
-                changed_nos.append(existing.tube_no)
-        if not changed:
-            return 0
-        tubes_summary = ", ".join(str(n) for n in changed_nos[:12])
-        ellipsis = "…" if len(changed_nos) > 12 else ""
-        event = AuditEvent(
-            occurred_at=self._clock(),
-            actor=user.username,
-            actor_role=user.role,
-            action=AuditAction.EXPERIMENT_EDITED,
-            detail=f"编辑实验数据记录（共 {len(changed)} 管：{tubes_summary}{ellipsis}）",
-            experiment_id=experiment_id,
+            seen_tubes.add(item.tube_no)
+        blocked_states = frozenset(
+            {
+                ExperimentState.INCUBATING,
+                ExperimentState.READING,
+                ExperimentState.ANALYZING,
+                ExperimentState.STOPPED,
+            }
         )
         with self._storage.unit_of_work() as uow:
-            persisted = uow.experiments.get(experiment_id)
-            if persisted is None:
+            experiment = uow.experiments.get(experiment_id)
+            if experiment is None:
                 raise ServiceError(
                     f"试验不存在：{experiment_id}",
                     ServiceErrorCode.EXPERIMENT_NOT_FOUND,
                     id=experiment_id,
                 )
-            if persisted.state is ExperimentState.SIGNED:
+            if experiment.state is ExperimentState.SIGNED:
                 raise ServiceError(
                     "报告已签署锁定，禁止编辑实验数据；如需修改请先取消签署",
                     ServiceErrorCode.EXPERIMENT_SIGNED,
                 )
+            if experiment.state in blocked_states:
+                raise ServiceError(
+                    f"试验 {experiment_id} 当前状态为 {experiment.state.value}，禁止编辑管位数据",
+                    ServiceErrorCode.INVALID_INPUT,
+                    id=experiment_id,
+                )
+            by_tube = {item.tube_no: item for item in experiment.assignments}
+            changed: list[TubeAssignment] = []
+            changed_nos: list[int] = []
+            for item in updates:
+                existing = by_tube.get(item.tube_no)
+                if existing is None:
+                    raise ServiceError(
+                        f"管号 {item.tube_no} 不属于本试验",
+                        ServiceErrorCode.TUBE_NOT_FOUND,
+                        tube=item.tube_no,
+                    )
+                sample_name = item.sample_name.strip()
+                if not sample_name:
+                    raise ServiceError(
+                        f"{item.tube_no} 号管样品名称不能为空",
+                        ServiceErrorCode.DRAFT_SAMPLE_NAME_REQUIRED,
+                        tube=item.tube_no,
+                    )
+                serial_no = (item.serial_no or "").strip() or None
+                batch_no = (item.batch_no or "").strip() or None
+                dilution = item.dilution_factor
+                if dilution is not None and not (math.isfinite(dilution) and dilution > 0):
+                    raise ServiceError(
+                        f"{item.tube_no} 号管稀释倍数必须是大于 0 的数字",
+                        ServiceErrorCode.INVALID_INPUT,
+                        tube=item.tube_no,
+                    )
+                spike = item.spiked_endotoxin
+                if spike is not None and not (math.isfinite(spike) and spike >= 0):
+                    raise ServiceError(
+                        f"{item.tube_no} 号管外加内毒素必须是非负数字",
+                        ServiceErrorCode.INVALID_INPUT,
+                        tube=item.tube_no,
+                    )
+                updated = TubeAssignment(
+                    tube_no=existing.tube_no,
+                    sample=Sample(
+                        sample_id=existing.sample.sample_id,
+                        name=sample_name,
+                        serial_no=serial_no,
+                        batch_no=batch_no,
+                    ),
+                    role=existing.role,
+                    dilution_factor=dilution,
+                    spiked_endotoxin=spike,
+                )
+                if updated != existing:
+                    changed.append(updated)
+                    changed_nos.append(existing.tube_no)
+            if not changed:
+                return 0
+            tubes_summary = ", ".join(str(n) for n in changed_nos[:12])
+            ellipsis = "…" if len(changed_nos) > 12 else ""
+            event = AuditEvent(
+                occurred_at=self._clock(),
+                actor=user.username,
+                actor_role=user.role,
+                action=AuditAction.EXPERIMENT_EDITED,
+                detail=f"编辑实验数据记录（共 {len(changed)} 管：{tubes_summary}{ellipsis}）",
+                experiment_id=experiment_id,
+            )
             uow.experiments.update_assignments(experiment_id, changed)
             uow.audit.append(event)
         return len(changed)
