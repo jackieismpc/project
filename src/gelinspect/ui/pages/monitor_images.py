@@ -161,7 +161,8 @@ class ImagesTab(Card):
         self._stale.clear()
         self._session = session
         self._experiment_id = experiment_id
-        self.refresh()
+        if self.isVisible():
+            self.refresh()
 
     def mark_stale(self, row_index: int) -> None:
         """这一排有了新图（抓帧完成），下次刷新时重读。

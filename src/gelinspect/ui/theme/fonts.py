@@ -56,6 +56,14 @@ class FontReport:
 
 
 _report: FontReport | None = None
+_mono_cache: dict[tuple[int, bool], QFont] = {}
+_sans_cache: dict[tuple[int, int], QFont] = {}
+
+
+def _clear_font_caches() -> None:
+    """清空自绘字体对象缓存。"""
+    _mono_cache.clear()
+    _sans_cache.clear()
 
 
 def _pick_family(candidates: tuple[str, ...], available: set[str], default: str) -> str:
@@ -90,6 +98,8 @@ def load_fonts(tokens: Tokens | None = None, *, force: bool = False) -> FontRepo
     global _report
     if _report is not None and not force:
         return _report
+    if force:
+        _clear_font_caches()
     tokens = tokens or current_tokens()
     loaded: list[str] = []
     missing: list[str] = []
@@ -124,6 +134,10 @@ def mono_font(pixel_size: int, *, medium: bool = False) -> QFont:
     Returns:
         配置好的 ``QFont``。
     """
+    key = (pixel_size, medium)
+    cached = _mono_cache.get(key)
+    if cached is not None:
+        return QFont(cached)
     report = load_fonts()
     font = QFont(report.mono)
     font.setFamilies([report.mono, *current_tokens().type.sans[1:-1]])
@@ -131,7 +145,8 @@ def mono_font(pixel_size: int, *, medium: bool = False) -> QFont:
     # 字体族仍为 Noto Sans SC，启用等宽数字特性以保持数值列对齐。
     font.setFeature(QFont.Tag.fromString("tnum"), 1)
     font.setWeight(QFont.Weight.Medium if medium else QFont.Weight.Normal)
-    return font
+    _mono_cache[key] = font
+    return QFont(font)
 
 
 def sans_font(pixel_size: int, *, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
@@ -144,11 +159,16 @@ def sans_font(pixel_size: int, *, weight: QFont.Weight = QFont.Weight.Normal) ->
     Returns:
         配置好的 ``QFont``。
     """
+    key = (pixel_size, int(weight))
+    cached = _sans_cache.get(key)
+    if cached is not None:
+        return QFont(cached)
     report = load_fonts()
     font = QFont(report.sans)
     font.setPixelSize(pixel_size)
     font.setWeight(weight)
-    return font
+    _sans_cache[key] = font
+    return QFont(font)
 
 
 def apply_app_font(app: QGuiApplication, tokens: Tokens | None = None) -> FontReport:
@@ -162,6 +182,7 @@ def apply_app_font(app: QGuiApplication, tokens: Tokens | None = None) -> FontRe
         字体加载报告。
     """
     tokens = tokens or current_tokens()
+    _clear_font_caches()
     report = load_fonts(tokens)
     font = QFont(report.sans)
     screen = app.primaryScreen()

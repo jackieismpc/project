@@ -173,6 +173,7 @@ class MonitorPage(QWidget):
         self._selected_video_row: int | None = None
         self._reload_pending = False
         self._dirty = False
+        self._countdown_dirty = False
         self._closed = False
         self._editing_data = False
         self._edit_original_names: list[tuple[str, str]] = []
@@ -553,7 +554,6 @@ class MonitorPage(QWidget):
         """按当前试验刷新报告预览标签。"""
         view = self._view
         self.report_open.setEnabled(view is not None)
-        self._render_permissions()
         self.report_preview.set_context(
             self._session,
             view.experiment_id if view is not None else None,
@@ -720,10 +720,15 @@ class MonitorPage(QWidget):
             self._status[event.tube_no] = event.status
             self._request_flush()
 
+    def _request_countdown_flush(self) -> None:
+        self._countdown_dirty = True
+        if not self._timer.isActive():
+            self._timer.start()
+
     def _on_countdown(self, event: RowCountdown) -> None:
         if self._mine(event.experiment_id):
             self._rows[event.row_index] = (event.phase, event.remaining_s)
-            self._request_flush()
+            self._request_countdown_flush()
 
     def _on_state(self, event: StateChanged) -> None:
         if self._mine(event.experiment_id):
@@ -813,6 +818,16 @@ class MonitorPage(QWidget):
 
     # ------------------------------------------------------------------ 刷新
 
+    def _flush_countdowns(self, view: ExperimentView) -> None:
+        for index in range(1, ROW_COUNT + 1):
+            if index not in self._rows:
+                self.plate.set_countdown(index, "")
+                continue
+            phase, remaining = self._rows[index]
+            done = all((t.result is not None) for t in view.tubes if t.row_index == index)
+            text, active = countdown(phase, remaining, done=done)
+            self.plate.set_countdown(index, text, active=active)
+
     def _flush(self) -> None:
         """合并后的刷新：必要时先重读视图，再重绘孔板和表格。"""
         self._timer.stop()
@@ -823,8 +838,13 @@ class MonitorPage(QWidget):
             self._reload_pending = False
             self.reload_quiet()
         if not self._dirty and self._signature is not None:
+            if self._countdown_dirty and self._view is not None:
+                self._countdown_dirty = False
+                self.refresh_count += 1
+                self._flush_countdowns(self._view)
             return
         self._dirty = False
+        self._countdown_dirty = False
         view = self._view
         if view is None:
             return
@@ -844,14 +864,7 @@ class MonitorPage(QWidget):
                 in (Interpretation.POSITIVE, Interpretation.NEGATIVE)
             }
         )
-        for index in range(1, ROW_COUNT + 1):
-            if index not in self._rows:
-                self.plate.set_countdown(index, "")
-                continue
-            phase, remaining = self._rows[index]
-            done = all((t.result is not None) for t in view.tubes if t.row_index == index)
-            text, active = countdown(phase, remaining, done=done)
-            self.plate.set_countdown(index, text, active=active)
+        self._flush_countdowns(view)
         rows = [
             {
                 "tube": t.tube_no,
@@ -1646,6 +1659,8 @@ class MonitorPage(QWidget):
             self._render_video()
             self._dirty = True
             self._flush()
+        else:
+            self._render_permissions()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         """语言切换时刷新文字。

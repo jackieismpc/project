@@ -265,6 +265,7 @@ class GelInspector:
                 min_area_ratio=self.min_area_ratio,
                 device=self.device,
                 run_id=f"experiment_{index:03d}",
+                session_bundle=self.session_bundle,
             )
             result = inspector.run_video(video_path)
             results.append({"name": name, "video_path": str(video_path), **result})

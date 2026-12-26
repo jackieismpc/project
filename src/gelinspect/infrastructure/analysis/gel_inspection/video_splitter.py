@@ -101,7 +101,9 @@ def median_filter_1d(data, window):
         window += 1
     pad = window // 2
     padded = np.pad(data, (pad, pad), mode="edge")
-    return np.array([np.median(padded[i : i + window]) for i in range(len(data))], dtype=data.dtype)
+    return np.median(np.lib.stride_tricks.sliding_window_view(padded, window), axis=-1).astype(
+        data.dtype
+    )
 
 
 def _select_bright_frame_from_means(
@@ -205,31 +207,41 @@ def save_debug_curve(diffs, smoothed, segments, out_path: Path):
 def _stream_diff_curve(
     cap: cv2.VideoCapture, video_path: Path
 ) -> tuple[float, np.ndarray, np.ndarray, int]:
-    """流式计算中心 ROI 的光流帧差曲线与整帧平均亮度，仅在内存中保留相邻两帧 0.5x 灰度 ROI。"""
+    """流式计算中心 ROI 的光流帧差曲线与整帧平均亮度，仅在内存中保留相邻两帧低分辨率灰度 ROI。"""
     fps = cap.get(cv2.CAP_PROP_FPS)
     fps = fps if fps > 0 else 25.0
     diffs_list: list[float] = []
     brightness_list: list[float] = []
     previous: np.ndarray | None = None
     bounds: tuple[int, int, int, int] | None = None
+    roi_size: tuple[int, int] | None = None
     frame_count = 0
 
     while True:
         ok, frame = cap.read()
         if not ok or frame is None:
             break
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        brightness_list.append(float(gray.mean()))
-        if bounds is None:
-            height, width = gray.shape[:2]
-            bounds = (
-                int(height * ROI_CROP[0]),
-                int(height * ROI_CROP[1]),
-                int(width * ROI_CROP[2]),
-                int(width * ROI_CROP[3]),
-            )
+        height, width = frame.shape[:2]
+        if bounds is None or roi_size is None:
+            y1 = int(height * ROI_CROP[0])
+            y2 = int(height * ROI_CROP[1])
+            x1 = int(width * ROI_CROP[2])
+            x2 = int(width * ROI_CROP[3])
+            bounds = (y1, y2, x1, x2)
+            roi_w = max(1, x2 - x1)
+            roi_h = max(1, y2 - y1)
+            scale = min(0.5, 320.0 / roi_w)
+            roi_size = (max(1, int(round(roi_w * scale))), max(1, int(round(roi_h * scale))))
         y1, y2, x1, x2 = bounds
-        current = cv2.resize(gray[y1:y2, x1:x2], None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        if width >= 640:
+            gray_small = cv2.cvtColor(frame[::4, ::4], cv2.COLOR_BGR2GRAY)
+            brightness_list.append(float(gray_small.mean()))
+            roi_small = cv2.resize(frame[y1:y2, x1:x2], roi_size, interpolation=cv2.INTER_AREA)
+            current = cv2.cvtColor(roi_small, cv2.COLOR_BGR2GRAY)
+        else:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            brightness_list.append(float(gray.mean()))
+            current = cv2.resize(gray[y1:y2, x1:x2], roi_size, interpolation=cv2.INTER_AREA)
         if previous is None:
             diffs_list.append(0.0)
         else:

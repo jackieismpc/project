@@ -201,7 +201,7 @@ class _Reader:
         except OSError:
             self.warn(ImageWarning.FILE_MISSING)
             return None
-        if hashlib.sha256(data.tobytes()).hexdigest() != item.sha256:
+        if hashlib.sha256(data.data).hexdigest() != item.sha256:
             self.warn(ImageWarning.HASH_MISMATCH)
         return self._decode(data, flags)
 
@@ -530,6 +530,12 @@ class MediaService:
             raise
         raw = latest_raw_images(files)
         reader = _Reader()
+        image_cache: dict[str, Image | None] = {}
+
+        def read_color_cached(item: MediaFile) -> Image | None:
+            if item.file_id not in image_cache:
+                image_cache[item.file_id] = reader.read(item, cv2.IMREAD_COLOR)
+            return image_cache[item.file_id]
 
         # 优先使用后端算法直接裁剪好的单管图（t_pre / t2），
         # 前端只读盘展示与复制 3 帧过渡。
@@ -572,7 +578,7 @@ class MediaService:
                 sides[phase_name] = None
                 boxes[phase_name] = None
                 continue
-            image = reader.read(frames[-1], cv2.IMREAD_COLOR)
+            image = read_color_cached(frames[-1])
             if image is None:
                 sides[phase_name] = None
                 boxes[phase_name] = None
@@ -596,7 +602,7 @@ class MediaService:
         after_initial: TubeSideImage | None = None
         if len(raw["after"]) >= 2:
             t0_item = raw["after"][0]
-            t0_image = reader.read(t0_item, cv2.IMREAD_COLOR)
+            t0_image = read_color_cached(t0_item)
             if t0_image is not None:
                 tube_t0_mask = mask_of("tube", "before")
                 gel_t0_mask = mask_of("gel", "before")
@@ -623,7 +629,7 @@ class MediaService:
                 continue
             box = seq_box
             for item in raw[phase_name]:
-                frame = reader.read(item, cv2.IMREAD_COLOR)
+                frame = read_color_cached(item)
                 if frame is not None:
                     thumb, _, _ = _crop(frame, box, SEQUENCE_LONG_SIDE)
                     sequences[phase_name].append(thumb)

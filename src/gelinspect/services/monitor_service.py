@@ -599,7 +599,7 @@ class MonitorService:
             experiment_id=experiment.experiment_id,
             action=AuditAction.EXPERIMENT_STATE_CHANGED,
         )
-        page = self._storage.audit.query(query, PageRequest(limit=1000))
+        page = self._storage.audit.query(query, PageRequest(limit=50))
         times = [
             r.event.occurred_at for r in page.items if r.event.detail.startswith(_STARTED_MARK)
         ]

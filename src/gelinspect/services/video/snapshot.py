@@ -132,7 +132,7 @@ def load_saved_frames(
             data = np.fromfile(item.path, dtype=np.uint8)
         except OSError as exc:
             raise SnapshotError(f"无法读取原图 {item.path}：{exc}") from exc
-        if hashlib.sha256(data.tobytes()).hexdigest() != item.sha256:
+        if hashlib.sha256(data.data).hexdigest() != item.sha256:
             raise SnapshotError(f"原图 {item.path} 与入库的 SHA-256 不符，可能已被改动")
         decoded = cv2.imdecode(data, cv2.IMREAD_COLOR)
         if decoded is None:

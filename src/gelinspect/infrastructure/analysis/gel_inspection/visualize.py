@@ -48,11 +48,18 @@ def _draw_tube_label(image, mask, label, color):
 
 
 def _draw(img, mask, color, label=None):
-    overlay = img.copy()
-    overlay[mask > 0] = color
-    img = cv2.addWeighted(overlay, _ALPHA, img, 1 - _ALPHA, 0)
+    mask_bool = mask > 0
+    ys, xs = np.nonzero(mask_bool)
+    if len(xs):
+        y1, y2 = int(ys.min()), int(ys.max()) + 1
+        x1, x2 = int(xs.min()), int(xs.max()) + 1
+        roi = img[y1:y2, x1:x2]
+        roi_mask = mask_bool[y1:y2, x1:x2]
+        overlay = roi.copy()
+        overlay[roi_mask] = color
+        cv2.addWeighted(overlay, _ALPHA, roi, 1 - _ALPHA, 0, dst=roi)
     contours, _ = cv2.findContours(
-        (mask * 255).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        (mask_bool * 255).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
     )
     cv2.drawContours(img, contours, -1, color, 2)
     if contours and label:

@@ -29,6 +29,7 @@ from gelinspect.infrastructure.analysis.algorithm_json import (
     LetterboxTransform,
     SampleTubeCorrespondence,
     TubeCorrespondenceEntry,
+    _load_phase_tube_masks,
     convert_instance_to_tube_analysis,
     match_instances_to_tubes,
     read_binary_mask,
@@ -560,6 +561,11 @@ class YoloOnnxAnalyzer:
         effective_pair_mode: str | None = (
             "gel_inspection" if request.video_path is not None else cfg.frame_pair_mode
         )
+        cached_tubes_before: list[Uint8Array] | None = None
+        cached_tubes_after: list[Uint8Array] | None = None
+        if image_result is not None:
+            cached_tubes_before = _load_phase_tube_masks(run_dir, image_result.stem, "t0")
+            cached_tubes_after = _load_phase_tube_masks(run_dir, image_result.stem, "t2")
         tubes_out: list[TubeAnalysis] = []
         for slot in request.tubes:
             tube, inst, algo_pos = slot_map.get(slot.tube_no, (None, None, None))
@@ -601,6 +607,8 @@ class YoloOnnxAnalyzer:
                     run_dir=run_dir,
                     image_result=image_result,
                     target_shape=target_shape,
+                    cached_tubes_before=cached_tubes_before,
+                    cached_tubes_after=cached_tubes_after,
                     result_json_path=result_json_str,
                     correspondence_status=corr_status,
                     crop_paths=tube.crop_paths if tube is not None else None,

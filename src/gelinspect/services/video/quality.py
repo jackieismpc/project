@@ -246,7 +246,7 @@ class QualityMonitor:
         previous = self._previous
         self._previous = gray
         if previous is not None and previous.shape == gray.shape:
-            diff = float(np.abs(gray.astype(np.int16) - previous.astype(np.int16)).mean())
+            diff = float(cv2.absdiff(gray, previous).mean())
             self._frozen_count = (
                 self._frozen_count + 1 if diff <= self._config.frozen_diff_max else 0
             )

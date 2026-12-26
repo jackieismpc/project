@@ -233,19 +233,33 @@ def _restore_masks(proto, coefficients, boxes, original_shape):
     pad_height = (mask_height - round(height * gain)) / 2
     left, top = round(pad_width - 0.1), round(pad_height - 0.1)
     right, bottom = left + round(width * gain), top + round(height * gain)
-    masks = []
-    x_coords = np.arange(width)[None, :]
-    y_coords = np.arange(height)[:, None]
+    crop_w = max(1, right - left)
+    crop_h = max(1, bottom - top)
+    scale_x = crop_w / max(1, width)
+    scale_y = crop_h / max(1, height)
 
+    masks = []
     for mask_logits, (x1, y1, x2, y2) in zip(logits, boxes):
+        mask = np.zeros((height, width), dtype=np.uint8)
+        ix1 = max(0, min(width, int(np.ceil(x1))))
+        iy1 = max(0, min(height, int(np.ceil(y1))))
+        ix2 = max(0, min(width, int(np.ceil(x2))))
+        iy2 = max(0, min(height, int(np.ceil(y2))))
+        if ix2 <= ix1 or iy2 <= iy1:
+            masks.append(mask)
+            continue
+
+        px1 = max(left, min(right - 1, int(np.floor(left + ix1 * scale_x))))
+        py1 = max(top, min(bottom - 1, int(np.floor(top + iy1 * scale_y))))
+        px2 = max(px1 + 1, min(right, int(np.ceil(left + ix2 * scale_x))))
+        py2 = max(py1 + 1, min(bottom, int(np.ceil(top + iy2 * scale_y))))
         scaled = cv2.resize(
-            mask_logits[top:bottom, left:right],
-            (width, height),
+            mask_logits[py1:py2, px1:px2],
+            (ix2 - ix1, iy2 - iy1),
             interpolation=cv2.INTER_LINEAR,
         )
-        mask = scaled > 0
-        mask &= (x_coords >= x1) & (x_coords < x2) & (y_coords >= y1) & (y_coords < y2)
-        masks.append(mask.astype(np.uint8))
+        mask[iy1:iy2, ix1:ix2] = (scaled > 0).astype(np.uint8)
+        masks.append(mask)
 
     return np.stack(masks)
 

@@ -74,11 +74,17 @@ def preprocess_roi_gray(image: Uint8Array, cfg: FlipDetectConfig) -> Uint8Array:
     x2 = max(x1 + 1, min(w, int(w * x_max)))
     roi = image[y1:y2, x1:x2]
 
-    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) if roi.ndim == 3 else roi
-    roi_h, roi_w = gray.shape[:2]
-    if roi_w > cfg.analysis_width:
+    roi_h, roi_w = roi.shape[:2]
+    if roi.ndim == 3 and roi_w > cfg.analysis_width * 2:
         target_h = max(1, round(roi_h * (cfg.analysis_width / roi_w)))
-        gray = cv2.resize(gray, (cfg.analysis_width, target_h), interpolation=cv2.INTER_AREA)
+        roi_small = cv2.resize(roi, (cfg.analysis_width, target_h), interpolation=cv2.INTER_AREA)
+        gray = cv2.cvtColor(roi_small, cv2.COLOR_BGR2GRAY)
+    else:
+        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) if roi.ndim == 3 else roi
+        roi_h, roi_w = gray.shape[:2]
+        if roi_w > cfg.analysis_width:
+            target_h = max(1, round(roi_h * (cfg.analysis_width / roi_w)))
+            gray = cv2.resize(gray, (cfg.analysis_width, target_h), interpolation=cv2.INTER_AREA)
 
     if cfg.spatial_median_ksize >= 3:
         gray = cv2.medianBlur(gray, cfg.spatial_median_ksize)
@@ -87,8 +93,7 @@ def preprocess_roi_gray(image: Uint8Array, cfg: FlipDetectConfig) -> Uint8Array:
 
 def frame_abs_diff(prev_gray: Uint8Array, curr_gray: Uint8Array) -> float:
     """计算两帧预处理灰度图之间的平均绝对像素差。"""
-    diff = np.abs(curr_gray.astype(np.float32) - prev_gray.astype(np.float32))
-    return float(diff.mean())
+    return float(cv2.absdiff(curr_gray, prev_gray).mean())
 
 
 def median_filter_1d(data: Float32Array, window: int) -> Float32Array:

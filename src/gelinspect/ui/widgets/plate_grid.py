@@ -27,7 +27,6 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 from gelinspect.domain.plate import (
     HOLES_PER_ROW,
     ROW_COUNT,
-    TUBE_COUNT,
     position_to_tube,
     row_label,
     tube_to_position,
@@ -152,6 +151,7 @@ class PlateGrid(QWidget):
         self._pending_machine_states: dict[int, WellState] = {}
         self._selected: set[int] = set()
         self._countdowns: dict[int, tuple[str, bool]] = {}
+        self._countdown_font_cache: dict[tuple[str, bool, int], tuple[QFont, str]] = {}
         self._current = 1
         self._hover: int | None = None
         self._pressed: int | None = None
@@ -658,12 +658,33 @@ class PlateGrid(QWidget):
             )
         )
 
+    def _countdown_layout(self, text: str, active: bool, width: float) -> tuple[QFont, str]:
+        col_key = int(width)
+        key = (text, active, col_key)
+        cached = self._countdown_font_cache.get(key)
+        if cached is not None:
+            return cached
+        font = _fit_mono_font(text, active, max(0.0, width - 2))
+        elided = QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, col_key)
+        result = (font, elided)
+        if len(self._countdown_font_cache) > 128:
+            self._countdown_font_cache.clear()
+        self._countdown_font_cache[key] = result
+        return result
+
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
-        """语言切换时刷新无障碍文字。
+        """语言、字体或样式切换时刷新无障碍文字与倒计时字体缓存。
 
         Args:
             event: 事件。
         """
+        if event.type() in {
+            QEvent.Type.LanguageChange,
+            QEvent.Type.FontChange,
+            QEvent.Type.ApplicationFontChange,
+            QEvent.Type.StyleChange,
+        }:
+            self._countdown_font_cache.clear()
         if event.type() == QEvent.Type.LanguageChange:
             self._update_accessible()
         super().changeEvent(event)
@@ -681,7 +702,7 @@ class PlateGrid(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        col_w, d, _, _ = self._metrics()
+        col_w, d, stride, top = self._metrics()
         label_font = mono_font(12, medium=True)
         countdown_top = _LABEL_H + 6 if self._show_labels else 0
         for row in range(1, ROW_COUNT + 1):
@@ -692,10 +713,9 @@ class PlateGrid(QWidget):
                 p.drawText(cell, int(Qt.AlignmentFlag.AlignCenter), row_label(row))
             if self._show_countdown and row in self._countdowns:
                 text, active = self._countdowns[row]
-                p.setFont(_fit_mono_font(text, active, col_w - 2))
+                font, elided = self._countdown_layout(text, active, col_w)
+                p.setFont(font)
                 p.setPen(QColor(c.primary if active else c.ink_muted))
-                fm = QFontMetrics(p.font())
-                elided = fm.elidedText(text, Qt.TextElideMode.ElideRight, int(col_w))
                 p.drawText(
                     QRectF((row - 1) * col_w, countdown_top, col_w, _LABEL_H),
                     int(Qt.AlignmentFlag.AlignCenter),
@@ -703,26 +723,37 @@ class PlateGrid(QWidget):
                 )
         num_font = mono_font(max(10, min(15, round(d * 0.32))))
         selectable = self._mode is PlateMode.SELECT
-        for tube_no in range(1, TUBE_COUNT + 1):
-            paint_well(
-                p,
-                self.well_rect(tube_no),
-                self.state(tube_no),
-                tokens,
-                text=str(tube_no),
-                font=num_font,
-                selected=selectable and tube_no in self._selected,
-                selectable=selectable,
-                hovered=tube_no == self._hover,
-                manual=tube_no in self._reviewed,
-            )
+        x_offset = (col_w - d) / 2
+        for row in range(1, ROW_COUNT + 1):
+            x = (row - 1) * col_w + x_offset
+            for hole in range(1, HOLES_PER_ROW + 1):
+                tube_no = position_to_tube(row, hole)
+                y = top + (hole - 1) * stride
+                paint_well(
+                    p,
+                    QRectF(x, y, d, d),
+                    self.state(tube_no),
+                    tokens,
+                    text=str(tube_no),
+                    font=num_font,
+                    selected=selectable and tube_no in self._selected,
+                    selectable=selectable,
+                    hovered=tube_no == self._hover,
+                    manual=tube_no in self._reviewed,
+                )
         if self._active_row is not None:
-            col_w, _, _, _ = self._metrics()
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(c.success), 2.0))
             p.drawRect(QRectF((self._active_row - 1) * col_w + 1, 1, col_w - 2, self.height() - 2))
         if self.hasFocus() and self._kb_focus:
-            paint_focus_ring(p, self.well_rect(self._current), tokens)
+            pos = tube_to_position(self._current)
+            focus_rect = QRectF(
+                (pos.row_index - 1) * col_w + x_offset,
+                top + (pos.hole_index - 1) * stride,
+                d,
+                d,
+            )
+            paint_focus_ring(p, focus_rect, tokens)
         p.end()
 
 

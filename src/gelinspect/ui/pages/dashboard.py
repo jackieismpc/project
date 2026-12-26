@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal, Slot
@@ -28,7 +29,13 @@ from gelinspect.services.dashboard_service import (
     AttentionKind,
     RecentResult,
 )
-from gelinspect.services.engine_types import RowPhase, TemperatureChanged
+from gelinspect.services.engine_types import (
+    RowCountdown,
+    RowPhase,
+    TemperatureChanged,
+    WellStatus,
+    WellUpdated,
+)
 from gelinspect.services.instrument_monitor import InstrumentStatus
 from gelinspect.services.monitor_service import ExperimentView
 from gelinspect.ui.labels import (
@@ -54,6 +61,8 @@ MAX_POINTS = 120
 """曲线最多保留的采样点数。"""
 RUNNING_REFRESH_MS = 250
 """进行中试验卡片的最短刷新间隔。"""
+RUNNING_FALLBACK_SYNC_S = 2.0
+"""无状态变化事件时回退查询 SQLite 的最小间隔（秒）。"""
 
 
 def _local(value: datetime) -> str:
@@ -86,9 +95,12 @@ class _AttentionLinkButton(Button):
         available = self.available_text_width()
         width = available
         text = metrics.elidedText(self._full_text, Qt.TextElideMode.ElideRight, width)
-        # Qt may round the elided text to one pixel wider than the requested width.
-        while text and metrics.horizontalAdvance(text) > available and width > 0:
-            width -= 1
+        # Qt may round the elided text wider than the requested width.
+        while text and width > 0:
+            overflow = metrics.horizontalAdvance(text) - available
+            if overflow <= 0:
+                break
+            width = max(0, width - max(1, overflow))
             text = metrics.elidedText(self._full_text, Qt.TextElideMode.ElideRight, width)
         super().setText(text if metrics.horizontalAdvance(text) <= available else "")
 
@@ -133,6 +145,9 @@ class DashboardPage(QWidget):
         self._recent: list[RecentResult] = []
         self._attention: list[AttentionItem] = []
         self._running: ExperimentView | None = None
+        self._live_statuses: dict[int, WellStatus] = {}
+        self._live_phases: dict[int, RowPhase] = {}
+        self._running_synced_at = 0.0
         self._denied = False
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -234,21 +249,33 @@ class DashboardPage(QWidget):
         self._session = session
         self.refresh()
 
+    def _adopt_running(self, view: ExperimentView | None) -> None:
+        self._running = view
+        self._running_synced_at = time.monotonic()
+        if view is None:
+            self._live_statuses.clear()
+            self._live_phases.clear()
+        else:
+            self._live_statuses = {t.tube_no: t.status for t in view.tubes if t.status is not None}
+            self._live_phases = {r.row_index: r.phase for r in view.rows if r.phase is not None}
+
     def refresh(self) -> None:
         """重新读取进行中的试验、最近结果和待处理事项。无权限时显示空状态。"""
         self._denied = False
-        self._recent, self._attention, self._running = [], [], None
+        self._recent, self._attention = [], []
+        running: ExperimentView | None = None
         if self._session is not None:
             try:
                 dashboard = self._services.dashboard
                 self._recent = dashboard.recent_results(self._session, 8)
                 self._attention = dashboard.attention(self._session)
-                self._running = dashboard.running(self._session)
+                running = dashboard.running(self._session)
                 if not self._points:
                     self._points = dashboard.temperatures(self._session)[-MAX_POINTS:]
                     self.sparkline.set_values(self._points)
             except AuthError:
                 self._denied = True
+        self._adopt_running(running)
         self._render()
 
     def _open_running(self) -> None:
@@ -265,15 +292,21 @@ class DashboardPage(QWidget):
             self._timer.start()
 
     @Slot(object)
-    def on_engine_activity(self, _event: object) -> None:
+    def on_engine_activity(self, event: object) -> None:
         """引擎的孔更新和倒计时事件：合并刷新进行中的试验。
 
         用页面自己的槽连接引擎信号（不用 lambda），页面销毁时 Qt 自动断开，
         退出登录重建页面后旧页面不会再被调用。
 
         Args:
-            _event: 事件，不使用。
+            event: 引擎事件，优先更新内存状态以减少 SQLite 轮询。
         """
+        running = self._running
+        if running is not None:
+            if isinstance(event, WellUpdated) and event.experiment_id == running.experiment_id:
+                self._live_statuses[event.tube_no] = event.status
+            elif isinstance(event, RowCountdown) and event.experiment_id == running.experiment_id:
+                self._live_phases[event.row_index] = event.phase
         self.request_running_refresh()
 
     @Slot(object)
@@ -290,10 +323,29 @@ class DashboardPage(QWidget):
     def _refresh_running(self) -> None:
         if self._session is None:
             return
+        snapshot = self._services.engine.snapshot()
+        active_id = snapshot.experiment_id if snapshot is not None else None
+        current_id = self._running.experiment_id if self._running is not None else None
+        now = time.monotonic()
+        if (
+            snapshot is not None
+            and active_id == current_id
+            and now - self._running_synced_at < RUNNING_FALLBACK_SYNC_S
+        ):
+            for row in snapshot.rows:
+                self._live_phases[row.row_index] = row.phase
+            self._render_running()
+            return
+        if active_id is None and current_id is None:
+            return
+        if active_id == current_id and now - self._running_synced_at < RUNNING_FALLBACK_SYNC_S:
+            self._render_running()
+            return
         try:
-            self._running = self._services.dashboard.running(self._session)
+            running = self._services.dashboard.running(self._session)
         except Exception:
-            self._running = None
+            running = None
+        self._adopt_running(running)
         self._render_running()
 
     @Slot(object)
@@ -398,8 +450,15 @@ class DashboardPage(QWidget):
         text, tone = status_badge(view)
         self.running_state.set_text(text)
         self.running_state.set_tone(tone)
-        self.mini_plate.set_states({t.tube_no: well_state(t.status) for t in view.tubes})
-        done = sum(1 for r in view.rows if r.phase is RowPhase.DONE)
+        self.mini_plate.set_states(
+            {
+                t.tube_no: well_state(self._live_statuses.get(t.tube_no, t.status))
+                for t in view.tubes
+            }
+        )
+        done = sum(
+            1 for r in view.rows if self._live_phases.get(r.row_index, r.phase) is RowPhase.DONE
+        )
         total = len(view.rows)
         self.progress.set_value(done / total if total else 0.0)
         name = experiment_title(view)
