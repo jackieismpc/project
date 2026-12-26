@@ -56,6 +56,7 @@ def test_list_shows_builtin_first_in_type_order_then_custom(stack: Stack) -> Non
 
 
 def test_list_templates_filters_out_legacy_general_templates(stack: Stack) -> None:
+    """历史 GENERAL 模板仅作旧记录兼容保留；当前列表与隐藏内置模板均不再暴露它们。"""
     admin = stack.login("admin")
     legacy_builtin = ExperimentTemplate(
         "builtin.general_96",

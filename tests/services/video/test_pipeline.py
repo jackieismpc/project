@@ -719,3 +719,30 @@ def test_numpy_frames_roundtrip_unchanged(tmp_path: Path) -> None:
         assert np.all(frame.image[1:] == 128)
     finally:
         pipeline.stop()
+
+
+def test_h6_and_m4_start_resets_stale_segment_and_stop_reconfigure_clear_info(
+    tmp_path: Path, no_thread_leak: None
+) -> None:
+    """回归测试 H6 & M4：重新 start() 不返回上一轮残留分段；stop()/reconfigure() 清空 info。"""
+    source = FakeSource(interval_s=0.002, width=160, height=120)
+    pipeline = VideoPipeline(source, make_config(tmp_path))
+    info = pipeline.start()
+    assert pipeline.info == info
+    pipeline.start_segment("EXP-STALE", 1)
+    assert wait_until(lambda: pipeline.stats().frames_captured >= 10)
+    pipeline.stop()
+    assert pipeline.info is None
+
+    # H6: 重新 start() 后清空上一轮残留的被封存分段记录
+    pipeline.start()
+    try:
+        with pytest.raises(NoActiveSegmentError):
+            pipeline.stop_segment()
+    finally:
+        pipeline.stop()
+    assert pipeline.info is None
+
+    # M4: reconfigure() 后 info 仍为 None
+    pipeline.reconfigure(FakeSource(interval_s=0.002), make_config(tmp_path))
+    assert pipeline.info is None

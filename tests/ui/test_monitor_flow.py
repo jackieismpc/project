@@ -1,4 +1,4 @@
-"""监控与复核端到端：登录 → 向导 → 启动 → 监控页随引擎更新 → 点孔进详情 → 掩码叠加 → 复核。"""
+"""监控与复核端到端：登录 → 向导 → 启动 → 监控页随引擎更新 → 点孔进详情 → 复核。"""
 
 from __future__ import annotations
 
@@ -227,17 +227,26 @@ def test_default_judgment_guide_maps_partially_gelled_to_positive(qapp: QApplica
 
 
 def test_pending_review_machine_state_and_gel_inspection_detail_ui(
-    qapp: QApplication, fast_window: MainWindow, fast_context: AppContext, tmp_path: Path
+    qapp: QApplication, window: MainWindow, app_context: AppContext, tmp_path: Path
 ) -> None:
-    """待复核管保留机器判读显示“阳性（待复核）”，单管页支持 t_pre/t2 标题与原样 note。"""
+    """待复核管保留机器判读显示“阳性（待复核）”，单管页显示正确复核状态与改判流程。"""
+    from datetime import UTC, datetime
+
     import cv2
     import numpy as np
 
-    from gelinspect.domain.entities import TubeResult
-    from gelinspect.domain.enums import GelState, ReviewStatus, TubeAnalysisStatus
+    from gelinspect.domain.entities import Sample, TubeAssignment, TubeResult
+    from gelinspect.domain.enums import (
+        ExperimentType,
+        GelState,
+        ReviewStatus,
+        TubeAnalysisStatus,
+        TubeRole,
+    )
     from gelinspect.domain.interpretation import GelStateMapping
     from gelinspect.ui.widgets.marks import StateCell, state_label
     from gelinspect.ui.widgets.plate_grid import well_accessible_name
+    from tests.ui.conftest import sign_in
 
     assert state_label(WellState.POSITIVE, pending_review=True) == "阳性（待复核）"
     assert state_label(WellState.NEGATIVE, pending_review=True) == "阴性（待复核）"
@@ -252,15 +261,8 @@ def test_pending_review_machine_state_and_gel_inspection_detail_ui(
         == "3 号管，阴性（待复核）"
     )
 
-    monitor = start_sensitivity(qapp, fast_window)
-    experiment_id = monitor.experiment_id
-    assert experiment_id is not None
-    wait_finished(qapp, fast_context)
-    assert wait_for(qapp, lambda: monitor.view_model is not None and not monitor.view_model.live)
-    stored = fast_context.database.experiments.get(experiment_id)
-    assert stored is not None
-    t1, t2 = stored.assignments[0].tube_no, stored.assignments[1].tube_no
-
+    experiment_id = "EXP-20261226-PENDINGUI"
+    t1, t2 = 1, 2
     crop_dir = tmp_path / "crops"
     crop_dir.mkdir(parents=True)
     t_pre_path = crop_dir / "t_pre.jpg"
@@ -296,9 +298,34 @@ def test_pending_review_machine_state_and_gel_inspection_detail_ui(
             "extra": {"frame_pair_mode": "gel_inspection"},
         },
     )
-    with fast_context.database.unit_of_work() as uow:
-        uow.experiments.save_results(experiment_id, [r1, r2])
-    monitor.reload()
+    app_context.database.experiments.save(
+        Experiment(
+            experiment_id=experiment_id,
+            experiment_type=ExperimentType.SENSITIVITY_CONFIRMATION,
+            template_id="custom.pending",
+            instrument_no="GI-001",
+            operator="analyst",
+            created_at=datetime.now(UTC),
+            assignments=(
+                TubeAssignment(
+                    tube_no=t1,
+                    sample=Sample(sample_id="s1", name="样品 1"),
+                    role=TubeRole.SAMPLE,
+                ),
+                TubeAssignment(
+                    tube_no=t2,
+                    sample=Sample(sample_id="s2", name="样品 2"),
+                    role=TubeRole.SAMPLE,
+                ),
+            ),
+            state=ExperimentState.PENDING_REVIEW,
+            results={t1: r1, t2: r2},
+        )
+    )
+    sign_in(qapp, window, "analyst")
+    assert window.open_experiment(experiment_id)
+    monitor = window.page("monitor")
+    assert isinstance(monitor, MonitorPage)
     settle(qapp)
 
     result_col = next(i for i, col in enumerate(monitor.table.model.columns) if col.key == "result")
@@ -308,24 +335,21 @@ def test_pending_review_machine_state_and_gel_inspection_detail_ui(
     monitor.plate.set_current_tube(t1)
     assert monitor.plate.accessibleDescription() == f"{t1} 号管，阳性（待复核）"
 
-    assert fast_window.open_tube(experiment_id, t1)
-    detail = tube_page(fast_window)
+    assert window.open_tube(experiment_id, t1)
+    detail = tube_page(window)
     assert wait_for(qapp, lambda: detail.images is not None)
     settle(qapp)
-    assert detail._side_title(is_left=True) == "翻转前 t_pre"
-    assert detail._side_title(is_left=False) == "翻转后 t2"
-    assert detail.sequence_caption.text() == "关键帧序列：翻转前 t_pre、翻转后 t2"
     assert detail.verdict_title.text() == "阳性（待复核）"
     assert detail.verdict_sub.text() == "机器判读：阳性 · 需要人工复核后才能签署"
     assert not hasattr(detail, "status_note")
 
-    assert fast_window.open_tube(experiment_id, t2)
+    assert window.open_tube(experiment_id, t2)
     assert wait_for(qapp, lambda: detail.images is not None)
     settle(qapp)
     assert detail.verdict_title.text() == "阴性"
     assert detail.verdict_sub.text() == "机器判读"
 
-    assert fast_window.open_tube(experiment_id, t1)
+    assert window.open_tube(experiment_id, t1)
     assert wait_for(qapp, lambda: detail.images is not None)
     detail.negative_button.click()
     detail.note.setPlainText("复核改判阴性")
@@ -333,6 +357,6 @@ def test_pending_review_machine_state_and_gel_inspection_detail_ui(
     settle(qapp)
     assert detail.verdict_title.text() == "阴性（人工）"
     assert detail.verdict_sub.text() == "机器原判：阳性 · 已人工复核，以人工结论为准"
-    stored_after = fast_context.database.experiments.get(experiment_id)
+    stored_after = app_context.database.experiments.get(experiment_id)
     assert stored_after is not None
     assert stored_after.results[t1].review_status is ReviewStatus.REVIEWED

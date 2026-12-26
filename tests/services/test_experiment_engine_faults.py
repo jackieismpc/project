@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 
@@ -40,6 +39,7 @@ from gelinspect.services.experiment_engine import ExperimentEngine
 from gelinspect.services.review_service import ReviewService
 from gelinspect.services.video import ReconnectConfig
 from simulation.clock import ManualClock
+from tests.services.conftest import HarnessFactory
 from tests.services.engine_helpers import (
     ANALYST,
     EXP_ID,
@@ -55,7 +55,6 @@ from tests.services.engine_helpers import (
     tubes_of_rows,
 )
 
-HarnessFactory = Callable[..., Harness]
 NO_RECONNECT = ReconnectConfig(enabled=False, stall_disconnect_s=None)
 
 
@@ -114,20 +113,6 @@ def test_review_committed_during_later_row_analysis_controls_completion(
     finally:
         gate.release.set()
         h.close()
-
-
-@pytest.fixture
-def harness(tmp_path: Path, thread_baseline: None) -> Iterator[HarnessFactory]:
-    built: list[Harness] = []
-
-    def build(*args: object, **kwargs: object) -> Harness:
-        item = make_harness(tmp_path, *args, **kwargs)  # type: ignore[arg-type]
-        built.append(item)
-        return item
-
-    yield build
-    for item in built:
-        item.close()
 
 
 def fault_kinds(h: Harness) -> frozenset[FaultKind]:

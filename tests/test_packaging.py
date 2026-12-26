@@ -601,7 +601,7 @@ def test_build_install_data_bundles_production_without_inspection(tmp_path: Path
     assert (
         prod_cfg.analysis.backend == "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer"
     )
-    assert prod_cfg.analysis.timeout_ms == 15000
+    assert prod_cfg.analysis.timeout_ms == 30000
     assert prod_cfg.video.source == "hikvision"
     assert prod_cfg.video.snapshot.trigger_mode == "video_algorithm"
     assert prod_cfg.video.snapshot.after_span_s == 2.0

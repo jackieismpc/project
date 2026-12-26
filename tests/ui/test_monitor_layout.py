@@ -155,52 +155,101 @@ def test_new_pages_speak_english_when_switched(
     assert detail.title.text() == "1 号管" and detail.positive_button.text() == "判为阳性"
 
 
-def test_tube_detail_page_shows_t0_t2_captions_for_post_flip_span_mode(
-    qapp: QApplication, fast_window: MainWindow, fast_context: AppContext
-) -> None:
-
+def _seed_detail_experiment(
+    context: AppContext,
+    exp_id: str,
+    features: dict[str, object],
+) -> tuple[str, int]:
+    from datetime import UTC, datetime
     from typing import Any
 
-    from gelinspect.domain.entities import TubeResult
+    from gelinspect.domain.entities import Experiment, Sample, TubeAssignment, TubeResult
     from gelinspect.domain.enums import (
+        ExperimentType,
         GelState,
         Interpretation,
         ReviewStatus,
         TubeAnalysisStatus,
+        TubeRole,
     )
+    from gelinspect.domain.state_machine import ExperimentState
 
-    window = fast_window
-    monitor = start_sensitivity(qapp, window)
-    experiment_id = monitor.experiment_id
-    assert experiment_id is not None
-    wait_finished(qapp, fast_context)
-    assert wait_for(qapp, lambda: monitor.view_model is not None and not monitor.view_model.live)
-    exp = fast_context.database.experiments.get(experiment_id)
-    assert exp is not None
-    first_tube = exp.assignments[0].tube_no
-    features: dict[str, Any] = {
-        "flip_angle_deg": 180.0,
-        "extra": {"frame_pair_mode": "post_flip_span", "t0_t2_span_s": 2.0},
-    }
+    tube_no = 1
+    typed_features: dict[str, Any] = dict(features)
     result = TubeResult(
-        tube_no=first_tube,
+        tube_no=tube_no,
         analysis_status=TubeAnalysisStatus.OK,
         gel_state=GelState.FULLY_GELLED,
         auto_interpretation=Interpretation.POSITIVE,
         review_status=ReviewStatus.PENDING,
         score=0.9,
         confidence=0.95,
-        features=features,
+        features=typed_features,
         model_version="gel-seg-v1",
         config_version="yolo-onnx-v1",
         elapsed_ms=120.0,
     )
-    with fast_context.database.unit_of_work() as uow:
-        uow.experiments.save_results(experiment_id, [result])
+    experiment = Experiment(
+        experiment_id=exp_id,
+        experiment_type=ExperimentType.SENSITIVITY_CONFIRMATION,
+        template_id="custom.detail-caption",
+        instrument_no="GI-001",
+        operator="analyst",
+        created_at=datetime.now(UTC),
+        assignments=(
+            TubeAssignment(
+                tube_no=tube_no,
+                sample=Sample(sample_id="s1", name="样品 1"),
+                role=TubeRole.SAMPLE,
+            ),
+        ),
+        state=ExperimentState.PENDING_REVIEW,
+        results={tube_no: result},
+    )
+    context.database.experiments.save(experiment)
+    return exp_id, tube_no
 
+
+def test_tube_detail_page_shows_t0_t2_captions_for_post_flip_span_mode(
+    qapp: QApplication, window: MainWindow, app_context: AppContext, monkeypatch: MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime
+
+    import numpy as np
+
+    from gelinspect.services.media_service import TubeImages, TubeSideImage
+
+    experiment_id, first_tube = _seed_detail_experiment(
+        app_context,
+        "EXP-20261226-T0T2",
+        {
+            "flip_angle_deg": 180.0,
+            "extra": {"frame_pair_mode": "post_flip_span", "t0_t2_span_s": 2.0},
+        },
+    )
+    blank = np.zeros((40, 20, 3), dtype=np.uint8)
+    side = TubeSideImage(
+        image=blank, recorded_at=datetime.now(UTC), gel=(), tube=(), source_name="t0.jpg"
+    )
+    monkeypatch.setattr(
+        app_context.media,
+        "tube_images",
+        lambda *_a, **_kw: TubeImages(
+            experiment_id=experiment_id,
+            tube_no=first_tube,
+            row_index=1,
+            before=side,
+            after=side,
+            after_initial=side,
+            sequence_before=(),
+            sequence_after=(),
+        ),
+    )
+    sign_in(qapp, window, "analyst")
     assert window.open_tube(experiment_id, first_tube)
     detail = window.page("tube")
     assert isinstance(detail, TubeDetailPage)
+    assert wait_for(qapp, lambda: detail.images is not None)
     settle(qapp)
     assert "翻转后 t0" in detail.before_caption.text()
     assert "翻转后 t2" in detail.after_caption.text()
@@ -210,30 +259,10 @@ def test_tube_detail_page_shows_t0_t2_captions_for_post_flip_span_mode(
 
 
 def test_tube_detail_page_shows_t_pre_t2_for_gel_inspection_mode(
-    qapp: QApplication, fast_window: MainWindow, fast_context: AppContext, tmp_path: Path
+    qapp: QApplication, window: MainWindow, app_context: AppContext, tmp_path: Path
 ) -> None:
-    from typing import Any
-
     import cv2
     import numpy as np
-
-    from gelinspect.domain.entities import TubeResult
-    from gelinspect.domain.enums import (
-        GelState,
-        Interpretation,
-        ReviewStatus,
-        TubeAnalysisStatus,
-    )
-
-    window = fast_window
-    monitor = start_sensitivity(qapp, window)
-    experiment_id = monitor.experiment_id
-    assert experiment_id is not None
-    wait_finished(qapp, fast_context)
-    assert wait_for(qapp, lambda: monitor.view_model is not None and not monitor.view_model.live)
-    exp = fast_context.database.experiments.get(experiment_id)
-    assert exp is not None
-    first_tube = exp.assignments[0].tube_no
 
     crop_dir = tmp_path / "tubes" / "tube_01"
     crop_dir.mkdir(parents=True)
@@ -242,27 +271,16 @@ def test_tube_detail_page_shows_t_pre_t2_for_gel_inspection_mode(
     cv2.imwrite(str(t_pre_path), np.full((120, 40, 3), 70, dtype=np.uint8))
     cv2.imwrite(str(t2_path), np.full((120, 40, 3), 150, dtype=np.uint8))
 
-    features: dict[str, Any] = {
-        "flip_angle_deg": 180.0,
-        "crop_paths": {"t_pre": str(t_pre_path), "t2": str(t2_path)},
-        "extra": {"frame_pair_mode": "gel_inspection"},
-    }
-    result = TubeResult(
-        tube_no=first_tube,
-        analysis_status=TubeAnalysisStatus.OK,
-        gel_state=GelState.FULLY_GELLED,
-        auto_interpretation=Interpretation.POSITIVE,
-        review_status=ReviewStatus.PENDING,
-        score=0.88,
-        confidence=0.95,
-        features=features,
-        model_version="gel-seg-v1",
-        config_version="yolo-onnx-v1",
-        elapsed_ms=120.0,
+    experiment_id, first_tube = _seed_detail_experiment(
+        app_context,
+        "EXP-20261226-TPRET2",
+        {
+            "flip_angle_deg": 180.0,
+            "crop_paths": {"t_pre": str(t_pre_path), "t2": str(t2_path)},
+            "extra": {"frame_pair_mode": "gel_inspection"},
+        },
     )
-    with fast_context.database.unit_of_work() as uow:
-        uow.experiments.save_results(experiment_id, [result])
-
+    sign_in(qapp, window, "analyst")
     assert window.open_tube(experiment_id, first_tube)
     detail = window.page("tube")
     assert isinstance(detail, TubeDetailPage)

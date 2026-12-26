@@ -179,3 +179,19 @@ def test_fake_covers_every_status(make_request: RequestFactory) -> None:
     missing = [t for t in result.tubes if t.status is TubeAnalysisStatus.GEL_MISSING]
     assert any(t.features.gel_missing_before for t in missing)
     assert any(t.features.gel_missing_after for t in missing)
+
+
+def test_analyze_row_is_thread_safe_across_two_threads(
+    analyzer: GelAnalyzer, make_request: RequestFactory
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    req_a = make_request(row_index=1, tube_nos=[1, 2, 3, 4])
+    req_b = make_request(row_index=2, tube_nos=[9, 10, 11, 12])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_a = pool.submit(analyzer.analyze_row, req_a)
+        fut_b = pool.submit(analyzer.analyze_row, req_b)
+        res_a = fut_a.result(timeout=30.0)
+        res_b = fut_b.result(timeout=30.0)
+    assert_contract(req_a, res_a)
+    assert_contract(req_b, res_b)

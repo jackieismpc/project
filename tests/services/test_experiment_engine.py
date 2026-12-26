@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import cv2
@@ -39,12 +38,12 @@ from simulation.sample_data import (
     sensitivity_scenario,
 )
 from simulation.scenario import Scenario
+from tests.services.conftest import HarnessFactory
 from tests.services.engine_helpers import (
     ANALYST,
     EXP_ID,
     OPERATOR,
     Gate,
-    Harness,
     eventually,
     fast_config,
     gelled_scenario,
@@ -52,22 +51,6 @@ from tests.services.engine_helpers import (
     ready_experiment,
     tubes_of_rows,
 )
-
-HarnessFactory = Callable[..., Harness]
-
-
-@pytest.fixture
-def harness(tmp_path: Path, thread_baseline: None) -> Iterator[HarnessFactory]:
-    built: list[Harness] = []
-
-    def build(*args: object, **kwargs: object) -> Harness:
-        item = make_harness(tmp_path, *args, **kwargs)  # type: ignore[arg-type]
-        built.append(item)
-        return item
-
-    yield build
-    for item in built:
-        item.close()
 
 
 def accelerated(**overrides: object) -> EngineConfig:
@@ -556,3 +539,117 @@ def test_auto_flip_passes_since_recorded_after_select_row(
         h.finished()
     finally:
         h.close()
+
+
+def test_analysis_worker_h1_validation_close_once_cancel_and_isolation() -> None:
+    """回归测试 H1：max_workers 校验、close 只调一次、shutdown 取消排队 load、单排异常隔离。"""
+    import threading
+    from datetime import UTC, datetime
+
+    from gelinspect.interfaces.analysis import (
+        AnalyzerInfo,
+        CapturedFrame,
+        RowAnalysisRequest,
+        RowAnalysisResult,
+        TubeSlot,
+    )
+    from gelinspect.services.engine_workers import AnalysisOutcome, AnalysisWorker
+    from gelinspect.services.video.clock import SystemClock
+
+    class _FakeAnalyzer:
+        def __init__(self) -> None:
+            self.close_count = 0
+            self.lock = threading.Lock()
+
+        def load(self, config_path: Path | None) -> AnalyzerInfo:
+            return AnalyzerInfo(model_version="m1", config_version="c1")
+
+        def analyze_row(self, request: RowAnalysisRequest) -> RowAnalysisResult:
+            if request.row_index == 1:
+                raise RuntimeError("第 1 排异常")
+            return RowAnalysisResult(
+                tubes=[],
+                analyzer_info=AnalyzerInfo(model_version="m1", config_version="c1"),
+                elapsed_ms=1.0,
+            )
+
+        def close(self) -> None:
+            with self.lock:
+                self.close_count += 1
+
+    fake = _FakeAnalyzer()
+    with pytest.raises(ValueError):
+        AnalysisWorker(fake, SystemClock(), lambda _s: None, lambda _o: None, max_workers=0)
+
+    done_events: dict[int, AnalysisOutcome] = {}
+    all_done = threading.Event()
+    done_lock = threading.Lock()
+
+    def on_done(outcome: AnalysisOutcome) -> None:
+        with done_lock:
+            done_events[outcome.row_index] = outcome
+            if len(done_events) == 2:
+                all_done.set()
+
+    worker = AnalysisWorker(fake, SystemClock(), lambda _s: None, on_done, max_workers=2)
+    worker.start()
+
+    def make_req(row_index: int) -> RowAnalysisRequest:
+        frame = CapturedFrame(
+            image=__import__("numpy").zeros((4, 4, 3), dtype=__import__("numpy").uint8),
+            captured_at=datetime.now(UTC),
+        )
+        return RowAnalysisRequest(
+            experiment_id="EXP-H1",
+            row_index=row_index,
+            tubes=[TubeSlot.from_tube_no(1 + (row_index - 1) * 8)],
+            frames_before=[frame] * 3,
+            frames_after=[frame] * 3,
+        )
+
+    worker.submit(1, 1, lambda: make_req(1))
+    worker.submit(2, 1, lambda: make_req(2))
+    assert all_done.wait(5.0)
+    assert done_events[1].error is not None
+    assert done_events[2].error is None and done_events[2].result is not None
+
+    assert worker.shutdown(5.0)
+    assert fake.close_count == 1
+
+    # 未启动线程时排队的 load() Future 在 shutdown() 中被取消
+    idle_fake = _FakeAnalyzer()
+    idle_worker = AnalysisWorker(idle_fake, SystemClock(), lambda _s: None, lambda _o: None)
+    queued_future = idle_worker.load(None)
+    assert idle_worker.shutdown(1.0)
+    assert queued_future.cancelled()
+
+
+def test_preserve_existing_reviews_h2_does_not_resurrect_after_accept_auto() -> None:
+    """回归测试 H2：accept_auto_result 后重跑算法不得复活旧的人工复核结论。"""
+    from datetime import UTC, datetime
+
+    from gelinspect.domain.entities import TubeResult, TubeReview
+    from gelinspect.domain.interpretation import GelStateMapping
+    from gelinspect.services.engine_run import _preserve_existing_reviews
+
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    existing = TubeResult(
+        tube_no=1,
+        analysis_status=TubeAnalysisStatus.OK,
+        gel_state=GelState.FULLY_GELLED,
+        auto_interpretation=Interpretation.POSITIVE,
+        review_status=ReviewStatus.NOT_REQUIRED,
+        reviewed_interpretation=None,
+        review_history=(TubeReview(Interpretation.NEGATIVE, "analyst", now, "历史改判"),),
+    )
+    fresh = TubeResult.from_analysis(
+        tube_no=1,
+        status=TubeAnalysisStatus.OK,
+        state=GelState.FULLY_GELLED,
+        mapping=GelStateMapping(),
+    )
+    merged = _preserve_existing_reviews(fresh, existing)
+    assert merged.review_status is ReviewStatus.NOT_REQUIRED
+    assert merged.reviewed_interpretation is None
+    assert merged.final_interpretation is Interpretation.POSITIVE
+    assert merged.review_history == existing.review_history

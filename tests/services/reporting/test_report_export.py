@@ -347,3 +347,30 @@ def test_export_experiment_reports_supports_encrypted_zip(
         "EXP-S1": "ok",
         "EXP-U1": "unsigned",
     }
+
+
+def test_m5_export_experiment_reports_catches_render_runtime_error(
+    signing_stack: Stack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试 M5：render_pdf() 抛出 RuntimeError 时记录 render_failed 且不中断整批导出。"""
+    stack = signing_stack
+    service, _ = make_service(stack, tmp_path)
+    analyst = stack.login("analyst")
+
+    signed = sign_one(stack, service, "EXP-GOOD")
+    make_completed(stack, experiment_id="EXP-BOOM")
+
+    def boom(_doc: object, _texts: object) -> tuple[bytes, int]:
+        raise RuntimeError("simulated renderer failure")
+
+    monkeypatch.setattr(service._renderer, "render_pdf", boom)
+
+    out_dir = tmp_path / "m5_out"
+    result = service.export_experiment_reports(analyst, ["EXP-BOOM", "EXP-GOOD"], out_dir)
+    assert result.exported == 1
+    assert [(f.report_id, f.reason) for f in result.failures] == [("EXP-BOOM", "render_failed")]
+    assert hashlib.sha256((out_dir / "EXP-GOOD.pdf").read_bytes()).hexdigest() == signed.sha256
+    assert not (out_dir / "EXP-BOOM.pdf").exists()
+    rows = {r["experiment_id"]: r for r in read_manifest(result.manifest)}
+    assert rows["EXP-BOOM"]["status"] == "render_failed"
+    assert rows["EXP-GOOD"]["status"] == "ok"

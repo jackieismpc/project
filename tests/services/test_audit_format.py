@@ -321,3 +321,9 @@ def test_audit_chain_rebuilt_and_permission_denied_formatting() -> None:
         _event(AuditAction.PERMISSION_DENIED, "拒绝 audit_rebuild：当前角色无此权限")
     )
     assert denied == "无权执行“重建审计链”：当前角色无此权限"
+
+
+def test_experiment_edited_action_label() -> None:
+    from gelinspect.services.audit_format import audit_action_text
+
+    assert audit_action_text(AuditAction.EXPERIMENT_EDITED) == "编辑实验数据"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -32,30 +31,13 @@ from gelinspect.services.mask_archive import (
     read_mask,
 )
 from gelinspect.services.video.paths import sha256_file
+from tests.services.conftest import HarnessFactory
 from tests.services.engine_helpers import (
     EXP_ID,
     OPERATOR,
     FlakyStorage,
-    Harness,
-    make_harness,
     tubes_of_rows,
 )
-
-HarnessFactory = Callable[..., Harness]
-
-
-@pytest.fixture
-def harness(tmp_path: Path, thread_baseline: None) -> Iterator[HarnessFactory]:
-    built: list[Harness] = []
-
-    def build(*args: object, **kwargs: object) -> Harness:
-        item = make_harness(tmp_path, *args, **kwargs)  # type: ignore[arg-type]
-        built.append(item)
-        return item
-
-    yield build
-    for item in built:
-        item.close()
 
 
 def test_file_names_round_trip() -> None:

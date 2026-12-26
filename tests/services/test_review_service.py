@@ -297,3 +297,97 @@ def test_stopped_experiment_cannot_be_reviewed(stack: Stack) -> None:
     with pytest.raises(ServiceError) as caught:
         service(stack).review_tube(reviewer, "EXP-REV-1", 3, Interpretation.POSITIVE, "尝试复核")
     assert caught.value.code is ServiceErrorCode.REVIEW_NOT_ALLOWED
+
+
+def test_accept_auto_result_lifecycle_and_errors(stack: Stack) -> None:
+    from gelinspect.domain.enums import PermissionGroup
+    from gelinspect.services.user_service import UserService
+
+    experiment = ready_experiment(range(1, 3), "EXP-ACCEPT-AUTO")
+    for event in (ExperimentEvent.START, ExperimentEvent.ROW_DUE, ExperimentEvent.ROW_CAPTURED):
+        experiment.apply(event)
+    experiment.record_result(
+        TubeResult.from_analysis(
+            tube_no=1,
+            status=TubeAnalysisStatus.OK,
+            state=GelState.FULLY_GELLED,
+            mapping=GelStateMapping(),
+            score=0.602,
+            review_required=True,
+        )
+    )
+    experiment.record_result(_result(2, GelState.NOT_GELLED))
+    experiment.apply(ExperimentEvent.ALL_ANALYZED_NEEDS_REVIEW)
+    stack.database.experiments.save(experiment)
+
+    reviews = service(stack)
+    analyst = stack.login("analyst")
+
+    # 权限校验与缺失试验
+    admin = stack.login("admin")
+    exp_user = stack.database.users.get_by_username("experimenter")
+    assert exp_user is not None
+    UserService(stack.auth, stack.database).set_permission_groups(
+        admin, exp_user.user_id, frozenset({PermissionGroup.VIEW})
+    )
+    with pytest.raises(PermissionDeniedError):
+        reviews.accept_auto_result(stack.login("experimenter"), "EXP-ACCEPT-AUTO", 1)
+    with pytest.raises(PermissionDeniedError):
+        reviews.accept_auto_result(None, "EXP-ACCEPT-AUTO", 1)
+    with pytest.raises(ServiceError) as missing:
+        reviews.accept_auto_result(analyst, "EXP-DOES-NOT-EXIST", 1)
+    assert missing.value.code is ServiceErrorCode.EXPERIMENT_NOT_FOUND
+
+    # PENDING_REVIEW -> COMPLETED，写入 completed_at 与审计详情
+    outcome = reviews.accept_auto_result(analyst, "EXP-ACCEPT-AUTO", 1)
+    assert outcome.remaining == ()
+    assert outcome.state is ExperimentState.COMPLETED
+    updated = stack.database.experiments.get("EXP-ACCEPT-AUTO")
+    assert updated is not None
+    assert updated.completed_at == NOW
+    assert updated.results[1].review_status is ReviewStatus.NOT_REQUIRED
+    assert updated.results[1].reviewed_interpretation is None
+    assert updated.results[1].final_interpretation is Interpretation.POSITIVE
+    assert any(
+        "无需复核，接受机器判读（positive）" in detail
+        for detail in stack.audit(AuditAction.TUBE_REVIEWED)
+    )
+    assert any("review_completed" in d for d in stack.audit(AuditAction.EXPERIMENT_STATE_CHANGED))
+
+    # 先人工复核，再接受机器判读：清除 reviewed_* 并保留 history
+    reviews.review_tube(analyst, "EXP-ACCEPT-AUTO", 1, Interpretation.NEGATIVE, "先改判阴性")
+    reverted = reviews.accept_auto_result(analyst, "EXP-ACCEPT-AUTO", 1)
+    assert reverted.result.review_status is ReviewStatus.NOT_REQUIRED
+    assert reverted.result.reviewed_interpretation is None
+    assert reverted.result.final_interpretation is Interpretation.POSITIVE
+    assert [h.reason for h in reverted.result.review_history] == ["先改判阴性"]
+
+    # SIGNED 拒绝
+    signed_exp = stack.database.experiments.get("EXP-ACCEPT-AUTO")
+    assert signed_exp is not None
+    signed_exp.sign("analyst", NOW)
+    stack.database.experiments.save(signed_exp)
+    with pytest.raises(ServiceError) as signed_err:
+        reviews.accept_auto_result(analyst, "EXP-ACCEPT-AUTO", 1)
+    assert signed_err.value.code is ServiceErrorCode.EXPERIMENT_SIGNED
+
+    # STOPPED 拒绝
+    stopped = make_pending(stack, finish=False)
+    stopped.apply(ExperimentEvent.STOP)
+    stack.database.experiments.save(stopped)
+    with pytest.raises(ServiceError) as stopped_err:
+        reviews.accept_auto_result(analyst, "EXP-REV-1", 3)
+    assert stopped_err.value.code is ServiceErrorCode.REVIEW_NOT_ALLOWED
+
+
+def test_accept_auto_result_reports_review_conflict_on_stale_state(stack: Stack) -> None:
+    make_pending(stack)
+    reviews = ReviewService(
+        stack.auth,
+        _StaleStorage(stack),  # type: ignore[arg-type]
+        clock=lambda: NOW,
+    )
+    # 预置明确机器判读（3 号管原为 GEL_MISSING/PENDING_REVIEW，改用 1 号管）
+    with pytest.raises(ServiceError) as caught:
+        reviews.accept_auto_result(stack.login("analyst"), "EXP-REV-1", 1)
+    assert caught.value.code is ServiceErrorCode.REVIEW_CONFLICT

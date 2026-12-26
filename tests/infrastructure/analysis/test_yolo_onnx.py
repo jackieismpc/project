@@ -801,3 +801,134 @@ def test_slot_mapping_position_and_grid_align_with_plate_holes(
     assert by_grid[2].status is TubeAnalysisStatus.OK
     assert by_grid[6].status is TubeAnalysisStatus.OK
     grid_analyzer.close()
+
+
+def test_select_bright_frame_edge_cases_and_split_video_replaces_dark_frame(
+    tmp_path: Path,
+) -> None:
+    import cv2
+
+    from gelinspect.infrastructure.analysis.gel_inspection import video_splitter
+
+    fn = video_splitter._select_bright_frame_from_means
+    # target_idx == 0 且暗帧
+    assert fn(0, np.array([10.0, 100.0, 100.0]), fps=2) == 1
+    # target_idx == len - 1 且暗帧
+    assert fn(2, np.array([100.0, 100.0, 10.0]), fps=2) == 1
+    # 恰好等于 0.8 * median 边界：保留原帧
+    assert fn(1, np.array([100.0, 80.0, 100.0]), fps=2) == 1
+    # 低于 0.8 * median 边界且两侧距离与亮度对称：tie-break 选较小索引
+    assert fn(1, np.array([100.0, 79.0, 100.0]), fps=2) == 0
+    # 全黑帧 median == 0：保留原帧不除零
+    assert fn(1, np.array([0.0, 0.0, 0.0]), fps=2) == 1
+
+    # split_video 替换极暗的 t0 帧
+    video_path = tmp_path / "dark_t0.mp4"
+    writer = cv2.VideoWriter(str(video_path), cv2.VideoWriter.fourcc(*"mp4v"), 10.0, (160, 120))
+    assert writer.isOpened()
+    for idx in range(40):
+        img = np.full((120, 160, 3), 100, dtype=np.uint8)
+        if idx < 8:
+            x = 30
+        elif idx <= 18:
+            x = 30 + (idx - 8) * 8
+        else:
+            x = 110
+        img[30:90, x : x + 20] = 240
+        if idx == 18:
+            img[:] = 5  # 人为制造动作结束帧暗帧
+        writer.write(img)
+    writer.release()
+
+    rows = video_splitter.split_video(video_path, tmp_path / "dark_out")
+    assert len(rows) == 1
+    assert rows[0]["t0_idx"] != 18
+
+
+def test_h9_save_selected_frames_releases_reopened_capture_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试 H9：cap.set 失败后重新打开的 VideoCapture 在读取异常时必须被 release。"""
+    import cv2
+
+    from gelinspect.infrastructure.analysis.gel_inspection import video_splitter
+
+    class _BadCap:
+        def __init__(self, *, is_reopened: bool) -> None:
+            self.is_reopened = is_reopened
+            self.released = False
+
+        def set(self, _prop: int, _val: float) -> bool:
+            return False
+
+        def isOpened(self) -> bool:  # noqa: N802
+            return True
+
+        def read(self) -> tuple[bool, None]:
+            return (False, None)
+
+        def grab(self) -> bool:
+            return False
+
+        def release(self) -> None:
+            self.released = True
+
+    orig_cap = _BadCap(is_reopened=False)
+    reopened_cap = _BadCap(is_reopened=True)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _p: reopened_cap)
+
+    with pytest.raises(ValueError, match="无法读取切分帧索引"):
+        video_splitter._save_selected_frames(orig_cap, tmp_path / "v.mp4", {0: ["t0"]}, tmp_path)  # type: ignore[arg-type]
+
+    assert orig_cap.released
+    assert reopened_cap.released
+
+
+def test_load_onnx_session_default_cpu_options_and_explicit_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    import onnxruntime as ort
+
+    model_file = tmp_path / "opts.onnx"
+    model_file.write_bytes(b"fake")
+    captured: list[Any] = []
+
+    @dataclass
+    class _Node:
+        name: str
+        shape: list[Any]
+
+    @dataclass
+    class _Meta:
+        custom_metadata_map: dict[str, str]
+
+    class _StubSession:
+        def __init__(self, _path: str, sess_options: Any = None, providers: Any = None) -> None:
+            captured.append((sess_options, providers))
+
+        def get_inputs(self) -> list[_Node]:
+            return [_Node("images", [1, 3, 640, 640])]
+
+        def get_outputs(self) -> list[_Node]:
+            return [_Node("output0", [1, 38, 2]), _Node("output1", [1, 32, 160, 160])]
+
+        def get_modelmeta(self) -> _Meta:
+            return _Meta(custom_metadata_map={"names": "{0: 'gel', 1: 'tube'}"})
+
+        def get_providers(self) -> list[str]:
+            return ["CPUExecutionProvider"]
+
+    monkeypatch.setattr(ort, "InferenceSession", _StubSession)
+    load_onnx_session(model_file, device="cpu")
+    load_onnx_session(model_file, device="cpu", intra_op_num_threads=3)
+
+    default_opts, _ = captured[0]
+    assert default_opts.graph_optimization_level == ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    expected_cap = max(1, min(4, (os.cpu_count() or 4) // 2))
+    assert default_opts.intra_op_num_threads == expected_cap
+
+    override_opts, _ = captured[1]
+    assert override_opts.graph_optimization_level == ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    assert override_opts.intra_op_num_threads == 3

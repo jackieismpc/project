@@ -875,3 +875,51 @@ def test_corrupt_keystore_does_not_crash_info_or_verification_and_archived_cert_
     assert not file_res.ok and VerifyFailure.NO_LOCAL_CERTIFICATE in file_res.failures
     imp_res = rsa_service.verify_imported_file(analyst, old_signed.path)
     assert imp_res.signature_status == "invalid"
+
+
+def test_c2_concurrent_assignment_edit_during_signing_raises_sign_conflict(
+    signing_stack: Stack, tmp_path: Path
+) -> None:
+    """回归测试 C2：渲染/签署期间管位数据被并发修改时，sign() 须拒绝并报 SIGN_CONFLICT。"""
+    from dataclasses import replace
+
+    from gelinspect.services.reporting.report_service import ReportService
+
+    stack = signing_stack
+    make_completed(stack)
+    service, _ = make_service(stack, tmp_path)
+    real_storage = stack.database
+    raced = False
+
+    class ConcurrentEditStorage:
+        def __getattr__(self, name: str) -> object:
+            return getattr(real_storage, name)
+
+        def unit_of_work(self) -> object:
+            nonlocal raced
+            if not raced:
+                raced = True
+                current = real_storage.experiments.get("EXP-SAMPLE-0001")
+                assert current is not None
+                first = current.assignments[0]
+                edited = replace(
+                    first,
+                    sample=replace(first.sample, name="并发修改后的样品名"),
+                )
+                real_storage.experiments.update_assignments(current.experiment_id, [edited])
+            return real_storage.unit_of_work()
+
+    guarded = ReportService(
+        stack.auth,
+        ConcurrentEditStorage(),  # type: ignore[arg-type]
+        data_dir=tmp_path / "data",
+        keystore=service._keystore,
+        clock=lambda: SIGN_TIME,
+        zone=UTC,
+    )
+    with pytest.raises(ServiceError) as caught:
+        guarded.sign(stack.login("analyst"), "EXP-SAMPLE-0001", PASSWORDS["analyst"])
+    assert caught.value.code is ServiceErrorCode.SIGN_CONFLICT
+    stored = stack.database.experiments.get("EXP-SAMPLE-0001")
+    assert stored is not None and stored.state is ExperimentState.COMPLETED
+    assert stack.database.reports.list_for_experiment("EXP-SAMPLE-0001") == []

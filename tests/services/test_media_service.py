@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -17,26 +16,10 @@ from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.media_service import ImageWarning, MediaService
 from gelinspect.services.replay import ReplayError, VideoClip
 from gelinspect.services.video.paths import sha256_file
-from tests.services.conftest import Stack
-from tests.services.engine_helpers import EXP_ID, Harness, make_harness, tubes_of_rows
+from tests.services.conftest import HarnessFactory, Stack
+from tests.services.engine_helpers import EXP_ID, Harness, tubes_of_rows
 
 NOW = datetime(2026, 3, 1, 8, 0, 0, tzinfo=UTC)
-
-HarnessFactory = Callable[..., Harness]
-
-
-@pytest.fixture
-def harness(tmp_path: Path, thread_baseline: None) -> Iterator[HarnessFactory]:
-    built: list[Harness] = []
-
-    def build(*args: object, **kwargs: object) -> Harness:
-        item = make_harness(tmp_path, *args, **kwargs)  # type: ignore[arg-type]
-        built.append(item)
-        return item
-
-    yield build
-    for item in built:
-        item.close()
 
 
 class _Auth:

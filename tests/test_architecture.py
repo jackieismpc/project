@@ -127,37 +127,15 @@ def test_ui_does_not_touch_engine_threads_or_databases() -> None:
 
 
 def test_new_services_do_not_depend_on_qt_or_infrastructure() -> None:
+    # reporting/ 合法使用 PySide6 打印/PDF 排版，其余服务层模块均不得依赖 Qt 或基础设施层。
     modules = [
-        SRC / "services" / name
-        for name in (
-            "auth.py",
-            "queries.py",
-            "instrument_monitor.py",
-            "app_services.py",
-            "errors.py",
-            "template_service.py",
-            "reagent_service.py",
-            "experiment_draft.py",
-            "experiment_service.py",
-            "mask_archive.py",
-            "media_service.py",
-            "monitor_service.py",
-            "review_service.py",
-            "dashboard_service.py",
-            "replay.py",
-            "user_service.py",
-            "audit_service.py",
-            "settings_service.py",
-            "user_settings.py",
-            "export_service.py",
-            "excel_export.py",
-            "encrypted_zip.py",
-            "license.py",
-            "runtime_paths.py",
-        )
+        path
+        for path in modules_in("services")
+        if "reporting" not in path.relative_to(SRC / "services").parts
     ]
+    assert modules
     violations = [
-        f"{path.name}: {module}"
+        f"{path.relative_to(SRC)}: {module}"
         for path in modules
         for module in imported_roots(path)
         if module.split(".")[0] == "PySide6" or module.startswith("gelinspect.infrastructure")

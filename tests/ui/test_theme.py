@@ -1,9 +1,11 @@
-import ast
 import re
 from pathlib import Path
 
-from PySide6.QtGui import QFontMetrics
+import pytest
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics
 
+from gelinspect.services.appearance_service import AppearancePreferences
+from gelinspect.ui.theme.appearance import system_body_size, tokens_for_preferences
 from gelinspect.ui.theme.fonts import BUNDLED_FONT_FILES, FONT_DIR, load_fonts, mono_font, sans_font
 from gelinspect.ui.theme.stylesheet import build_stylesheet
 from gelinspect.ui.theme.tokens import LIGHT
@@ -50,19 +52,29 @@ def test_fonts_bundled_and_loaded(qapp: object) -> None:
     assert len(set(digit_widths)) == 1
 
 
-def test_ui_does_not_import_simulation_or_db() -> None:
-    banned = ("simulation", "gelinspect.infrastructure", "sqlalchemy", "alembic")
-    violations = []
-    for path in UI.rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            names: list[str] = []
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-                names = [node.module]
-            violations += [
-                f"{path.name}: {n}"
-                for n in names
-                if any(n == b or n.startswith(b + ".") for b in banned)
-            ]
-    assert violations == []
+@pytest.mark.parametrize(("system_size", "expected"), [(8, 13), (14, 14), (36, 16)])
+def test_system_size_is_bounded(system_size: int, expected: int) -> None:
+    tokens = tokens_for_preferences(AppearancePreferences(), system_size=system_size)
+    assert tokens.type.body == expected
+    assert tokens.type.hero <= 64
+
+
+@pytest.mark.parametrize("palette", ["teal", "blue"])
+@pytest.mark.parametrize("font_scale", ["system", "small", "large"])
+def test_each_style_and_size_keeps_semantic_result_colors(palette: str, font_scale: str) -> None:
+    tokens = tokens_for_preferences(
+        AppearancePreferences(palette=palette, font_scale=font_scale), system_size=14
+    )
+    assert tokens.colors.positive == "#B4480F"
+    assert tokens.colors.negative == "#1F8A4C"
+    assert tokens.colors.review == "#6D3FB5"
+
+
+@pytest.mark.parametrize(("system_size", "expected"), [(8, 13), (14, 14), (36, 16)])
+def test_detected_system_font_is_bounded(
+    system_size: int, expected: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    font = QFont()
+    font.setPixelSize(system_size)
+    monkeypatch.setattr(QFontDatabase, "systemFont", lambda _kind: font)
+    assert system_body_size() == expected

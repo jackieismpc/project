@@ -1,4 +1,4 @@
-"""报告中心：真实向导启动模拟试验 → 复核 → 签署 → 验签 → 篡改 → 导出，界面全程真实控件。"""
+"""实验记录 / 报告详情：向导启动模拟试验 → 复核 → 签署 → 验签 → 篡改 → 导出。"""
 
 from __future__ import annotations
 
@@ -280,7 +280,7 @@ def test_report_center_fits_in_both_languages_and_sizes(
             page.verify_result.setVisible(True)
             settle(qapp)
             report = overflow_report(window)
-            assert report == [], f"报告中心（未签署）/ {lang.value} / {size}：{report}"
+            assert report == [], f"实验记录 / 报告详情（未签署）/ {lang.value} / {size}：{report}"
     # 已签署
     use(window, language, Language.ZH_CN, SIZES[0])
     auto_sign(monkeypatch, DEMO_PASSWORDS["analyst"])
@@ -292,7 +292,7 @@ def test_report_center_fits_in_both_languages_and_sizes(
             assert window.open_report(experiment_id)
             click(qapp, reports_of(window).verify_button)
             report = overflow_report(window)
-            assert report == [], f"报告中心（已签署）/ {lang.value} / {size}：{report}"
+            assert report == [], f"实验记录 / 报告详情（已签署）/ {lang.value} / {size}：{report}"
     assert wait_for(qapp, lambda: True)
 
 
@@ -410,7 +410,7 @@ def test_report_center_pagination_buttons_update_page_and_controls(
     window: MainWindow,
     app_context: AppContext,
 ) -> None:
-    """报告中心上一页/下一页按钮点击后真实翻页，并同步页码标签与按钮启用状态。"""
+    """实验记录 / 报告详情上一页/下一页按钮点击后真实翻页，并同步页码标签与按钮启用状态。"""
     from PySide6.QtWidgets import QGraphicsView
 
     from tests.services.reporting.test_rendering import big_experiment
@@ -446,3 +446,142 @@ def test_report_center_pagination_buttons_update_page_and_controls(
     assert page.page_label.text() == f"第 1 / {total} 页"
     assert not page.prev_button.isEnabled()
     assert vsb.value() < y2
+
+
+def test_excel_button_exports_per_tube_results_and_review_without_rule_summary(
+    qapp: QApplication,
+    fast_window: MainWindow,
+    fast_context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from openpyxl import load_workbook
+
+    experiment_id = finish_experiment(qapp, fast_window, fast_context)
+    sign_in(qapp, fast_window, "analyst")
+    assert fast_window.navigate("reports")
+    page = reports_of(fast_window)
+    assert page.open_experiment(experiment_id)
+    assert page.excel_button.text() == "导出实验数据" and page.excel_button.isEnabled()
+    target = tmp_path / "导出.xlsx"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), ""))
+    page.excel_button.click()
+    assert target.is_file()
+    book = load_workbook(target)
+    assert book.sheetnames == ["试验", "单管结果"]
+    summary_sheet = book["试验"]
+    summary = [c.value for c in summary_sheet[2]]
+    headers = [c.value for c in summary_sheet[1]]
+    assert summary[0] == experiment_id
+    assert not {"结论", "结论数值", "规则版本", "实测灵敏度 λc（EU/mL）"} & set(headers)
+    # 主表下方应包含每支试管的数据与结果
+    overview_header = [c.value for c in summary_sheet[4]]
+    assert overview_header[:9] == [
+        "试验编号",
+        "试管编号",
+        "样品名称",
+        "序列号",
+        "样品批号",
+        "稀释倍数",
+        "外加内毒素（EU/mL）",
+        "阴阳性",
+        "复核状态",
+    ]
+    assert summary_sheet.max_row == 4 + 18
+    tubes = book["单管结果"]
+    header = [c.value for c in tubes[1]]
+    reviewed = [
+        r for r in tubes.iter_rows(min_row=2, values_only=True) if r[header.index("复核人")]
+    ]
+    assert reviewed and all(r[header.index("复核备注")] == "人工判阳性" for r in reviewed)
+    assert tubes.max_row == 19  # 18 管
+    events = fast_context.database.audit.query(
+        AuditQuery(action=AuditAction.DATA_EXPORTED), PageRequest()
+    )
+    assert any("导出试验结果到 Excel" in r.event.detail for r in events.items)
+
+
+def test_the_experimenter_cannot_export_excel(
+    qapp: QApplication, fast_window: MainWindow, fast_context: AppContext
+) -> None:
+    experiment_id = finish_experiment(qapp, fast_window, fast_context)
+    sign_in(qapp, fast_window, "experimenter")
+    fast_window.navigate("reports")
+    page = reports_of(fast_window)
+    assert page.open_experiment(experiment_id)
+    assert not page.excel_button.isEnabled() and "无此权限" in page.excel_button.toolTip()
+
+
+_FIXED_RULE_TEXT = (
+    "sensitivity-v1",
+    "规则版本",
+    "规则来源",
+    "中国药典通则 1143",
+    "未满足的前提",
+    "λc",
+    "待定",
+    "合格",
+    "不合格",
+    "管位与规则要求的布局不符",
+)
+
+
+def _visible_text(root: object) -> str:
+    from PySide6.QtWidgets import QWidget
+
+    assert isinstance(root, QWidget)
+    texts: list[str] = []
+    for widget in (root, *root.findChildren(QWidget)):
+        if widget is not root and not widget.isVisibleTo(root):
+            continue
+        for attribute in ("text", "toolTip", "placeholderText"):
+            getter = getattr(widget, attribute, None)
+            value = getter() if callable(getter) else None
+            if isinstance(value, str) and value:
+                texts.append(value)
+    return "\n".join(texts)
+
+
+def _assert_no_fixed_rule_text(root: object) -> None:
+    text = _visible_text(root)
+    found = [value for value in _FIXED_RULE_TEXT if value in text]
+    assert not found, f"界面遗留了固定实验级规则结论：{found}"
+
+
+def test_monitor_history_and_reports_keep_per_tube_review_and_signing_without_rule_summary(
+    qapp: QApplication,
+    fast_window: MainWindow,
+    fast_context: AppContext,
+) -> None:
+    from gelinspect.ui.widgets.marks import StateCell, WellState
+    from tests.signature_helper import provision_test_signature
+
+    experiment_id = finish_experiment(qapp, fast_window, fast_context)
+    sign_in(qapp, fast_window, "analyst")
+    assert fast_context.config is not None
+    provision_test_signature(fast_context.database, fast_context.config.data_dir, "analyst")
+
+    assert fast_window.open_experiment(experiment_id)
+    monitor = fast_window.page("monitor")
+    assert isinstance(monitor, MonitorPage)
+    assert not hasattr(monitor, "conclusion_card")
+    assert "lambda_c" not in monitor._fact_values  # noqa: SLF001
+    rows = monitor.table.model.rows
+    assert len(rows) == 18
+    assert any(isinstance(value, (WellState, StateCell)) for row in rows for value in row.values())
+    assert any(column.key == "result" for column in monitor.table.model.columns)
+    _assert_no_fixed_rule_text(monitor)
+
+    assert fast_window.navigate("history")
+    history = fast_window.page("history")
+    assert history is not None
+    _assert_no_fixed_rule_text(history)
+
+    assert fast_window.navigate("reports")
+    reports = reports_of(fast_window)
+    assert reports.open_experiment(experiment_id)
+    preview = reports.current_preview
+    assert preview is not None and preview.can_sign
+    assert reports.sign_button.isEnabled()
+    assert reports.status_text.text() == "可以签署：全部待复核已处理，实验已完成"
+    _assert_no_fixed_rule_text(reports)

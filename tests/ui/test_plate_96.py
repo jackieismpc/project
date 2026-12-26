@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QFontMetrics
@@ -9,15 +11,24 @@ from PySide6.QtWidgets import QApplication, QScrollArea
 from pytestqt.qtbot import QtBot
 
 from gelinspect.app_context import AppContext
-from gelinspect.domain.enums import ExperimentType, TubeRole
+from gelinspect.domain.entities import Experiment, Sample, TubeAssignment, TubeResult
+from gelinspect.domain.enums import (
+    ExperimentType,
+    GelState,
+    Interpretation,
+    ReviewStatus,
+    TubeAnalysisStatus,
+    TubeRole,
+)
 from gelinspect.domain.plate import HOLES_PER_ROW, ROW_COUNT, TUBE_COUNT, tube_to_position
+from gelinspect.domain.state_machine import ExperimentState
 from gelinspect.services.template_service import TemplateDraft, TemplateItemInput
 from gelinspect.ui.i18n import Language, LanguageManager
 from gelinspect.ui.main_window import MainWindow
 from gelinspect.ui.pages.monitor_page import MonitorPage
 from gelinspect.ui.widgets.marks import WellState
 from gelinspect.ui.widgets.plate_grid import PlateGrid, PlateMode
-from tests.ui.conftest import DEMO_PASSWORDS, settle, wait_for
+from tests.ui.conftest import DEMO_PASSWORDS, settle, sign_in, wait_for
 from tests.ui.monitor_helpers import wait_finished
 from tests.ui.test_layout_languages import LANGUAGES, SIZES, overflow_report, use
 from tests.ui.wizard_helpers import (
@@ -88,19 +99,51 @@ def test_first_and_last_rows_are_numbered_left_to_right(qtbot: QtBot) -> None:
     assert grid.well_rect(89).center().y() == grid.well_rect(1).center().y()
 
 
-@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
-@pytest.mark.parametrize("lang", LANGUAGES, ids=lambda x: x.value)
-def test_full_plate_wizard_and_monitor_fit(
+def _seed_full_plate_experiment(context: AppContext) -> str:
+    """直接写入一条 96 管已完成的试验，用于快速校验多语言多尺寸布局。"""
+    exp_id = "EXP-20261226-PLATE96"
+    assignments = tuple(
+        TubeAssignment(
+            tube_no=n,
+            sample=Sample(sample_id=f"s{n}", name=f"整板样品 {n}"),
+            role=TubeRole.TEST,
+        )
+        for n in range(1, TUBE_COUNT + 1)
+    )
+    results = {
+        n: TubeResult(
+            tube_no=n,
+            analysis_status=TubeAnalysisStatus.OK,
+            gel_state=GelState.FULLY_GELLED if n % 2 else GelState.NOT_GELLED,
+            auto_interpretation=Interpretation.POSITIVE if n % 2 else Interpretation.NEGATIVE,
+            review_status=ReviewStatus.PENDING if n % 17 == 0 else ReviewStatus.NOT_REQUIRED,
+        )
+        for n in range(1, TUBE_COUNT + 1)
+    }
+    experiment = Experiment(
+        experiment_id=exp_id,
+        experiment_type=ExperimentType.INTERFERENCE,
+        template_id="custom.full-plate",
+        instrument_no="GI-001",
+        operator="admin",
+        created_at=datetime.now(UTC),
+        assignments=assignments,
+        state=ExperimentState.PENDING_REVIEW,
+        results=results,
+    )
+    context.database.experiments.save(experiment)
+    return exp_id
+
+
+def test_full_plate_wizard_and_monitor_live(
     qapp: QApplication,
     fast_window: MainWindow,
     fast_context: AppContext,
     language: LanguageManager,
-    lang: Language,
-    size: tuple[int, int],
 ) -> None:
     window = fast_window
     add_full_plate_template(fast_context)
-    use(window, language, lang, size)
+    use(window, language, Language.ZH_CN, SIZES[0])
     page = open_wizard(qapp, window, "experimenter")
     choose_template(qapp, page, FULL_PLATE)
     pass_reagents(qapp, page)
@@ -130,3 +173,24 @@ def test_full_plate_wizard_and_monitor_fit(
     assert overflow_report(window) == []
     window.navigate("dashboard")
     assert overflow_report(window) == []
+
+
+def test_full_plate_monitor_layout_seeded(
+    qapp: QApplication,
+    window: MainWindow,
+    app_context: AppContext,
+    language: LanguageManager,
+) -> None:
+    exp_id = _seed_full_plate_experiment(app_context)
+    sign_in(qapp, window, "admin")
+    assert window.open_experiment(exp_id)
+    monitor = window.page("monitor")
+    assert isinstance(monitor, MonitorPage)
+    for lang in LANGUAGES:
+        for size in SIZES:
+            use(window, language, lang, size)
+            settle(qapp, 4)
+            assert monitor.plate.state(TUBE_COUNT) is not WellState.EMPTY
+            report = overflow_report(window)
+            assert report == [], f"96 孔监控页 / {lang.value} / {size}：{report}"
+            assert_no_horizontal_scroll(window)

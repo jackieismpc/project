@@ -109,3 +109,28 @@ def test_non_lock_errors_are_not_swallowed(busy_database: Database) -> None:
     busy_database.users.add(user, password_hash="h", must_change_password=False)
     with pytest.raises(DuplicateError):
         busy_database.users.add(user, password_hash="h", must_change_password=False)
+
+
+def test_h4_unit_of_work_translates_sqlite_busy_inside_and_on_commit(
+    busy_database: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回归测试 H4：Database.unit_of_work() 遇到 SQLITE_BUSY 应转换为 StorageBusyError。"""
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm.session import SessionTransaction
+
+    db_path = tmp_path / "gel.db"
+    with write_lock_held(db_path):
+        with pytest.raises(StorageBusyError) as caught, busy_database.unit_of_work() as uow:
+            uow.audit.append(make_event())
+        assert not isinstance(caught.value, SQLAlchemyError)
+
+    # 模拟提交阶段触发 SQLITE_BUSY OperationalError
+    def busy_commit(_self: object, _to_root: bool = False) -> None:
+        orig = sqlite3.OperationalError("database is locked")
+        orig.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        raise OperationalError("COMMIT", {}, orig)
+
+    monkeypatch.setattr(SessionTransaction, "commit", busy_commit)
+    with pytest.raises(StorageBusyError) as commit_caught, busy_database.unit_of_work() as uow:
+        uow.audit.append(make_event())
+    assert not isinstance(commit_caught.value, SQLAlchemyError)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 
@@ -48,6 +48,24 @@ from gelinspect.services.reagent_service import ReagentService  # noqa: E402
 from gelinspect.services.template_service import TemplateService  # noqa: E402
 from simulation.demo_accounts import DEMO_ACCOUNTS, DemoAccounts  # noqa: E402
 from simulation.reagents import SAMPLE_CODES, SimReagentCodeParser, SimReagentRegistry  # noqa: E402
+from tests.services.engine_helpers import Harness, make_harness  # noqa: E402
+
+HarnessFactory = Callable[..., Harness]
+
+
+@pytest.fixture
+def harness(tmp_path: Path, thread_baseline: None) -> Iterator[HarnessFactory]:
+    built: list[Harness] = []
+
+    def build(*args: object, **kwargs: object) -> Harness:
+        item = make_harness(tmp_path, *args, **kwargs)  # type: ignore[arg-type]
+        built.append(item)
+        return item
+
+    yield build
+    for item in built:
+        item.close()
+
 
 NOW = datetime(2026, 11, 5, 12, 0, tzinfo=UTC)
 """测试里的“当前时间”：模拟白名单里的 LAL2606A 在此刻有效，LAL2501B 已过期。"""

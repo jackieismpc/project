@@ -357,3 +357,65 @@ def test_review_required_keeps_machine_interpretation_until_reviewed() -> None:
     assert reviewed.final_interpretation is Interpretation.NEGATIVE
     assert reviewed.review_status is ReviewStatus.REVIEWED
     assert reviewed.needs_review is False
+
+
+def test_tube_result_accept_auto_clears_review_and_rejects_pending() -> None:
+    pending_unknown = TubeResult.from_analysis(
+        tube_no=1,
+        status=TubeAnalysisStatus.GEL_MISSING,
+        state=None,
+        mapping=MAPPING,
+    )
+    with pytest.raises(ValueError):
+        pending_unknown.accept_auto()
+
+    reviewed = TubeResult.from_analysis(
+        tube_no=2,
+        status=TubeAnalysisStatus.OK,
+        state=GelState.FULLY_GELLED,
+        mapping=MAPPING,
+        review_required=True,
+    ).with_review(
+        interpretation=Interpretation.NEGATIVE,
+        reviewed_by="analyst",
+        reviewed_at=NOW,
+        note="人工改判",
+    )
+    accepted = reviewed.accept_auto()
+    assert accepted.auto_interpretation is Interpretation.POSITIVE
+    assert accepted.final_interpretation is Interpretation.POSITIVE
+    assert accepted.review_status is ReviewStatus.NOT_REQUIRED
+    assert accepted.reviewed_interpretation is None
+    assert accepted.reviewed_by is None
+    assert accepted.reviewed_at is None
+    assert accepted.review_note is None
+    assert accepted.review_history == reviewed.review_history
+
+
+def test_experiment_accept_auto_result_guards_state_and_missing_tube() -> None:
+    experiment = completed_experiment()
+    experiment.review_tube(
+        1,
+        interpretation=Interpretation.NEGATIVE,
+        reviewed_by="analyst",
+        reviewed_at=NOW,
+        note="人工改判",
+    )
+    accepted = experiment.accept_auto_result(1)
+    assert accepted.review_status is ReviewStatus.NOT_REQUIRED
+    assert accepted.reviewed_interpretation is None
+    assert accepted.final_interpretation is Interpretation.POSITIVE
+
+    with pytest.raises(TransitionGuardError):
+        experiment.accept_auto_result(99)
+
+    signed = completed_experiment()
+    signed.sign("analyst", NOW)
+    with pytest.raises(TransitionGuardError):
+        signed.accept_auto_result(1)
+
+    stopped = analyzing_experiment()
+    stopped.record_result(result(1, GelState.FULLY_GELLED))
+    stopped.apply(E.STOP)
+    with pytest.raises(TransitionGuardError):
+        stopped.accept_auto_result(1)

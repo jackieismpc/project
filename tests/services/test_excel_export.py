@@ -389,3 +389,89 @@ def test_audit_export_walks_every_page_without_gaps_or_repeats(
     total = stack.database.audit.query(AuditFilter().to_query(), PageRequest(limit=1)).total
     every = exports.export_audit(admin, AuditFilter(), tmp_path / "all.xlsx")
     assert every.rows == total  # 导出开始前已有的记录一条不少
+
+
+def test_excel_headers_and_values_are_traditional_chinese(
+    stack: Stack, qapp: object, tmp_path: Path
+) -> None:
+    from PySide6.QtGui import QRawFont
+    from PySide6.QtWidgets import QApplication
+
+    from gelinspect.ui.export_labels import export_labels
+    from gelinspect.ui.i18n import Language, LanguageManager, MemoryLanguageSettings
+    from gelinspect.ui.theme.fonts import FONT_DIR
+
+    assert isinstance(qapp, QApplication)
+    manager = LanguageManager(qapp, settings=MemoryLanguageSettings())
+    assert manager.set_language(Language.ZH_TW, persist=False)
+    try:
+        exp = make_completed(stack)
+        exp.state = ExperimentState.PENDING_REVIEW
+        exp.completed_at = None
+        stack.database.experiments.save(exp)
+        stack.database.experiments.save_results(
+            exp.experiment_id,
+            [
+                TubeResult.from_analysis(
+                    tube_no=1,
+                    status=TubeAnalysisStatus.OK,
+                    state=GelState.FULLY_GELLED,
+                    mapping=GelStateMapping(),
+                    review_required=True,
+                    features={"gel_area": 1024.0, "review_required": True},
+                )
+            ],
+        )
+        exports = ExportService(stack.auth, stack.database, clock=lambda: NOW)
+        admin = stack.login("admin")
+        labels = export_labels()
+        exports.export_results(admin, ["EXP-SAMPLE-0001"], tmp_path / "r.xlsx", labels)
+        exports.export_history(admin, ExperimentQuery(), tmp_path / "h.xlsx", labels)
+        exports.export_audit(admin, AuditFilter(), tmp_path / "a.xlsx", labels)
+
+        results = load_workbook(tmp_path / "r.xlsx")
+        assert results.sheetnames[:2] == ["試驗", "單管結果"]
+        header = [c.value for c in results["單管結果"][1]]
+        for expected in (
+            "管號",
+            "樣品名稱",
+            "稀釋倍數",
+            "複核狀態",
+            "最終判讀",
+            "凝膠面積 gel_area",
+            "需人工複核 review_required",
+            "面積變化率 ΔA（%）",
+        ):
+            assert expected in header
+        history = [c.value for c in load_workbook(tmp_path / "h.xlsx")["歷史清單"][1]]
+        assert history[0] == "試驗編號" and "簽署時間" in history
+        audit = load_workbook(tmp_path / "a.xlsx")
+        assert audit.sheetnames == ["稽核軌跡"]
+        assert [c.value for c in audit["稽核軌跡"][1]][:3] == ["序號", "時間", "操作者"]
+
+        texts: set[str] = set()
+        for name in ("r.xlsx", "h.xlsx", "a.xlsx"):
+            for sheet in load_workbook(tmp_path / name):
+                texts.update(
+                    cell.value
+                    for row in sheet.iter_rows(max_row=1)
+                    for cell in row
+                    if isinstance(cell.value, str)
+                )
+        font = QRawFont(str(FONT_DIR / "NotoSansSC-Regular.ttf"), 12)
+        assert not {c for t in texts for c in t if not font.supportsCharacter(ord(c))}
+        column = header.index("最終判讀")
+        values = {row[column].value for row in results["單管結果"].iter_rows(min_row=2)}
+        assert values and values <= {
+            "陽性",
+            "陰性",
+            "待複核",
+            "陽性（待複核）",
+            "陰性（待複核）",
+            "陽性（人工）",
+            "陰性（人工）",
+        }
+        assert "陽性（人工）" in values
+        assert "陽性（待複核）" in values
+    finally:
+        manager.set_language(Language.ZH_CN, persist=False)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -12,6 +11,7 @@ from gelinspect.domain.enums import AuditAction
 from gelinspect.domain.state_machine import ExperimentState as S
 from gelinspect.interfaces.device import TrayPosition
 from gelinspect.services.engine_types import AlertCode, EngineBusyError
+from tests.services.conftest import HarnessFactory
 from tests.services.engine_helpers import (
     ANALYST,
     OPERATOR,
@@ -23,22 +23,6 @@ from tests.services.engine_helpers import (
     ready_experiment,
     tubes_of_rows,
 )
-
-HarnessFactory = Callable[..., Harness]
-
-
-@pytest.fixture
-def harness(tmp_path: Path, thread_baseline: None) -> Iterator[HarnessFactory]:
-    built: list[Harness] = []
-
-    def build(*args: object, **kwargs: object) -> Harness:
-        item = make_harness(tmp_path, *args, **kwargs)  # type: ignore[arg-type]
-        built.append(item)
-        return item
-
-    yield build
-    for item in built:
-        item.close()
 
 
 def assert_stopped(h: Harness) -> None:

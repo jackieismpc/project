@@ -626,3 +626,117 @@ def test_concurrent_create_in_same_second_allocates_unique_id_inside_uow(
     assert experiments_in(stack) == 2
     assert stack.database.experiments.get(second_id.removesuffix("-2")) is not None
     assert stack.database.experiments.get(second_id) is not None
+
+
+def test_update_assignments_validation_noop_and_audit_truncation(stack: Stack) -> None:
+    from gelinspect.services.experiment_service import TubeAssignmentUpdate
+    from gelinspect.services.user_service import UserService
+
+    session = stack.login("experimenter")
+    experiment_id = stack.experiments.create_experiment(session, request_for(SENSITIVITY))
+    experiment = stack.database.experiments.get(experiment_id)
+    assert experiment is not None
+
+    # 无权限与缺失实验
+    admin = stack.login("admin")
+    analyst_user = stack.database.users.get_by_username("analyst")
+    assert analyst_user is not None
+    UserService(stack.auth, stack.database).set_permission_groups(
+        admin, analyst_user.user_id, frozenset({PermissionGroup.VIEW})
+    )
+    with pytest.raises(PermissionDeniedError):
+        stack.experiments.update_assignments(stack.login("analyst"), experiment_id, [])
+    with pytest.raises(ServiceError) as missing:
+        stack.experiments.update_assignments(session, "EXP-MISSING", [])
+    assert missing.value.code is ServiceErrorCode.EXPERIMENT_NOT_FOUND
+
+    # 重复管号、空白样品名、非法稀释倍数与外加内毒素
+    first = experiment.assignments[0]
+    dup = TubeAssignmentUpdate(first.tube_no, "新名称", None, None, 1.0, 0.5)
+    with pytest.raises(ServiceError) as dup_err:
+        stack.experiments.update_assignments(session, experiment_id, [dup, dup])
+    assert dup_err.value.code is ServiceErrorCode.INVALID_INPUT
+    with pytest.raises(ServiceError) as blank_err:
+        stack.experiments.update_assignments(
+            session, experiment_id, [TubeAssignmentUpdate(first.tube_no, "   ", None, None)]
+        )
+    assert blank_err.value.code is ServiceErrorCode.DRAFT_SAMPLE_NAME_REQUIRED
+    with pytest.raises(ServiceError) as bad_dil:
+        stack.experiments.update_assignments(
+            session,
+            experiment_id,
+            [TubeAssignmentUpdate(first.tube_no, "样品", None, None, dilution_factor=0.0)],
+        )
+    assert bad_dil.value.code is ServiceErrorCode.INVALID_INPUT
+    with pytest.raises(ServiceError) as bad_spike:
+        stack.experiments.update_assignments(
+            session,
+            experiment_id,
+            [TubeAssignmentUpdate(first.tube_no, "样品", None, None, spiked_endotoxin=-1.0)],
+        )
+    assert bad_spike.value.code is ServiceErrorCode.INVALID_INPUT
+
+    # 无变化返回 0 且不写审计
+    noop_updates = [
+        TubeAssignmentUpdate(
+            a.tube_no,
+            a.sample.name,
+            a.sample.serial_no,
+            a.sample.batch_no,
+            a.dilution_factor,
+            a.spiked_endotoxin,
+        )
+        for a in experiment.assignments[:2]
+    ]
+    before_audit = stack.audit(AuditAction.EXPERIMENT_EDITED)
+    assert stack.experiments.update_assignments(session, experiment_id, noop_updates) == 0
+    assert stack.audit(AuditAction.EXPERIMENT_EDITED) == before_audit
+
+    # 超过 12 管变更时审计摘要截断并带省略号
+    bulk = [
+        TubeAssignmentUpdate(
+            a.tube_no, f"编辑后-{a.tube_no}", f"SN{a.tube_no:02d}", "LOT-E", 2.0, 0.25
+        )
+        for a in experiment.assignments[:14]
+    ]
+    assert stack.experiments.update_assignments(session, experiment_id, bulk) == 14
+    edited_audits = stack.audit(AuditAction.EXPERIMENT_EDITED)
+    assert len(edited_audits) == 1
+    assert "共 14 管" in edited_audits[0] and "…" in edited_audits[0]
+
+    # 运行中、已停止、已签署状态均禁止编辑
+    for state in (
+        ExperimentState.INCUBATING,
+        ExperimentState.READING,
+        ExperimentState.ANALYZING,
+        ExperimentState.STOPPED,
+    ):
+        stack.database.experiments.update_state(experiment_id, state)
+        with pytest.raises(ServiceError) as blocked:
+            stack.experiments.update_assignments(session, experiment_id, [dup])
+        assert blocked.value.code is ServiceErrorCode.INVALID_INPUT
+
+    stack.database.experiments.update_state(experiment_id, ExperimentState.SIGNED)
+    with pytest.raises(ServiceError) as signed_err:
+        stack.experiments.update_assignments(session, experiment_id, [dup])
+    assert signed_err.value.code is ServiceErrorCode.EXPERIMENT_SIGNED
+
+
+@pytest.mark.parametrize("bad_minutes", [0.0, -5.0, 1440.1, float("nan"), float("inf")])
+def test_create_experiment_rejects_invalid_incubation_minutes(
+    stack: Stack, bad_minutes: float
+) -> None:
+    request = dataclasses.replace(request_for(LIMIT), incubation_minutes=bad_minutes)
+    with pytest.raises(ServiceError) as caught:
+        stack.experiments.create_experiment(stack.login("experimenter"), request)
+    assert caught.value.code is ServiceErrorCode.INVALID_INPUT
+
+
+@pytest.mark.parametrize("bad_temp", [0.0, -10.0, 100.1, float("nan"), float("inf")])
+def test_create_experiment_rejects_invalid_temperature_target(
+    stack: Stack, bad_temp: float
+) -> None:
+    request = dataclasses.replace(request_for(LIMIT), temperature_target_c=bad_temp)
+    with pytest.raises(ServiceError) as caught:
+        stack.experiments.create_experiment(stack.login("experimenter"), request)
+    assert caught.value.code is ServiceErrorCode.INVALID_INPUT
