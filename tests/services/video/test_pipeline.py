@@ -394,13 +394,19 @@ def test_helper_stop_timeout_blocks_restart_until_consumer_exits(tmp_path: Path)
 def test_disconnect_reconnect_events_and_segment_handling(
     tmp_path: Path, no_thread_leak: None
 ) -> None:
-    source = FakeSource(interval_s=0.003, width=160, height=120, disconnect_after=60)
+    # 不用固定帧数自动断流：Windows 上首次初始化 VideoWriter 可能较慢，start_segment
+    # 完成前相机就可能已经跑满 60 帧并断流，导致录制段错过断流（封存 0 帧）。
+    # 先确认录制段已开始收帧，再由测试手动触发断流。
+    source = FakeSource(interval_s=0.003, width=160, height=120)
     pipeline = VideoPipeline(source, make_config(tmp_path))
     pipeline.start()
     try:
         pipeline.start_segment("EXP-DC", 1)
+        recording_from = pipeline.stats().frames_captured
+        assert wait_until(lambda: pipeline.stats().frames_captured >= recording_from + 10)
+        source.disconnect_after = source.produced  # 下一次 read 立即断流
         assert wait_until(lambda: pipeline.stats().reconnects == 1, 5.0)
-        assert wait_until(lambda: pipeline.stats().frames_captured >= 100)
+        assert wait_until(lambda: pipeline.stats().frames_captured >= recording_from + 100)
         # 中断事件由写盘线程在封存文件后发出，不跟重连同步。
         assert wait_until(lambda: VideoEventCode.SEGMENT_INTERRUPTED in codes(pipeline), 30.0)
         seen = codes(pipeline)
