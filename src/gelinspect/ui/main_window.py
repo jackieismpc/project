@@ -869,7 +869,7 @@ class MainWindow(QMainWindow):
             )
 
     def _on_alert(self, alert: EngineAlert) -> None:
-        if self._screen is not Screen.SHELL:
+        if self._screen is not Screen.SHELL or alert.code is AlertCode.ANALYSIS_TIMEOUT:
             return
         # 当前页面已经有内联横幅展示该告警时，不再重复弹出全局 Toast。
         current_page = self._pages.get(self._current_route)

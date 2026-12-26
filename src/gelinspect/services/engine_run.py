@@ -1528,12 +1528,15 @@ class EngineRun:
         if row.timeout_reported or elapsed_s <= limit:
             return
         row.timeout_reported = True
-        self._alert(
-            AlertCode.ANALYSIS_TIMEOUT,
-            AlertLevel.WARNING,
-            f"{row.label} 分析超过 {limit:g} 秒（已用 {elapsed_s:.2f} 秒），继续等待结果",
-            row_index=row.row_index,
-            action=AuditAction.ANALYSIS_TIMEOUT,
+        message = f"{row.label} 分析超过 {limit:g} 秒（已用 {elapsed_s:.2f} 秒），继续等待结果"
+        logger.warning("试验 %s %s", self.experiment_id, message)
+        self._transact(
+            audit=[
+                self._audit_event(
+                    AuditAction.ANALYSIS_TIMEOUT,
+                    f"[{AlertCode.ANALYSIS_TIMEOUT.value}] {message}",
+                )
+            ]
         )
 
     # ------------------------------------------------------------------ 监测

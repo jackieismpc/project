@@ -746,6 +746,8 @@ class MonitorPage(QWidget):
     def _on_alert(self, alert: EngineAlert) -> None:
         if not self._mine(alert.experiment_id):
             return
+        if alert.code is AlertCode.ANALYSIS_TIMEOUT:
+            return
         resolved = _RESOLVING.get(alert.code)
         if resolved is not None:
             self.alerts.clear_key(f"engine:{resolved.value}")

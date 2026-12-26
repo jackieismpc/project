@@ -271,6 +271,28 @@ def test_video_splitter_streaming_and_ascii_cleanup(
     assert (sample_dir / "t2.jpg").is_file()
 
 
+def test_select_bright_frame_avoids_dark_frames() -> None:
+    from gelinspect.infrastructure.analysis.gel_inspection import video_splitter
+
+    grays_dark = [np.full((2, 2), value, dtype=np.uint8) for value in (100, 10, 90)]
+    assert video_splitter.select_bright_frame(1, grays_dark, fps=2) == 2
+    assert (
+        video_splitter._select_bright_frame_from_means(
+            1, np.array([100.0, 10.0, 90.0], dtype=np.float64), fps=2
+        )
+        == 2
+    )
+
+    grays_normal = [np.full((2, 2), value, dtype=np.uint8) for value in (100, 95, 90)]
+    assert video_splitter.select_bright_frame(1, grays_normal, fps=2) == 1
+    assert (
+        video_splitter._select_bright_frame_from_means(
+            1, np.array([100.0, 95.0, 90.0], dtype=np.float64), fps=2
+        )
+        == 1
+    )
+
+
 def test_analyzer_lifecycle_and_all_status_branches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

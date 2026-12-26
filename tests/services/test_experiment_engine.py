@@ -195,7 +195,9 @@ def test_row_flow_follows_the_specified_order(harness: HarnessFactory) -> None:
         "move_tray",
     ]
     assert h.device.threads == {"experiment-engine"}
-    assert h.analyzer.threads == {"engine-analysis"}
+    assert h.analyzer.threads and all(
+        name.startswith("engine-analysis") for name in h.analyzer.threads
+    )
     assert h.analyzer.closed.is_set()
 
 
@@ -245,7 +247,9 @@ def test_analysis_does_not_block_the_main_loop(harness: HarnessFactory) -> None:
     h.assert_clean()
 
 
-def test_analysis_timeout_only_warns_and_is_audited(harness: HarnessFactory) -> None:
+def test_analysis_timeout_only_warns_and_is_audited(
+    harness: HarnessFactory, caplog: pytest.LogCaptureFixture
+) -> None:
     h = harness(config=fast_config(analysis_timeout_s=0.01))
     gate = Gate()
     h.analyzer.gates[1] = gate
@@ -254,13 +258,92 @@ def test_analysis_timeout_only_warns_and_is_audited(harness: HarnessFactory) -> 
     h.fire_rows()
     gate.wait_entered()
 
-    assert eventually(lambda: h.log.alerts(AlertCode.ANALYSIS_TIMEOUT), 10.0)
+    with caplog.at_level("WARNING", logger="gelinspect.services.engine"):
+        assert eventually(lambda: h.audit_details(AuditAction.ANALYSIS_TIMEOUT), 10.0)
     assert h.state() is S.ANALYZING
     gate.release.set()
     h.finished()
     assert h.stored().state is S.COMPLETED
     assert len(h.audit_details(AuditAction.ANALYSIS_TIMEOUT)) == 1
-    assert len(h.log.alerts(AlertCode.ANALYSIS_TIMEOUT)) == 1
+    assert len(h.log.alerts(AlertCode.ANALYSIS_TIMEOUT)) == 0
+    assert any("分析超过" in rec.message for rec in caplog.records)
+
+
+def test_analysis_worker_runs_multiple_rows_in_parallel() -> None:
+    import threading
+
+    from gelinspect.interfaces.analysis import AnalyzerInfo, RowAnalysisRequest, RowAnalysisResult
+    from gelinspect.services.engine_workers import AnalysisOutcome, AnalysisWorker
+    from gelinspect.services.video.clock import SystemClock
+
+    barrier = threading.Barrier(2, timeout=5.0)
+    done_event = threading.Event()
+    outcomes: list[AnalysisOutcome] = []
+
+    class _ParallelAnalyzer:
+        def load(self, config_path: Path | None = None) -> AnalyzerInfo:
+            return AnalyzerInfo(model_version="m", config_version="c")
+
+        def analyze_row(self, request: RowAnalysisRequest) -> RowAnalysisResult:
+            from gelinspect.domain.enums import TubeAnalysisStatus
+            from gelinspect.interfaces.analysis import TubeAnalysis
+
+            barrier.wait()
+            return RowAnalysisResult(
+                analyzer_info=AnalyzerInfo(model_version="m", config_version="c"),
+                elapsed_ms=10.0,
+                tubes=[
+                    TubeAnalysis(
+                        tube_no=request.tubes[0].tube_no,
+                        status=TubeAnalysisStatus.LOW_QUALITY,
+                        message="parallel-ok",
+                    )
+                ],
+            )
+
+        def close(self) -> None:
+            pass
+
+    def _on_done(outcome: AnalysisOutcome) -> None:
+        outcomes.append(outcome)
+        if len(outcomes) == 2:
+            done_event.set()
+
+    def _make_req(row_index: int) -> RowAnalysisRequest:
+        from datetime import UTC, datetime
+
+        import numpy as np
+
+        from gelinspect.interfaces.analysis import CapturedFrame, TubeSlot
+
+        frame = CapturedFrame(
+            image=np.zeros((4, 4, 3), dtype=np.uint8),
+            captured_at=datetime.now(UTC),
+        )
+        return RowAnalysisRequest(
+            experiment_id="EXP-PAR",
+            row_index=row_index,
+            tubes=[TubeSlot(tube_no=(row_index - 1) * 8 + 1, position_in_row=1)],
+            frames_before=[frame, frame, frame],
+            frames_after=[frame, frame, frame],
+        )
+
+    worker = AnalysisWorker(
+        _ParallelAnalyzer(),
+        SystemClock(),
+        lambda _started: None,
+        _on_done,
+        max_workers=2,
+    )
+    worker.start()
+    try:
+        for row_idx in (1, 2):
+            worker.submit(row_idx, 1, lambda r=row_idx: _make_req(r))  # type: ignore[misc]
+        assert done_event.wait(5.0)
+        assert all(o.error is None for o in outcomes)
+        assert {o.row_index for o in outcomes} == {1, 2}
+    finally:
+        assert worker.shutdown(5.0)
 
 
 @pytest.mark.parametrize(

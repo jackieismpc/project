@@ -291,3 +291,19 @@ def test_start_failure_reason_classification_and_no_duplicate_toast(
     window._on_alert(alert)
     settle(qapp)
     assert any(t.isVisible() for t in window.findChildren(Toast))
+
+    # 分析超时告警前端绝不展示 Toast
+    for existing in window.findChildren(Toast):
+        existing.close()
+    settle(qapp)
+    timeout_alert = EngineAlert(
+        "EXP-TEST-001",
+        datetime.now(UTC),
+        AlertLevel.WARNING,
+        AlertCode.ANALYSIS_TIMEOUT,
+        "Row01 分析超过 15 秒",
+        row_index=1,
+    )
+    window._on_alert(timeout_alert)
+    settle(qapp)
+    assert not [t for t in window.findChildren(Toast) if t.isVisible()]

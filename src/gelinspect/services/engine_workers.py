@@ -165,10 +165,7 @@ ResultArchiver = Callable[[RowAnalysisRequest, RowAnalysisResult], Sequence[Medi
 
 
 class AnalysisWorker:
-    """算法专用线程，``load``、``analyze_row``、``close`` 都在这条线程上串行执行。
-
-    用自己的守护线程而不是线程池：算法卡死时进程仍能退出。
-    """
+    """算法专用工作线程池：支持多排并行执行 ``analyze_row``，守护线程保障异常时进程可退出。"""
 
     def __init__(
         self,
@@ -177,37 +174,55 @@ class AnalysisWorker:
         on_started: Callable[[AnalysisStarted], None],
         on_done: Callable[[AnalysisOutcome], None],
         archive: ResultArchiver | None = None,
+        *,
+        max_workers: int = 2,
     ) -> None:
-        """创建工作线程，不启动。
+        """创建工作线程组，不启动。
 
         Args:
             analyzer: 算法实现。
             clock: 计时用的真实时钟。
-            on_started: 开始分析时在本线程调用，不得阻塞。
-            on_done: 分析结束时在本线程调用，不得阻塞。
+            on_started: 开始分析时在工作线程调用，不得阻塞。
+            on_done: 分析结束时在工作线程调用，不得阻塞。
             archive: 结果存档（掩码落盘），在算法返回、计时结束之后调用；它抛出的异常和算法整体
                 故障一样，让这一排转分析失败，原图还在，可以重试。
+            max_workers: 并发分析工作线程数，默认 2（实现多排并行分析）。
         """
+        if max_workers < 1:
+            raise ValueError("max_workers 必须至少为 1")
         self._archive = archive
         self._analyzer = analyzer
         self._clock = clock
         self._on_started = on_started
         self._on_done = on_done
+        self._max_workers = max_workers
         self._cond = threading.Condition()
         self._jobs: deque[Callable[[], None]] = deque()
         self._closing = False
-        self._thread: threading.Thread | None = None
+        self._active_workers = 0
+        self._threads: list[threading.Thread] = []
 
     @property
     def alive(self) -> bool:
-        """线程是否还在。算法卡死时，运行结束后它仍可能活着。"""
-        thread = self._thread
-        return thread is not None and thread.is_alive()
+        """是否仍有工作线程存活。算法卡死时，运行结束后线程仍可能活着。"""
+        return any(thread.is_alive() for thread in self._threads)
 
     def start(self) -> None:
-        """启动线程。"""
-        self._thread = threading.Thread(target=self._run, name="engine-analysis", daemon=True)
-        self._thread.start()
+        """启动工作线程组。"""
+        with self._cond:
+            if self._threads:
+                return
+            self._active_workers = self._max_workers
+            self._threads = [
+                threading.Thread(
+                    target=self._run,
+                    name=f"engine-analysis-{index + 1}",
+                    daemon=True,
+                )
+                for index in range(self._max_workers)
+            ]
+        for thread in self._threads:
+            thread.start()
 
     def load(self, config_path: Path | None) -> Future[AnalyzerInfo]:
         """在工作线程上加载算法。
@@ -266,28 +281,34 @@ class AnalysisWorker:
             self._on_done(AnalysisOutcome(row_index, attempt, result, None, wall_s, media))
 
     def shutdown(self, timeout_s: float | None) -> bool:
-        """丢弃排队的任务，关闭算法并结束线程。
+        """丢弃排队的任务，关闭算法并结束全部工作线程。
 
         Args:
-            timeout_s: 等待线程退出的时限。算法卡死时超时，线程在算法返回后自行结束。
+            timeout_s: 等待线程退出的总时限。算法卡死时超时，线程在算法返回后自行结束。
 
         Returns:
-            线程是否已退出。
+            全部线程是否已退出。
         """
         with self._cond:
             self._jobs.clear()
             self._closing = True
             self._cond.notify_all()
-        thread = self._thread
-        if thread is None:
+            threads = list(self._threads)
+        if not threads:
             return True
-        thread.join(timeout_s)
-        return not thread.is_alive()
+        deadline = None if timeout_s is None else (self._clock.monotonic() + max(0.0, timeout_s))
+        for thread in threads:
+            if deadline is None:
+                thread.join()
+            else:
+                remaining = max(0.0, deadline - self._clock.monotonic())
+                thread.join(remaining)
+        return not any(thread.is_alive() for thread in threads)
 
     def _enqueue(self, job: Callable[[], None]) -> None:
         with self._cond:
             self._jobs.append(job)
-            self._cond.notify_all()
+            self._cond.notify()
 
     def _run(self) -> None:
         try:
@@ -302,7 +323,11 @@ class AnalysisWorker:
                 # 任务的闭包可能持有整排 12 MP 帧，等下一个任务时不能继续占着。
                 del job
         finally:
-            try:
-                self._analyzer.close()
-            except Exception:
-                logger.exception("关闭算法时抛出异常（已忽略）")
+            with self._cond:
+                self._active_workers -= 1
+                is_last = self._active_workers == 0
+            if is_last:
+                try:
+                    self._analyzer.close()
+                except Exception:
+                    logger.exception("关闭算法时抛出异常（已忽略）")

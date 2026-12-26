@@ -5,7 +5,7 @@ data_dir: "data"
 analysis:
   backend: "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer"
   config_path: "packaging/config/analyzer.yolo_onnx.yaml"
-  timeout_ms: 15000
+  timeout_ms: 30000
 
 video:
   source: "hikvision"        # 海康威视 MVS SDK（Mac/Windows 自动发现）

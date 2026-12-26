@@ -3,6 +3,7 @@
 import ast
 import ctypes
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import sys
 
@@ -270,10 +271,12 @@ def load_onnx_session(
         raise ValueError(f"gel_inspection 只支持 ONNX 模型：{model_path}")
 
     providers = _inference_providers(device)
-    sess_options = None
+    sess_options = ort.SessionOptions()
+    sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     if intra_op_num_threads is not None:
-        sess_options = ort.SessionOptions()
         sess_options.intra_op_num_threads = int(intra_op_num_threads)
+    elif providers == ["CPUExecutionProvider"]:
+        sess_options.intra_op_num_threads = max(1, min(4, (os.cpu_count() or 4) // 2))
     session = ort.InferenceSession(str(model_path), sess_options=sess_options, providers=providers)
     provider = session.get_providers()[0]
     print(f"ONNX Runtime inference provider: {provider}", flush=True)

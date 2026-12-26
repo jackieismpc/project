@@ -24,6 +24,8 @@ ROI_CROP = (0.15, 0.85, 0.15, 0.85)
 T2_DELAY_SEC = 2.0
 PRE_STABLE_SEC = 1.0
 STABLE_FRAMES = 5
+BRIGHTNESS_WINDOW_SEC = 0.5
+MIN_BRIGHTNESS_RATIO = 0.8
 
 
 def _open_video_capture(video_path: Path) -> tuple[cv2.VideoCapture, Path | None, Path]:
@@ -102,6 +104,58 @@ def median_filter_1d(data, window):
     return np.array([np.median(padded[i : i + window]) for i in range(len(data))], dtype=data.dtype)
 
 
+def _select_bright_frame_from_means(
+    target_idx: int, brightness_means: np.ndarray, fps: float
+) -> int:
+    """Keep the target frame unless it is unusually dark compared with nearby frames."""
+    radius = max(1, int(round(fps * BRIGHTNESS_WINDOW_SEC)))
+    start = max(0, target_idx - radius)
+    end = min(len(brightness_means), target_idx + radius + 1)
+    brightness = brightness_means[start:end]
+    median_brightness = float(np.median(brightness))
+
+    if float(brightness[target_idx - start]) >= median_brightness * MIN_BRIGHTNESS_RATIO:
+        return target_idx
+
+    candidates = [
+        start + offset
+        for offset, value in enumerate(brightness)
+        if float(value) >= median_brightness * MIN_BRIGHTNESS_RATIO
+    ]
+    return min(
+        candidates,
+        key=lambda index: (
+            abs(float(brightness_means[index]) - median_brightness),
+            abs(index - target_idx),
+        ),
+    )
+
+
+def select_bright_frame(target_idx, grays, fps):
+    """Keep the target frame unless it is unusually dark compared with nearby frames."""
+    radius = max(1, int(round(fps * BRIGHTNESS_WINDOW_SEC)))
+    start = max(0, target_idx - radius)
+    end = min(len(grays), target_idx + radius + 1)
+    brightness = np.array([gray.mean() for gray in grays[start:end]])
+    median_brightness = float(np.median(brightness))
+
+    if brightness[target_idx - start] >= median_brightness * MIN_BRIGHTNESS_RATIO:
+        return target_idx
+
+    candidates = [
+        start + offset
+        for offset, value in enumerate(brightness)
+        if value >= median_brightness * MIN_BRIGHTNESS_RATIO
+    ]
+    return min(
+        candidates,
+        key=lambda index: (
+            abs(float(grays[index].mean()) - median_brightness),
+            abs(index - target_idx),
+        ),
+    )
+
+
 def detect_motion_segment(smoothed):
     """Find the longest motion segment in the smoothed difference curve."""
     if len(smoothed) < 10:
@@ -148,11 +202,14 @@ def save_debug_curve(diffs, smoothed, segments, out_path: Path):
     plt.close(fig)
 
 
-def _stream_diff_curve(cap: cv2.VideoCapture, video_path: Path) -> tuple[float, np.ndarray, int]:
-    """流式计算中心 ROI 的光流帧差曲线，仅在内存中保留相邻两帧 0.5x 灰度 ROI。"""
+def _stream_diff_curve(
+    cap: cv2.VideoCapture, video_path: Path
+) -> tuple[float, np.ndarray, np.ndarray, int]:
+    """流式计算中心 ROI 的光流帧差曲线与整帧平均亮度，仅在内存中保留相邻两帧 0.5x 灰度 ROI。"""
     fps = cap.get(cv2.CAP_PROP_FPS)
     fps = fps if fps > 0 else 25.0
     diffs_list: list[float] = []
+    brightness_list: list[float] = []
     previous: np.ndarray | None = None
     bounds: tuple[int, int, int, int] | None = None
     frame_count = 0
@@ -161,8 +218,10 @@ def _stream_diff_curve(cap: cv2.VideoCapture, video_path: Path) -> tuple[float, 
         ok, frame = cap.read()
         if not ok or frame is None:
             break
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        brightness_list.append(float(gray.mean()))
         if bounds is None:
-            height, width = frame.shape[:2]
+            height, width = gray.shape[:2]
             bounds = (
                 int(height * ROI_CROP[0]),
                 int(height * ROI_CROP[1]),
@@ -170,8 +229,7 @@ def _stream_diff_curve(cap: cv2.VideoCapture, video_path: Path) -> tuple[float, 
                 int(width * ROI_CROP[3]),
             )
         y1, y2, x1, x2 = bounds
-        roi_gray = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
-        current = cv2.resize(roi_gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        current = cv2.resize(gray[y1:y2, x1:x2], None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
         if previous is None:
             diffs_list.append(0.0)
         else:
@@ -183,7 +241,12 @@ def _stream_diff_curve(cap: cv2.VideoCapture, video_path: Path) -> tuple[float, 
 
     if frame_count == 0:
         raise ValueError(f"视频没有可读取的帧：{video_path}")
-    return fps, np.asarray(diffs_list, dtype=np.float32), frame_count
+    return (
+        fps,
+        np.asarray(diffs_list, dtype=np.float32),
+        np.asarray(brightness_list, dtype=np.float64),
+        frame_count,
+    )
 
 
 def _save_selected_frames(
@@ -223,7 +286,7 @@ def split_video(video_path: str | Path, out_dir: str | Path, save_debug: bool = 
 
     cap, scratch_link, open_path = _open_video_capture(video_path)
     try:
-        fps, diffs, frame_count = _stream_diff_curve(cap, video_path)
+        fps, diffs, brightness_means, frame_count = _stream_diff_curve(cap, video_path)
         window_size = int(round(fps * MEDIAN_WINDOW_SEC))
         smoothed = median_filter_1d(diffs, window_size)
         segment = detect_motion_segment(smoothed)
@@ -241,8 +304,9 @@ def split_video(video_path: str | Path, out_dir: str | Path, save_debug: bool = 
             return []
 
         start_idx, end_idx = segment
-        t0_idx = end_idx
+        t0_idx = _select_bright_frame_from_means(end_idx, brightness_means, fps)
         t2_idx = min(t0_idx + int(round(T2_DELAY_SEC * fps)), frame_count - 1)
+        t2_idx = _select_bright_frame_from_means(t2_idx, brightness_means, fps)
 
         pre_search_start = max(0, start_idx - int(round(PRE_STABLE_SEC * fps)))
         pre_candidates = list(range(pre_search_start, max(start_idx, pre_search_start + 1)))
