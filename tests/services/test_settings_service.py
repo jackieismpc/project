@@ -13,8 +13,6 @@ import pytest
 
 from gelinspect.app_context import AppContext, build_app_context
 from gelinspect.domain.enums import AuditAction
-from gelinspect.domain.state_machine import ExperimentState
-from gelinspect.interfaces.storage import MediaKind
 from gelinspect.services.auth import PermissionDeniedError, Session
 from gelinspect.services.config import DEFAULT_CONFIG, ConfigError, parse_config
 from gelinspect.services.errors import ServiceError, ServiceErrorCode
@@ -30,8 +28,6 @@ from gelinspect.services.user_settings import (
 )
 
 from .conftest import NOW, PASSWORDS
-from .engine_helpers import eventually
-from .test_new_experiment_engine import request_for_tubes
 
 FAST: dict[str, object] = {"incubation_minutes": 0.05, "time_scale": 60}
 
@@ -170,26 +166,20 @@ def _good() -> SettingsDraft:
     )
 
 
-def test_video_paths_are_checked_against_the_chosen_type(
+def test_legacy_video_input_fields_in_draft_normalize_to_config(
     context: AppContext, tmp_path: Path
 ) -> None:
     session = admin(context)
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    a_file = tmp_path / "note.txt"
-    a_file.write_text("x")
-    cases = [
-        (VideoInput.FILE, "", SettingsProblemCode.REQUIRED),
-        (VideoInput.FILE, str(tmp_path / "missing.mp4"), SettingsProblemCode.PATH_MISSING),
-        (VideoInput.FILE, str(empty), SettingsProblemCode.NOT_A_FILE),
-        (VideoInput.IMAGES, str(a_file), SettingsProblemCode.NOT_A_FOLDER),
-        (VideoInput.IMAGES, str(empty), SettingsProblemCode.NO_IMAGES),
-    ]
-    for kind, path, code in cases:
-        problems = context.settings.validate(
-            session, draft_of(context, video_input=kind, video_path=path)
-        )
-        assert [p.code for p in problems] == [code], (kind, path)
+    draft = draft_of(
+        context,
+        video_input=VideoInput.FILE,
+        video_path=str(tmp_path / "missing.mp4"),
+    )
+    assert context.settings.validate(session, draft) == []
+    saved = context.settings.save(session, draft)
+    assert saved.settings.video_input is VideoInput.CONFIG
+    assert saved.settings.video_path == ""
+    assert not settings_file(context.config.data_dir).exists()
 
 
 # ---------------------------------------------------------------------- 保存
@@ -315,7 +305,9 @@ def test_only_admins_can_save_but_everyone_can_look(context: AppContext) -> None
         with pytest.raises(PermissionDeniedError):
             context.settings.save(session, draft_of(context, instrument_no="HACK"))
         with pytest.raises(PermissionDeniedError):
-            context.settings.preview_video(session, VideoInput.FILE, "/x")
+            context.settings.preview_video(session, exposure_auto="off", exposure_us="8000")
+        with pytest.raises(PermissionDeniedError):
+            context.settings.preview_video(session)
     assert audit_lines(context) == [] and not settings_file(context.config.data_dir).exists()
     with pytest.raises(PermissionDeniedError):
         context.settings.current(None)
@@ -331,7 +323,7 @@ def test_changes_are_refused_while_an_experiment_runs(
     for changes in (
         {"incubation_minutes": "20"},
         {"temperature_target_c": "38"},
-        {"video_input": VideoInput.FILE, "video_path": __file__},
+        {"camera_exposure_auto": "off", "camera_exposure_us": "8000"},
         {"instrument_no": "GI-002"},
         {"retention_days": "30"},
     ):
@@ -350,77 +342,61 @@ def test_video_preview_reports_resolution_fps_and_a_frame(
     context: AppContext, tmp_path: Path
 ) -> None:
     session = admin(context)
-    folder = tmp_path / "frames"
-    write_images(folder, 4)
-    probe = context.settings.preview_video(session, VideoInput.IMAGES, str(folder))
-    assert (probe.width, probe.height) == (640, 360) and probe.frame_count == 4
-    assert probe.frame is not None and probe.frame.shape == (360, 640, 3)
     current = context.settings.preview_video(session)  # 当前生效的（模拟视频源）
     assert (current.width, current.height) == (640, 360) and current.fps == 30
-    with pytest.raises(SettingsError):
-        context.settings.preview_video(session, VideoInput.FILE, str(tmp_path / "missing.mp4"))
-    broken = tmp_path / "broken.mp4"
-    broken.write_bytes(b"not a video")
-    with pytest.raises(ServiceError) as caught:
-        context.settings.preview_video(session, VideoInput.FILE, str(broken))
-    assert caught.value.code is ServiceErrorCode.SETTINGS_PREVIEW_FAILED
+    assert current.frame is not None and current.frame.shape == (360, 640, 3)
+    # 旧版传入的 kind/path 参数被忽略，仍然预览当前配置的视频源
+    ignored = context.settings.preview_video(
+        session, VideoInput.FILE, str(tmp_path / "missing.mp4")
+    )
+    assert (ignored.width, ignored.height) == (640, 360) and ignored.fps == 30
 
 
-def test_a_new_experiment_really_uses_the_newly_chosen_video_source(
-    context: AppContext, tmp_path: Path
+def test_legacy_user_settings_video_override_is_ignored_and_preserves_base_options(
+    tmp_path: Path,
 ) -> None:
-    folder = tmp_path / "my frames"
-    tint = (40, 200, 40)  # 偏绿；模拟视频源的画面不是这个颜色
-    write_images(folder, 5, tint)
-    session = admin(context)
-    context.settings.save(
-        session, draft_of(context, video_input=VideoInput.IMAGES, video_path=str(folder))
+    path = settings_file(tmp_path / "data")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "settings": {
+                    "instrument_no": "GI-LEGACY",
+                    "video_input": "file",
+                    "video_path": "/nonexistent.mp4",
+                },
+            }
+        ),
+        encoding="utf-8",
     )
-    assert context.config.video.source == "images" and context.config.video.device == str(folder)
-    assert saved_video(context) == {"video_input": "images", "video_path": str(folder)}
-
-    experimenter = context.auth.login("experimenter", PASSWORDS["experimenter"])
-    experiment_id = context.experiments.create_experiment(
-        experimenter,
-        replace(request_for_tubes(list(range(1, 19))), incubation_minutes=0.1),
+    ctx = make_context(
+        tmp_path,
+        video={
+            "source": "simulation.sim_video:SimVideoSource",
+            "device": "sim",
+            "width": 640,
+            "height": 360,
+            "fps": 30,
+            "options": {"seed": 42},
+        },
     )
-    context.experiments.start_experiment(experimenter, experiment_id)
-
-    def finished() -> bool:
-        experiment = context.database.experiments.get(experiment_id)
-        return experiment is not None and experiment.state in (
-            ExperimentState.PENDING_REVIEW,
-            ExperimentState.COMPLETED,
-        )
-
-    assert eventually(finished, 60)
-    assert context.engine.wait(30)
-    assert context.pipeline.info is None or "图片序列" in (context.pipeline.info.description or "")
-    originals = context.database.media.list_for_experiment(experiment_id, kind=MediaKind.IMAGE)
-    assert originals, "试验没有保存任何原图"
-    image = cv2.imread(str(context.config.data_dir / originals[0].path))
-    assert image is not None
-    mean = image.reshape(-1, 3).mean(axis=0)
-    assert np.allclose(mean, np.array(tint) * 0.9, atol=30), f"原图不是新视频源的画面：{mean}"
-    # 换回配置文件的视频源：下一个试验又用回模拟视频源
-    context.settings.save(session, draft_of(context, video_input=VideoInput.CONFIG, video_path=""))
-    assert context.config.video.source == "simulation.sim_video:SimVideoSource"
-    assert not settings_file(context.config.data_dir).exists()
-
-
-def saved_video(context: AppContext) -> dict[str, object]:
-    data = json.loads(settings_file(context.config.data_dir).read_text(encoding="utf-8"))[
-        "settings"
-    ]
-    return {k: v for k, v in data.items() if k.startswith("video")}
+    try:
+        assert ctx.config.instrument_no == "GI-LEGACY"
+        assert ctx.config.video.source == "simulation.sim_video:SimVideoSource"
+        assert ctx.config.video.device == "sim"
+        assert ctx.config.video.options == {"seed": 42}
+        view = ctx.settings.current(admin(ctx))
+        assert view.settings.video_input is VideoInput.CONFIG
+        assert view.settings.video_path == ""
+    finally:
+        ctx.close()
 
 
 def test_a_failed_runtime_apply_is_rolled_back_and_nothing_is_saved(
-    context: AppContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    context: AppContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     session = admin(context)
-    folder = tmp_path / "ok"
-    write_images(folder, 3)
 
     def refuse(*_args: object) -> None:
         raise OSError("磁盘只读")
@@ -429,12 +405,7 @@ def test_a_failed_runtime_apply_is_rolled_back_and_nothing_is_saved(
     with pytest.raises(ServiceError) as caught:
         context.settings.save(
             session,
-            draft_of(
-                context,
-                incubation_minutes="20",
-                video_input=VideoInput.IMAGES,
-                video_path=str(folder),
-            ),
+            draft_of(context, incubation_minutes="20"),
         )
     assert caught.value.code is ServiceErrorCode.SETTINGS_SAVE_FAILED
     assert context.engine.config.incubation_minutes == 0.05  # 已撤销

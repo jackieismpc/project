@@ -17,8 +17,9 @@ from gelinspect.domain.enums import AuditAction
 from gelinspect.infrastructure.video.image_io import write_image
 from gelinspect.interfaces.storage import AuditQuery, PageRequest
 from gelinspect.services.auth import PermissionDeniedError
+from gelinspect.services.errors import ServiceError, ServiceErrorCode
 from gelinspect.services.experiment_engine import ExperimentEngine
-from gelinspect.services.user_settings import VideoInput, settings_file
+from gelinspect.services.user_settings import settings_file
 from gelinspect.ui.i18n import Language, LanguageManager
 from gelinspect.ui.main_window import MainWindow
 from gelinspect.ui.pages.settings_page import SettingsPage
@@ -302,22 +303,19 @@ def test_appearance_requires_explicit_save_and_failure_keeps_controls(
     apply_appearance(qapp, AppearancePreferences())
 
 
-def test_the_video_card_offers_only_real_inputs_and_mentions_the_industrial_camera(
+def test_the_video_card_shows_active_source_exposure_and_preview_without_file_picker(
     qapp: QApplication, window: MainWindow
 ) -> None:
     page = open_settings(qapp, window)
-    options = [page.type_box.itemText(i) for i in range(page.type_box.count())]
-    assert options == ["沿用配置文件", "视频文件", "图片文件夹"]  # 没有实时摄像头
-    assert "摄像头" not in " ".join(options)
+    assert not hasattr(page, "type_box")
+    assert not hasattr(page, "path_edit")
+    assert not hasattr(page, "browse_button")
+    assert not hasattr(page, "path_error")
+    assert page.video_source_value.text().strip()
+    assert page.camera_exposure_box.isVisibleTo(page)
     # 当前生效的视频源已经预览：分辨率和帧率
     assert page.probe_label.text().startswith("1920×1080") and "15 帧/秒" in page.probe_label.text()
     assert page.preview_view.image() is not None
-    assert not page.path_edit.isVisibleTo(page)  # 沿用配置文件时没有路径
-    page.type_box.setCurrentIndex(page.type_box.findData(VideoInput.FILE.value))
-    assert page.path_edit.isVisibleTo(page) and page.browse_button.isEnabled()
-    assert "视频文件" in page.path_edit.placeholderText()
-    page.type_box.setCurrentIndex(page.type_box.findData(VideoInput.IMAGES.value))
-    assert "图片文件夹" in page.path_edit.placeholderText()
 
 
 @pytest.mark.parametrize("who", ["experimenter", "analyst"])
@@ -399,19 +397,6 @@ def test_discard_changes_restores_saved_values_and_leaving_dirty_page_asks(
     assert window.navigate("dashboard")
 
 
-def test_a_bad_video_path_is_explained_next_to_the_path(
-    qapp: QApplication, window: MainWindow, tmp_path: Path
-) -> None:
-    page = open_settings(qapp, window)
-    page.set_video_input(VideoInput.FILE, str(tmp_path / "missing.mp4"))
-    page.save_button.click()
-    assert page.path_error.isVisibleTo(page) and "路径不存在" in page.path_error.text()
-    page.set_video_input(VideoInput.IMAGES, str(tmp_path))
-    page.save_button.click()
-    assert "没有 JPG 或 PNG" in page.path_error.text()
-    page.reset_button.click()
-
-
 def test_save_persists_audits_and_applies_to_the_runtime(
     qapp: QApplication, window: MainWindow, app_context: AppContext
 ) -> None:
@@ -480,7 +465,7 @@ def test_while_an_experiment_runs_only_the_non_impacting_fields_can_be_edited(
     assert "EXP-RUN-1" in page.banner.title.text()
     for name, field in page.fields.items():
         assert field.edit.isEnabled() is (name != "copyright_holder"), name
-    assert not page.type_box.isEnabled() and not page.path_edit.isEnabled()
+    assert not page.exposure_mode_box.isEnabled() and not page.exposure_us_edit.isEnabled()
     set_text(page, "retention_days", "30")
     page.save_button.click()
     assert "正在运行" in page.save_message.text()
@@ -488,55 +473,62 @@ def test_while_an_experiment_runs_only_the_non_impacting_fields_can_be_edited(
     monkeypatch.undo()  # 关闭窗口时不能还“有试验在运行”，否则会弹出退出确认
 
 
-def test_preview_a_chosen_image_folder_shows_resolution_and_frame_count_and_save_switches_source(
-    qapp: QApplication, window: MainWindow, app_context: AppContext, tmp_path: Path
-) -> None:
-    page = open_settings(qapp, window)
-    folder = make_images(tmp_path / "图片")
-    page.set_video_input(VideoInput.IMAGES, str(folder))
-    page.save_button.click()
-    page.preview()
-    assert page.previewing
-    assert wait_for(qapp, lambda: not page.previewing)
-    assert page.probe_label.text().startswith("640×360") and "3 帧" in page.probe_label.text()
-    image = page.preview_view.image()
-    assert image is not None and (image.width(), image.height()) == (640, 360)
-    assert app_context.config.video.source == "images" and app_context.config.video.device == str(
-        folder
-    )
-    # 之后进入页面：预览的是当前生效的图片文件夹
-    window.navigate("dashboard")
-    window.navigate("settings")
-    assert wait_for(qapp, lambda: not page.previewing)
-    assert page.video_input() is VideoInput.IMAGES and page.path_edit.text() == str(folder)
-    assert page.probe_label.text().startswith("640×360")
-
-
 def test_preview_failure_is_shown_not_raised(
-    qapp: QApplication, window: MainWindow, tmp_path: Path
+    qapp: QApplication, window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     page = open_settings(qapp, window)
-    broken = tmp_path / "broken.mp4"
-    broken.write_bytes(b"nope")
-    page.set_video_input(VideoInput.FILE, str(broken))
+
+    def fail_preview(*_args: object, **_kwargs: object) -> object:
+        raise ServiceError("无法读取视频输入", ServiceErrorCode.SETTINGS_PREVIEW_FAILED)
+
+    monkeypatch.setattr(page._services.settings, "preview_video", fail_preview)
     page.preview()
     assert wait_for(qapp, lambda: not page.previewing)
-    assert page.path_error.isVisibleTo(page) and "无法读取视频输入" in page.path_error.text()
+    assert (
+        page.exposure_error.isVisibleTo(page) and "无法读取视频输入" in page.exposure_error.text()
+    )
     assert page.preview_view.image() is None
 
 
-def test_browse_fills_the_path_and_previews(
-    qapp: QApplication, window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_refresh_cancels_background_tasks_when_session_cleared_or_unauthorized(
+    qapp: QApplication, window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     page = open_settings(qapp, window)
-    folder = make_images(tmp_path / "pics")
-    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a, **_k: str(folder))
-    page.set_video_input(VideoInput.IMAGES, "")
-    page.browse_button.click()
-    assert page.path_edit.text() == str(folder)
-    assert wait_for(qapp, lambda: not page.previewing)
-    assert page.probe_label.text().startswith("640×360")
-    settle(qapp)
+    gate = threading.Event()
+    canceled: list[int | None] = []
+    orig_cancel = page._runner.cancel
+
+    def spy_cancel(token: int | None = None) -> None:
+        canceled.append(token)
+        orig_cancel(token)
+
+    monkeypatch.setattr(page._runner, "cancel", spy_cancel)
+    page._preview_token = page._runner.submit(lambda: gate.wait(2.0), lambda _v: None)
+    page._previewing = True
+    page._capacity_token = page._runner.submit(lambda: gate.wait(2.0), lambda _v: None)
+    prev_tok, cap_tok = page._preview_token, page._capacity_token
+
+    page.set_session(None)
+    assert prev_tok in canceled and cap_tok in canceled
+    assert page._preview_token is None and page._capacity_token is None
+    assert not page.previewing
+    gate.set()
+    page.wait_idle()
+
+    # 无 SETTINGS_VIEW 权限的会话刷新也应取消在途任务
+    gate.clear()
+    canceled.clear()
+    page._preview_token = page._runner.submit(lambda: gate.wait(2.0), lambda _v: None)
+    page._previewing = True
+    page._capacity_token = page._runner.submit(lambda: gate.wait(2.0), lambda _v: None)
+    prev_tok2, cap_tok2 = page._preview_token, page._capacity_token
+    exp_session = window.services.auth.login("experimenter", "Gel@1234")
+    page.set_session(exp_session)
+    assert prev_tok2 in canceled and cap_tok2 in canceled
+    assert page._preview_token is None and page._capacity_token is None
+    assert not page.previewing
+    gate.set()
+    page.wait_idle()
 
 
 def test_diagnostic_export_uses_selected_dates_and_creates_zip(
@@ -593,11 +585,6 @@ def test_camera_exposure_controls_visibility_and_explicit_save(
     saved_video = app_context.config.video
     assert saved_video.exposure_auto == "off"
     assert saved_video.exposure_us == 12000.0
-
-    # 切换到视频文件时，隐藏相机曝光控制
-    page.type_box.setCurrentIndex(page.type_box.findData(VideoInput.FILE.value))
-    assert not page.camera_exposure_box.isVisibleTo(page)
-    page.reset_button.click()
 
     # 输入会被规范化的值（如前导零/空白），保存后应立即回填且不再处于未保存状态
     page.fields["idle_lock_minutes"].edit.setText("030")

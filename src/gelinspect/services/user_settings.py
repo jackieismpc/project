@@ -360,13 +360,6 @@ def parse_draft(
         )
         retention = None if parsed is None or parsed == 0 else int(parsed)
     path = ""
-    if draft.video_input is not VideoInput.CONFIG:
-        if check_paths and not (unchanged("video_input") and unchanged("video_path")):
-            path = check_video_path(draft.video_input, draft.video_path, problems)
-        else:
-            path = draft.video_path.strip()
-            if not path:
-                problems.append(SettingsProblem("video_path", SettingsProblemCode.REQUIRED))
     exposure_mode, exposure_us = parse_camera_exposure(
         draft.camera_exposure_auto,
         draft.camera_exposure_us,
@@ -382,7 +375,7 @@ def parse_draft(
             temperature_target_c=float(numbers["temperature_target_c"] or 0),
             temperature_tolerance_c=float(numbers["temperature_tolerance_c"] or 0),
             temperature_hold_s=float(numbers["temperature_hold_s"] or 0),
-            video_input=draft.video_input,
+            video_input=VideoInput.CONFIG,
             video_path=path,
             retention_days=retention,
             copyright_holder=holder,
@@ -410,15 +403,14 @@ def settings_of(config: AppConfig) -> InstrumentSettings:
         仪器设置；视频源是 ``file`` 或 ``images`` 别名时带上路径，否则是“沿用配置文件”。
     """
     video = config.video
-    kind = VideoInput(video.source) if video.source in ("file", "images") else VideoInput.CONFIG
     return InstrumentSettings(
         instrument_no=config.instrument_no,
         incubation_minutes=config.engine.incubation_minutes,
         temperature_target_c=config.engine.temperature_target_c,
         temperature_tolerance_c=config.engine.temperature_tolerance_c,
         temperature_hold_s=config.engine.temperature_hold_s,
-        video_input=kind,
-        video_path=video.device if kind is not VideoInput.CONFIG else "",
+        video_input=VideoInput.CONFIG,
+        video_path="",
         retention_days=config.retention_days,
         copyright_holder=config.reports.copyright_holder,
         encrypt_exports=config.exports.encrypt,
@@ -448,23 +440,15 @@ def apply_settings(base: AppConfig, settings: InstrumentSettings) -> AppConfig:
             "temperature_hold_s": settings.temperature_hold_s,
         }
     )
-    video_update: dict[str, Any] = {}
-    if settings.video_input is not VideoInput.CONFIG:
-        video_update.update(
-            source=settings.video_input.value,
-            device=settings.video_path,
-            options={"loop": True},  # 试验比一段视频长得多：播完从头再来，不能断流
-        )
-    else:
-        exposure_mode: ExposureAutoMode | None = (
-            cast(ExposureAutoMode, settings.camera_exposure_auto)
-            if settings.camera_exposure_auto
-            else None
-        )
-        video_update.update(
-            exposure_auto=exposure_mode,
-            exposure_us=settings.camera_exposure_us,
-        )
+    exposure_mode: ExposureAutoMode | None = (
+        cast(ExposureAutoMode, settings.camera_exposure_auto)
+        if settings.camera_exposure_auto
+        else None
+    )
+    video_update: dict[str, Any] = {
+        "exposure_auto": exposure_mode,
+        "exposure_us": settings.camera_exposure_us,
+    }
     return base.model_copy(
         update={
             "instrument_no": settings.instrument_no,
@@ -553,15 +537,22 @@ def load_overrides(path: Path) -> dict[str, Any]:
     unknown = sorted(set(raw) - set(FIELD_NAMES))
     if unknown:
         raise ConfigError(f"用户设置文件 {path} 里有未知的设置项：{'、'.join(unknown)}")
+    # 旧版可能写入过 video_input / video_path，升级后忽略并强制回落沿用配置文件。
+    active_raw = {k: v for k, v in raw.items() if k not in {"video_input", "video_path"}}
     # 模型要求全部必填，文件只写了部分项：用占位值补齐后校验，只返回文件里写了的。
-    probe = {**_FILLERS, **raw}
+    probe = {**_FILLERS, **active_raw}
     try:
         model = _Overrides.model_validate(probe)
     except ValidationError as exc:
         raise ConfigError(
             f"用户设置文件 {path} 的内容有误：{exc}。请修正它，或删除这个文件以恢复默认设置"
         ) from exc
-    return {name: getattr(model, name) for name in raw}
+    result: dict[str, Any] = {name: getattr(model, name) for name in active_raw}
+    if "video_input" in raw:
+        result["video_input"] = VideoInput.CONFIG
+    if "video_path" in raw:
+        result["video_path"] = ""
+    return result
 
 
 _FILLERS: dict[str, Any] = {

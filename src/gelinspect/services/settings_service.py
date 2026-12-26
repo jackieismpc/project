@@ -55,7 +55,6 @@ from gelinspect.services.user_settings import (
     SettingsProblem,
     VideoInput,
     apply_settings,
-    check_video_path,
     overrides_between,
     parse_camera_exposure,
     parse_draft,
@@ -678,15 +677,16 @@ class InstrumentSettingsService:
         exposure_auto: str | None = None,
         exposure_us: str | None = None,
     ) -> VideoProbe:
-        """读取视频输入的第一帧和参数，用于设置页预览。会读文件，应放在后台线程调用。
+        """读取当前配置视频源的第一帧和参数，用于设置页预览。应放在后台线程调用。
 
-        不带参数时预览当前生效的视频源（所有角色可看）；指定别的路径需要
-        ``instrument_configure``。预览不改变任何设置，也不影响运行中的试验。
+        不带曝光参数覆盖时预览当前生效的视频源（``settings_view``）；指定曝光参数覆盖需要
+        ``instrument_configure``。旧版传入的 ``kind``/``path`` 参数会被忽略。预览不改变任何设置，
+        也不影响运行中的试验。
 
         Args:
             session: 调用者的会话。
-            kind: 视频输入类型；None 表示当前生效的。
-            path: 视频文件或图片文件夹。
+            kind: 保留兼容性，已忽略。
+            path: 保留兼容性，已忽略。
             exposure_auto: 可选预览曝光模式覆盖。
             exposure_us: 可选预览曝光时间覆盖（微秒字符串）。
 
@@ -695,70 +695,61 @@ class InstrumentSettingsService:
 
         Raises:
             PermissionDeniedError: 没有权限。
-            SettingsError: 路径不合法。
+            SettingsError: 曝光参数不合法。
             ServiceError: 打不开或读不到画面（``SETTINGS_PREVIEW_FAILED``）。
         """
-        if kind is None:
+        del kind, path
+        has_override = exposure_auto is not None or exposure_us is not None
+        if not has_override:
             self._auth.authorize(session, Permission.SETTINGS_VIEW)
             if self._live_probe is not None:
                 live = self._live_probe()
                 if live is not None:
                     return live
             video = self._effective.video
-            spec, options, device = video.source, video.options, video.device
             config = VideoConfig(
-                device=device,
+                device=video.device,
                 width=video.width,
                 height=video.height,
                 fps=video.fps,
                 exposure_auto=video.exposure_auto,
                 exposure_us=video.exposure_us,
             )
-        else:
-            self._auth.authorize(session, Permission.INSTRUMENT_CONFIGURE)
-            if kind is VideoInput.CONFIG:
-                video = self._base.video  # “沿用配置文件”预览的是默认配置的视频源
-                resolved_auto = video.exposure_auto
-                resolved_us = video.exposure_us
-                if exposure_auto is not None or exposure_us is not None:
-                    exp_problems: list[SettingsProblem] = []
-                    mode_str, us_val = parse_camera_exposure(
-                        "" if exposure_auto is None else exposure_auto,
-                        "" if exposure_us is None else exposure_us,
-                        exp_problems,
-                    )
-                    if exp_problems:
-                        raise SettingsError(exp_problems)
-                    resolved_auto = cast(ExposureAutoMode, mode_str) if mode_str else None
-                    resolved_us = us_val
-                if self._live_probe is not None:
-                    live = self._live_probe()
-                    if live is not None:
-                        if (
-                            resolved_auto == self._effective.video.exposure_auto
-                            and resolved_us == self._effective.video.exposure_us
-                        ):
-                            return live
-                        raise ServiceError(
-                            "视频采集运行中，请先停止实验后再预览新的曝光参数",
-                            ServiceErrorCode.SETTINGS_BUSY,
-                        )
-                config = VideoConfig(
-                    device=video.device,
-                    width=video.width,
-                    height=video.height,
-                    fps=video.fps,
-                    exposure_auto=resolved_auto,
-                    exposure_us=resolved_us,
+            return self._probe(video.source, video.options, config)
+
+        self._auth.authorize(session, Permission.INSTRUMENT_CONFIGURE)
+        video = self._effective.video
+        exp_problems: list[SettingsProblem] = []
+        mode_str, us_val = parse_camera_exposure(
+            "" if exposure_auto is None else exposure_auto,
+            "" if exposure_us is None else exposure_us,
+            exp_problems,
+        )
+        if exp_problems:
+            raise SettingsError(exp_problems)
+        resolved_auto = cast(ExposureAutoMode, mode_str) if mode_str else None
+        resolved_us = us_val
+        if self._live_probe is not None:
+            live = self._live_probe()
+            if live is not None:
+                if (
+                    resolved_auto == self._effective.video.exposure_auto
+                    and resolved_us == self._effective.video.exposure_us
+                ):
+                    return live
+                raise ServiceError(
+                    "视频采集运行中，请先停止实验后再预览新的曝光参数",
+                    ServiceErrorCode.SETTINGS_BUSY,
                 )
-                return self._probe(video.source, video.options, config)
-            problems: list[SettingsProblem] = []
-            device = check_video_path(kind, path or "", problems)
-            if problems:
-                raise SettingsError(problems)
-            spec, options = kind.value, {}
-            config = VideoConfig(device=device)
-        return self._probe(spec, options, config)
+        config = VideoConfig(
+            device=video.device,
+            width=video.width,
+            height=video.height,
+            fps=video.fps,
+            exposure_auto=resolved_auto,
+            exposure_us=resolved_us,
+        )
+        return self._probe(video.source, video.options, config)
 
     def _create_source(self, spec: str, options: Mapping[str, Any]) -> VideoSource:
         """创建预览用的视频源：尽快读完（不按帧率限速）；不认这个选项的视频源按原样创建。"""

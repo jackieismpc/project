@@ -7,7 +7,6 @@ from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from gelinspect.app_context import AppContext
-from gelinspect.services.user_settings import VideoInput
 from gelinspect.ui.i18n import Language, LanguageManager
 from gelinspect.ui.main_window import MainWindow
 from gelinspect.ui.pages.audit_page import AuditPage
@@ -87,7 +86,6 @@ def test_users_and_settings_pages_fit_in_every_state(
     language: LanguageManager,
     lang: Language,
     size: tuple[int, int],
-    tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
     use(window, language, lang, size)
     sign_in(qapp, window, "admin")
@@ -113,7 +111,6 @@ def test_users_and_settings_pages_fit_in_every_state(
     ):
         settings.fields[name].edit.setText("abc")
         settings.fields[name].edit.editingFinished.emit()
-    settings.set_video_input(VideoInput.FILE, str(tmp_path_factory.mktemp("v") / "missing.mp4"))
     settle(qapp)
     assert overflow_report(window) == [], "设置（多项非法值的提示）"
 

@@ -261,27 +261,11 @@ class SettingsPage(QWidget):
         grid.addWidget(self.security_card, 1, 0)
 
         self.video_card = Card(" ")
-        self.type_label = Label("", "lab")
-        self.type_box = QComboBox()
-        self.type_box.setMinimumHeight(44)
-        for kind in VideoInput:
-            self.type_box.addItem("", kind.value)
-        self.video_card.body.addWidget(self.type_label)
-        self.video_card.body.addWidget(self.type_box)
-        self.path_label = Label("", "lab")
-        self.path_error = Label("", "danger")
-        self.path_error.setWordWrap(True)
-        self.path_error.setVisible(False)
-        path_row = QHBoxLayout()
-        path_row.setSpacing(8)
-        self.path_edit = QLineEdit()
-        self.path_edit.setMinimumHeight(44)
-        self.browse_button = Button("")
-        path_row.addWidget(self.path_edit, 1)
-        path_row.addWidget(self.browse_button)
-        self.video_card.body.addWidget(self.path_label)
-        self.video_card.body.addLayout(path_row)
-        self.video_card.body.addWidget(self.path_error)
+        self.video_source_label = Label("", "lab")
+        self.video_source_value = Label("", "meta", mono=True)
+        self.video_source_value.setWordWrap(True)
+        self.video_card.body.addWidget(self.video_source_label)
+        self.video_card.body.addWidget(self.video_source_value)
         self.camera_exposure_box = QWidget()
         exposure_layout = QVBoxLayout(self.camera_exposure_box)
         exposure_layout.setContentsMargins(0, 0, 0, 0)
@@ -422,11 +406,8 @@ class SettingsPage(QWidget):
         for name in _TEXT_FIELDS:
             self.fields[name].edit.textChanged.connect(self._on_dirty_changed)
         self.encrypt_box.toggled.connect(self._on_dirty_changed)
-        self.type_box.currentIndexChanged.connect(self._on_video_type_changed)
-        self.path_edit.textChanged.connect(self._on_dirty_changed)
         self.exposure_mode_box.currentIndexChanged.connect(self._on_exposure_mode_changed)
         self.exposure_us_edit.textChanged.connect(self._on_dirty_changed)
-        self.browse_button.clicked.connect(self.browse)
         self.preview_button.clicked.connect(self.preview)
         self.retranslate()
 
@@ -467,6 +448,16 @@ class SettingsPage(QWidget):
         """
         return self._runner.wait(timeout_ms)
 
+    def _cancel_background_refresh(self) -> None:
+        self._capacity_timer.stop()
+        if self._preview_token is not None:
+            self._runner.cancel(self._preview_token)
+            self._preview_token = None
+        self._previewing = False
+        if self._capacity_token is not None:
+            self._runner.cancel(self._capacity_token)
+            self._capacity_token = None
+
     def refresh(self) -> None:
         """重新读取生效的设置、后端信息，并预览当前视频源。"""
         # 刷新失败、注销或切换账号时，不能让旧会话的输入成为下一会话的保存基线。
@@ -477,7 +468,7 @@ class SettingsPage(QWidget):
         self._dismissed_banner_key = None
         session = self._session
         if session is None:
-            self._capacity_timer.stop()
+            self._cancel_background_refresh()
             self.personal_card.hide()
             self.configuration_area.hide()
             return
@@ -486,7 +477,7 @@ class SettingsPage(QWidget):
         can_view_settings = session.can(Permission.SETTINGS_VIEW)
         self.configuration_area.setVisible(can_view_settings)
         if not can_view_settings:
-            self._capacity_timer.stop()
+            self._cancel_background_refresh()
             # 普通账号仍能使用个人外观偏好；设备设置服务继续独立执行权限校验。
             self._view = None
             self._editable = False
@@ -500,6 +491,7 @@ class SettingsPage(QWidget):
         try:
             self._view = self._services.settings.current(session)
         except (AuthError, StorageBusyError) as error:
+            self._cancel_background_refresh()
             self._fail(error)
             self._apply_enabled()
             return
@@ -738,8 +730,8 @@ class SettingsPage(QWidget):
             temperature_target_c=saved.temperature_target_c if saved is not None else "37",
             temperature_tolerance_c=saved.temperature_tolerance_c if saved is not None else "1",
             temperature_hold_s=saved.temperature_hold_s if saved is not None else "60",
-            video_input=self.video_input(),
-            video_path=self.path_edit.text(),
+            video_input=VideoInput.CONFIG,
+            video_path="",
             retention_days=text["retention_days"],
             copyright_holder=text["copyright_holder"],
             encrypt_exports=self.encrypt_box.isChecked(),
@@ -750,42 +742,17 @@ class SettingsPage(QWidget):
             password_expiry_days=text["password_expiry_days"],
         )
 
-    def video_input(self) -> VideoInput:
-        """选中的视频输入类型。
-
-        Returns:
-            类型。
-        """
-        return VideoInput(self.type_box.currentData())
-
-    def set_video_input(self, kind: VideoInput, path: str = "") -> None:
-        """更新视频输入控件（需点击保存设置才持久化）。
-
-        Args:
-            kind: 类型。
-            path: 路径。
-        """
-        self.type_box.blockSignals(True)
-        self.type_box.setCurrentIndex(self.type_box.findData(kind.value))
-        self.type_box.blockSignals(False)
-        self.path_edit.setText(path)
-        self._on_type_changed()
-        self._update_dirty_buttons()
-
     def _fill(self, draft: SettingsDraft) -> None:
         for name, field in self.fields.items():
             field.edit.setText(getattr(draft, name))
-        self.type_box.blockSignals(True)
-        self.type_box.setCurrentIndex(self.type_box.findData(draft.video_input.value))
-        self.type_box.blockSignals(False)
-        self.path_edit.setText(draft.video_path)
         self.encrypt_box.setChecked(draft.encrypt_exports)
         self.exposure_mode_box.blockSignals(True)
         mode_idx = self.exposure_mode_box.findData(draft.camera_exposure_auto)
         self.exposure_mode_box.setCurrentIndex(mode_idx if mode_idx >= 0 else 0)
         self.exposure_mode_box.blockSignals(False)
         self.exposure_us_edit.setText(draft.camera_exposure_us)
-        self._on_type_changed()
+        if self._view is not None:
+            self.video_source_value.setText(self._view.backend.video_source)
 
     def _fill_runtime_selection(self) -> None:
         selection = self._services.settings.runtime_selection()
@@ -823,9 +790,6 @@ class SettingsPage(QWidget):
             )
         self.encrypt_box.setEnabled(editable)
         video_enabled = editable and not self._locked
-        self.type_box.setEnabled(video_enabled)
-        self.path_edit.setEnabled(video_enabled and self.video_input() is not VideoInput.CONFIG)
-        self.browse_button.setEnabled(video_enabled and self.video_input() is not VideoInput.CONFIG)
         self.exposure_mode_box.setEnabled(video_enabled)
         manual_exposure = self.exposure_mode_box.currentData() in ("", "off")
         self.exposure_us_edit.setEnabled(video_enabled and manual_exposure)
@@ -875,27 +839,6 @@ class SettingsPage(QWidget):
         self._dismissed_banner_key = self._banner_key
         self.banner.clear()
 
-    def _on_type_changed(self) -> None:
-        kind = self.video_input()
-        needs_path = kind is not VideoInput.CONFIG
-        video_enabled = self._editable and not self._locked
-        self.path_edit.setEnabled(video_enabled and needs_path)
-        self.browse_button.setEnabled(video_enabled and needs_path)
-        self.path_label.setVisible(needs_path)
-        self.path_edit.setVisible(needs_path)
-        self.browse_button.setVisible(needs_path)
-        self.camera_exposure_box.setVisible(not needs_path)
-        manual_exposure = self.exposure_mode_box.currentData() in ("", "off")
-        self.exposure_us_edit.setEnabled(video_enabled and manual_exposure)
-        if kind is VideoInput.FILE:
-            self.path_edit.setPlaceholderText(self.tr("视频文件的完整路径"))
-        else:
-            self.path_edit.setPlaceholderText(self.tr("图片文件夹的完整路径"))
-
-    def _on_video_type_changed(self) -> None:
-        self._on_type_changed()
-        self._on_dirty_changed()
-
     def _on_exposure_mode_changed(self) -> None:
         video_enabled = self._editable and not self._locked
         manual_exposure = self.exposure_mode_box.currentData() in ("", "off")
@@ -908,10 +851,7 @@ class SettingsPage(QWidget):
         unmapped: list[str] = []
         for problem in problems:
             text = describe_settings_problem(problem)
-            if problem.name == "video_path":
-                self.path_error.setText(text)
-                self.path_error.setVisible(True)
-            elif problem.name in ("camera_exposure_auto", "camera_exposure_us"):
+            if problem.name in ("camera_exposure_auto", "camera_exposure_us"):
                 self.exposure_error.setText(text)
                 self.exposure_error.setVisible(True)
             else:
@@ -941,8 +881,6 @@ class SettingsPage(QWidget):
         for name, field in self.fields.items():
             if names is None or name in names:
                 field.set_error("")
-        if names is None or "video_path" in names:
-            self.path_error.setVisible(False)
         if names is None or bool(names & {"camera_exposure_auto", "camera_exposure_us"}):
             self.exposure_error.setVisible(False)
         if names is None:
@@ -954,24 +892,6 @@ class SettingsPage(QWidget):
         super().hideEvent(event)
 
     # ------------------------------------------------------------------ 视频预览
-
-    def browse(self) -> None:
-        """选择视频文件或图片文件夹，选中后填入路径并预览。"""
-        if self.video_input() is VideoInput.FILE:
-            chosen, _ = QFileDialog.getOpenFileName(
-                self,
-                self.tr("选择视频文件"),
-                self.path_edit.text(),
-                self.tr("视频文件 (*.mp4 *.avi *.mov *.mkv *.m4v);;所有文件 (*)"),
-            )
-        else:
-            chosen = QFileDialog.getExistingDirectory(
-                self, self.tr("选择图片文件夹"), self.path_edit.text()
-            )
-        if chosen:
-            self.path_edit.setText(chosen)
-            self._update_dirty_buttons()
-            self.preview()
 
     def browse_runtime_path(self, key: str) -> None:
         """选择启动配置文件或数据目录。"""
@@ -1036,25 +956,17 @@ class SettingsPage(QWidget):
 
     def preview_current(self) -> None:
         """预览当前生效的视频源（进入页面时）。"""
-        self._start_preview(None, "")
+        self._start_preview()
 
     def preview(self) -> None:
-        """预览输入框里的视频输入（不保存）。"""
-        kind = self.video_input()
-        if kind is VideoInput.CONFIG:
-            self._start_preview(
-                kind,
-                self.path_edit.text(),
-                exposure_auto=str(self.exposure_mode_box.currentData() or ""),
-                exposure_us=self.exposure_us_edit.text(),
-            )
-        else:
-            self._start_preview(kind, self.path_edit.text())
+        """预览当前视频源与曝光参数（不保存）。"""
+        self._start_preview(
+            exposure_auto=str(self.exposure_mode_box.currentData() or ""),
+            exposure_us=self.exposure_us_edit.text(),
+        )
 
     def _start_preview(
         self,
-        kind: VideoInput | None,
-        path: str,
         *,
         exposure_auto: str | None = None,
         exposure_us: str | None = None,
@@ -1066,13 +978,11 @@ class SettingsPage(QWidget):
             self._runner.cancel(self._preview_token)
         self._previewing = True
         self.preview_button.setEnabled(False)
-        self.path_error.setVisible(False)
+        self.exposure_error.setVisible(False)
         self.probe_label.setText(self.tr("正在读取……"))
         self._preview_token = self._runner.submit(
             lambda: self._services.settings.preview_video(
                 session,
-                kind,
-                path,
                 exposure_auto=exposure_auto,
                 exposure_us=exposure_us,
             ),
@@ -1106,10 +1016,12 @@ class SettingsPage(QWidget):
         self.preview_view.set_text(self.tr("无法预览"))
         self.probe_label.setText("")
         if isinstance(error, SettingsError):
-            self.path_error.setText("；".join(describe_settings_problem(p) for p in error.problems))
+            self.exposure_error.setText(
+                "；".join(describe_settings_problem(p) for p in error.problems)
+            )
         else:
-            self.path_error.setText(self._error_text(error))
-        self.path_error.setVisible(True)
+            self.exposure_error.setText(self._error_text(error))
+        self.exposure_error.setVisible(True)
 
     # ------------------------------------------------------------------ 提示
 
@@ -1314,13 +1226,7 @@ class SettingsPage(QWidget):
             )
         )
         self.fields["instrument_no"].set_hint(self.tr("写入之后新建的每个实验和报告。"))
-        self.type_label.setText(setting_label("video_input"))
-        self.path_label.setText(setting_label("video_path"))
-        for index, text in enumerate(
-            (self.tr("沿用配置文件"), self.tr("视频文件"), self.tr("图片文件夹"))
-        ):
-            self.type_box.setItemText(index, text)
-        self.browse_button.setText(self.tr("浏览…"))
+        self.video_source_label.setText(self.tr("当前视频源"))
         self.preview_button.setText(self.tr("预览"))
         self.exposure_mode_label.setText(setting_label("camera_exposure_auto"))
         self.exposure_us_label.setText(setting_label("camera_exposure_us"))
@@ -1329,7 +1235,6 @@ class SettingsPage(QWidget):
         ):
             self.exposure_mode_box.setItemText(index, text)
         self.exposure_us_edit.setPlaceholderText(self.tr("默认"))
-        self._on_type_changed()
         if self._view is not None:
             self._apply_enabled()
 
