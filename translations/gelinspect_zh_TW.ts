@@ -229,10 +229,6 @@
 <context>
     <name>AppShell</name>
     <message>
-        <source>取消固定，侧栏改为自动隐藏</source>
-        <translation>取消固定，側欄改為自動隱藏</translation>
-    </message>
-    <message>
         <source>展开侧栏</source>
         <translation>展開側欄</translation>
     </message>
@@ -3220,17 +3216,6 @@
     <message>
         <source>将鼠标悬停在上方权限项上可查看具体说明。</source>
         <translation>將滑鼠游標停留在上方權限項目上可檢視詳細說明。</translation>
-    </message>
-</context>
-<context>
-    <name>PinButton</name>
-    <message>
-        <source>取消固定侧栏</source>
-        <translation>取消固定側欄</translation>
-    </message>
-    <message>
-        <source>固定侧栏</source>
-        <translation>固定側欄</translation>
     </message>
 </context>
 <context>

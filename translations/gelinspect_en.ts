@@ -229,10 +229,6 @@
 <context>
     <name>AppShell</name>
     <message>
-        <source>取消固定，侧栏改为自动隐藏</source>
-        <translation>Unpin: auto-hide the sidebar</translation>
-    </message>
-    <message>
         <source>展开侧栏</source>
         <translation>Show sidebar</translation>
     </message>
@@ -3220,17 +3216,6 @@
     <message>
         <source>将鼠标悬停在上方权限项上可查看具体说明。</source>
         <translation>Hover over a permission above to view its description.</translation>
-    </message>
-</context>
-<context>
-    <name>PinButton</name>
-    <message>
-        <source>取消固定侧栏</source>
-        <translation>Unpin sidebar</translation>
-    </message>
-    <message>
-        <source>固定侧栏</source>
-        <translation>Pin sidebar</translation>
     </message>
 </context>
 <context>

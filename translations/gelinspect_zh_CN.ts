@@ -229,10 +229,6 @@
 <context>
     <name>AppShell</name>
     <message>
-        <source>取消固定，侧栏改为自动隐藏</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>展开侧栏</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3219,17 +3215,6 @@
     <name>PermissionPicker</name>
     <message>
         <source>将鼠标悬停在上方权限项上可查看具体说明。</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>PinButton</name>
-    <message>
-        <source>取消固定侧栏</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>固定侧栏</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

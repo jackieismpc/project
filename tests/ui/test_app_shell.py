@@ -99,9 +99,11 @@ def test_leave_delay_default_is_500ms(qtbot: QtBot) -> None:
 def test_menu_button_toggles(qtbot: QtBot) -> None:
     shell = make_shell(qtbot)
     QTest.mouseClick(shell.toolbar.menu_button, LEFT)
-    assert shell.state() is NavState.OPEN_STICKY
+    assert shell.mode() is NavMode.PINNED
+    assert shell.state() is NavState.PINNED
     assert shell.nav.isVisible()
     QTest.mouseClick(shell.toolbar.menu_button, LEFT)
+    assert shell.mode() is NavMode.AUTO
     assert shell.state() is NavState.CLOSED
     assert not shell.nav.isVisible()
 
@@ -170,8 +172,10 @@ def test_selecting_current_item_also_closes(qtbot: QtBot) -> None:
 def test_ctrl_b_toggles(qtbot: QtBot) -> None:
     shell = make_shell(qtbot)
     QTest.keyClick(shell, Qt.Key.Key_B, Qt.KeyboardModifier.ControlModifier)
-    assert shell.state() is NavState.OPEN_STICKY
+    assert shell.mode() is NavMode.PINNED
+    assert shell.state() is NavState.PINNED
     QTest.keyClick(shell, Qt.Key.Key_B, Qt.KeyboardModifier.ControlModifier)
+    assert shell.mode() is NavMode.AUTO
     assert shell.state() is NavState.CLOSED
 
 
@@ -206,17 +210,9 @@ def test_switching_mode_reflows_content(qtbot: QtBot) -> None:
     assert not shell.nav.isVisible()
 
 
-def test_pin_button_switches_mode_and_updates_label(qtbot: QtBot) -> None:
+def test_side_nav_has_no_pin_button(qtbot: QtBot) -> None:
     shell = make_shell(qtbot)
-    shell.open_nav()
-    pin = shell.nav.pin_button
-    assert pin.accessibleName() == "固定侧栏"
-    QTest.mouseClick(pin, LEFT)
-    assert shell.mode() is NavMode.PINNED
-    assert shell.nav.isVisible()
-    assert pin.accessibleName() == "取消固定侧栏"
-    QTest.mouseClick(pin, LEFT)
-    assert shell.mode() is NavMode.AUTO
+    assert not hasattr(shell.nav, "pin_button")
 
 
 def test_menu_button_in_pinned_mode_returns_to_auto_hide(qtbot: QtBot) -> None:
@@ -258,7 +254,7 @@ def test_overlay_height_follows_window(qtbot: QtBot) -> None:
 
 def test_closed_nav_cannot_take_focus(qtbot: QtBot) -> None:
     shell = make_shell(qtbot)
-    for item in [*shell.nav.items(), shell.nav.pin_button]:
+    for item in shell.nav.items():
         assert not item.isVisible()
         item.setFocus(Qt.FocusReason.TabFocusReason)
         assert not item.hasFocus()
@@ -283,7 +279,7 @@ def test_menu_hint_reflects_state(qtbot: QtBot) -> None:
     shell.open_nav()
     assert "收起" in button.toolTip()
     shell.set_mode(NavMode.PINNED)
-    assert "取消固定" in button.toolTip()
+    assert "收起" in button.toolTip()
 
 
 def test_tab_traversal_never_enters_closed_nav(qtbot: QtBot) -> None:

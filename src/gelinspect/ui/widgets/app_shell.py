@@ -300,7 +300,7 @@ class AppShell(QWidget):
         self.toolbar = QuickToolbar(quick_actions) if quick_actions else QuickToolbar()
         self.toolbar.setParent(self)
         self.toolbar.show()
-        self.nav = SideNav(nav_entries, pinnable=True, parent=self)
+        self.nav = SideNav(nav_entries, parent=self)
         self.nav.hide()
         self.hot_zone = _HotZone(self)
         self.shadow = _EdgeShadow(self)
@@ -317,7 +317,6 @@ class AppShell(QWidget):
         self._animation.finished.connect(self._on_animation_finished)
 
         self.toolbar.menuRequested.connect(self._on_menu_clicked)
-        self.nav.pinToggled.connect(self._on_pin_toggled)
         self.nav.itemActivated.connect(self._on_item_activated)
         self.hot_zone.entered.connect(self._on_hot_enter)
         self.hot_zone.pressed.connect(self._on_hot_press)
@@ -415,19 +414,17 @@ class AppShell(QWidget):
         self._update_menu_hint()
 
     def toggle_nav(self, *, focus: bool = False) -> None:
-        """切换：覆盖层展开则收起，收起则以持久方式展开。
-
-        固定模式下等同于取消固定，侧栏回到自动隐藏并收起。
+        """切换：未固定时展开并固定侧栏，已固定时收起并回到自动隐藏模式。
 
         Args:
             focus: 展开时是否把焦点移入侧栏。
         """
         if self._mode is NavMode.PINNED:
             self.set_mode(NavMode.AUTO)
-        elif self._state is NavState.CLOSED:
-            self.open_nav(sticky=True, focus=focus)
         else:
-            self.close_nav()
+            self.set_mode(NavMode.PINNED)
+            if focus:
+                self._focus_nav()
 
     # ------------------------------------------------------------------ 模式与布局
 
@@ -440,7 +437,6 @@ class AppShell(QWidget):
         self._animation.stop()
         self.leave_timer.stop()
         pinned = self._mode is NavMode.PINNED
-        self.nav.set_pinned(pinned)
         if not initial and not pinned:
             self._return_focus()
         self._state = NavState.PINNED if pinned else NavState.CLOSED
@@ -594,10 +590,6 @@ class AppShell(QWidget):
         """Ctrl+B：切换，展开时焦点进入侧栏。"""
         self.toggle_nav(focus=True)
 
-    def _on_pin_toggled(self) -> None:
-        """品牌行的固定按钮：在两种模式间切换。"""
-        self.set_mode(NavMode.AUTO if self._mode is NavMode.PINNED else NavMode.PINNED)
-
     def _on_item_activated(self, key: str) -> None:
         """选中菜单项：通知外部并收起覆盖层。
 
@@ -614,12 +606,7 @@ class AppShell(QWidget):
 
     def _update_menu_hint(self) -> None:
         """按状态更新菜单按钮的提示，使固定与自动隐藏下的语义明确一致。"""
-        if self._mode is NavMode.PINNED:
-            text = self.tr("取消固定，侧栏改为自动隐藏")
-        elif self._state is NavState.CLOSED:
-            text = self.tr("展开侧栏")
-        else:
-            text = self.tr("收起侧栏")
+        text = self.tr("展开侧栏") if self._state is NavState.CLOSED else self.tr("收起侧栏")
         self.toolbar.set_menu_hint(text)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
