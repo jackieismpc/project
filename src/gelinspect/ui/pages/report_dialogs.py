@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -12,6 +14,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QLineEdit,
     QListWidget,
@@ -25,6 +28,8 @@ from gelinspect.interfaces.storage import ReportRecord, StorageBusyError
 from gelinspect.services.auth import AuthError
 from gelinspect.services.errors import ServiceError
 from gelinspect.services.reporting.report_service import (
+    CertificateInstallResult,
+    CertificateInstallStatus,
     ExportResult,
     SigningNotAllowedError,
 )
@@ -55,7 +60,7 @@ def _error_text(error: Exception) -> str:
 
 
 class SignDialog(QDialog):
-    """签署对话框：再次输入密码确认身份。
+    """签署对话框：展示电子签名声明、再次输入密码确认身份并可填写签署注释。
 
     密码只在内存里传给服务层，不保存、不写日志。失败（密码错误、有待复核等）时对话框保持打开，
     显示原因；成功后关闭。
@@ -63,7 +68,7 @@ class SignDialog(QDialog):
 
     def __init__(
         self,
-        apply: Callable[[str], None],
+        apply: Callable[[str], None] | Callable[[str, str], None],
         *,
         subject: str,
         signer: str,
@@ -72,29 +77,40 @@ class SignDialog(QDialog):
         """创建对话框。
 
         Args:
-            apply: 执行签署的函数，参数是密码；失败时抛出服务层的异常。
+            apply: 执行签署的函数，参数为 ``(password,)`` 或 ``(password, comment)``；
+                失败时抛出服务层的异常。
             subject: 要签署的对象，例如试验标识或批号。
             signer: 签署人（当前登录用户的显示名）。
             parent: 父窗口。
         """
         super().__init__(parent)
         self._apply = apply
+        self._accepts_comment = len(inspect.signature(apply).parameters) >= 2
         self._subject = subject
         self._signer = signer
         self._error_factory: ErrorFactory | None = None
         self.setProperty("role", "dialog")
         self.setModal(True)
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(480)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(6)
         self._title = Label("", "h2")
         self._intro = Label("", "body")
         self._intro.setWordWrap(True)
+        self._declaration_box = QFrame()
+        self._declaration_box.setProperty("role", "tile")
+        decl_layout = QVBoxLayout(self._declaration_box)
+        decl_layout.setContentsMargins(12, 10, 12, 10)
+        self._declaration = Label("", "meta")
+        self._declaration.setWordWrap(True)
+        decl_layout.addWidget(self._declaration)
         self._note = Label("", "meta")
         self._note.setWordWrap(True)
         layout.addWidget(self._title)
         layout.addWidget(self._intro)
+        layout.addSpacing(4)
+        layout.addWidget(self._declaration_box)
         self._password_label = Label("", "lab")
         self._password_label.setContentsMargins(0, 8, 0, 0)
         self.password = QLineEdit()
@@ -102,6 +118,12 @@ class SignDialog(QDialog):
         self.password.setMinimumHeight(current_tokens().space.touch)
         layout.addWidget(self._password_label)
         layout.addWidget(self.password)
+        self._comment_label = Label("", "lab")
+        self._comment_label.setContentsMargins(0, 8, 0, 0)
+        self.comment_edit = QPlainTextEdit()
+        self.comment_edit.setFixedHeight(76)
+        layout.addWidget(self._comment_label)
+        layout.addWidget(self.comment_edit)
         layout.addWidget(self._note)
         self.error_label = Label("", "danger")
         self.error_label.setWordWrap(True)
@@ -125,10 +147,14 @@ class SignDialog(QDialog):
 
     def _submit(self) -> None:
         password = self.password.text()
+        comment = self.comment_edit.toPlainText().strip()
         self.ok_button.setEnabled(False)
         accepted = False
         try:
-            self._apply(password)
+            if self._accepts_comment:
+                self._apply(password, comment)  # type: ignore[call-arg]
+            else:
+                self._apply(password)  # type: ignore[call-arg]
             accepted = True
         except Exception as error:
             from gelinspect.ui.labels import describe_error
@@ -156,7 +182,15 @@ class SignDialog(QDialog):
                 signer=self._signer, subject=self._subject
             )
         )
+        self._declaration.setText(
+            self.tr(
+                "电子签名声明：本人确认本次电子签名与手写纸质签名具有同等法律约束力；"
+                "共享、冒用或伪造电子签名将承担相应责任。"
+            )
+        )
         self._password_label.setText(self.tr("登录密码"))
+        self._comment_label.setText(self.tr("签署注释（选填）"))
+        self.comment_edit.setPlaceholderText(self.tr("可填写复核说明或签署备注（选填）"))
         self._note.setText(
             self.tr(
                 "签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。"
@@ -544,6 +578,176 @@ class BatchExportDialog(QDialog):
         Args:
             event: 事件。
         """
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate()
+
+
+class InstallCertificateDialog(QDialog):
+    """安装数字签名证书引导对话框（Windows 支持一键自动安装，同时支持另存为证书文件）。"""
+
+    def __init__(
+        self,
+        install: Callable[[], CertificateInstallResult],
+        export_file: Callable[[], bool],
+        *,
+        platform: str | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        """创建安装证书对话框。
+
+        Args:
+            install: 执行一键自动安装的回调。
+            export_file: 另存为证书文件的回调，成功导出返回 True。
+            platform: 当前平台标识（默认 ``sys.platform``，测试可注入）。
+            parent: 父窗口。
+        """
+        super().__init__(parent)
+        self._install = install
+        self._export_file = export_file
+        self._is_windows = (platform or sys.platform) == "win32"
+        self._status_factory: ErrorFactory | None = None
+        self.setProperty("role", "dialog")
+        self.setModal(True)
+        self.setMinimumWidth(500)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(10)
+
+        self._title = Label("", "h2")
+        self._intro = Label("", "body")
+        self._intro.setWordWrap(True)
+        layout.addWidget(self._title)
+        layout.addWidget(self._intro)
+
+        self._tip_box = QFrame()
+        self._tip_box.setProperty("role", "tile")
+        tip_layout = QVBoxLayout(self._tip_box)
+        tip_layout.setContentsMargins(12, 10, 12, 10)
+        self._tip_label = Label("", "meta")
+        self._tip_label.setWordWrap(True)
+        tip_layout.addWidget(self._tip_label)
+        layout.addWidget(self._tip_box)
+
+        self.status_label = Label("", "body")
+        self.status_label.setWordWrap(True)
+        self.status_label.setVisible(False)
+        layout.addWidget(self.status_label)
+
+        layout.addSpacing(6)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        self.export_button = Button("", ButtonVariant.SECONDARY)
+        self.close_button = Button("", ButtonVariant.SECONDARY)
+        self.install_button = Button("", ButtonVariant.PRIMARY)
+        for button in (self.export_button, self.close_button, self.install_button):
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        buttons.addWidget(self.export_button)
+        buttons.addStretch(1)
+        buttons.addWidget(self.close_button)
+        buttons.addWidget(self.install_button)
+        layout.addLayout(buttons)
+
+        self.export_button.setAutoDefault(False)
+        self.close_button.setAutoDefault(False)
+        self.install_button.setDefault(self._is_windows)
+        self.install_button.setVisible(self._is_windows)
+
+        self.export_button.clicked.connect(self._on_export)
+        self.close_button.clicked.connect(self.accept)
+        self.install_button.clicked.connect(self._on_install)
+        self.retranslate()
+
+    def _show_status(self, factory: ErrorFactory, *, role: str) -> None:
+        self._status_factory = factory
+        self.status_label.set_role(role)
+        self.status_label.setText(factory())
+        self.status_label.setVisible(True)
+
+    def _on_install(self) -> None:
+        self.install_button.setEnabled(False)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            result = self._install()
+        except Exception as error:
+            from gelinspect.ui.labels import describe_error
+
+            self._show_status(partial(describe_error, error), role="danger")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.install_button.setEnabled(True)
+
+        if result.status is CertificateInstallStatus.INSTALLED:
+            self._show_status(
+                lambda: self.tr(
+                    "证书已成功安装到本机受信任的根证书颁发机构。"
+                    "重新打开已签署的 PDF 报告即可显示“签名有效”"
+                    "（Adobe Reader 需在设置中勾选集成 Windows 证书存储区）。"
+                ),
+                role="ok",
+            )
+        elif result.status is CertificateInstallStatus.ALREADY_INSTALLED:
+            self._show_status(
+                lambda: self.tr("本机已安装当前签名证书，无需重复安装。"),
+                role="ok",
+            )
+        elif result.status is CertificateInstallStatus.CANCELLED:
+            self._show_status(
+                lambda: self.tr("已取消系统证书安装。如需稍后安装，可再次点击“一键安装证书”。"),
+                role="meta",
+            )
+        else:
+            self._show_status(
+                lambda: self.tr(
+                    "当前操作系统暂不支持一键自动安装，请点击“另存为证书文件…”手动导入。"
+                ),
+                role="meta",
+            )
+
+    def _on_export(self) -> None:
+        if self._export_file():
+            self._show_status(
+                lambda: self.tr("签名证书文件已保存，可拷贝到其他电脑或阅读器中导入信任。"),
+                role="ok",
+            )
+
+    def retranslate(self) -> None:
+        """按当前语言刷新全部文字。"""
+        self.setWindowTitle(self.tr("安装签名证书"))
+        self._title.setText(self.tr("安装数字签名证书"))
+        self._intro.setText(
+            self.tr(
+                "安装本机签名证书到系统“受信任的根证书颁发机构”后，"
+                "在 WPS、福昕等 PDF 阅读器中打开已签署报告即可显示绿色“签名有效”。"
+            )
+        )
+        if self._is_windows:
+            self._tip_label.setText(
+                self.tr(
+                    "提示：点击“一键安装证书”后，Windows 会弹出一次系统安全确认窗口，"
+                    "点击“是”即可完成安装（无需管理员权限）。"
+                    "如需在其他电脑查看报告，可点击“另存为证书文件…”拷贝导入。"
+                )
+            )
+        else:
+            self._tip_label.setText(
+                self.tr(
+                    "提示：当前系统需手动导入证书。请点击“另存为证书文件…”保存 .cer 证书，"
+                    "再导入系统钥匙串或 PDF 阅读器的可信证书列表中。"
+                )
+            )
+        self.export_button.setText(self.tr("另存为证书文件…"))
+        self.close_button.setText(self.tr("关闭"))
+        self.install_button.setText(self.tr("一键安装证书"))
+        for button in (self.export_button, self.close_button, self.install_button):
+            button.setAccessibleName(button.text())
+        if self._status_factory is not None:
+            self.status_label.setText(self._status_factory())
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        """语言切换时刷新文字。"""
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslate()

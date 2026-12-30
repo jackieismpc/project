@@ -890,9 +890,7 @@ class NewExperimentPage(QWidget):
                 card._updating = True
                 card.product_input.setText(preset.product_code)
                 card.batch_input.setText(preset.batch_no)
-                card.expiry_input.setText(
-                    preset.expiry_date.isoformat() if preset.expiry_date else ""
-                )
+                card.expiry_input.set_value(preset.expiry_date)
                 card.sensitivity_input.setText(
                     "" if preset.labeled_sensitivity is None else f"{preset.labeled_sensitivity:g}"
                 )

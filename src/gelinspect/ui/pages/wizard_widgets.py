@@ -27,6 +27,7 @@ from gelinspect.ui.labels import (
 )
 from gelinspect.ui.widgets.badge import BadgeTone, StatusBadge
 from gelinspect.ui.widgets.button import Button, ButtonVariant
+from gelinspect.ui.widgets.date_edit import OptionalDateEdit
 from gelinspect.ui.widgets.icons import IconLoader
 from gelinspect.ui.widgets.label import Label
 from gelinspect.ui.widgets.reagent_result import ReagentResultView
@@ -179,24 +180,25 @@ class ReagentCard(QFrame):
         layout.addLayout(mode_row)
         self.product_input = QLineEdit()
         self.batch_input = QLineEdit()
-        self.expiry_input = QLineEdit()
+        self.expiry_input = OptionalDateEdit()
         self.sensitivity_input = QLineEdit()
         self.sensitivity_input.setReadOnly(kind is not ReagentKind.LAL_REAGENT)
         self.product_label = Label("", "field-lab")
         self.batch_label = Label("", "field-lab")
         self.expiry_label = Label("", "field-lab")
         self.sensitivity_label = Label("", "field-lab")
-        self.manual_fields = [
+        self.manual_fields: list[QWidget] = [
             self.product_input,
             self.batch_input,
             self.expiry_input,
             self.sensitivity_input,
         ]
-        for field in self.manual_fields:
-            field.textChanged.connect(self._edited)
+        for text_field in (self.product_input, self.batch_input, self.sensitivity_input):
+            text_field.textChanged.connect(self._edited)
+        self.expiry_input.dateChanged.connect(lambda _d: self._edited())
         self.manual_fields_box = QVBoxLayout()
         self.manual_fields_box.setSpacing(8)
-        self._manual_rows: list[tuple[QWidget, QLineEdit]] = []
+        self._manual_rows: list[tuple[QWidget, QWidget]] = []
         for label, field in (
             (self.product_label, self.product_input),
             (self.batch_label, self.batch_input),
@@ -254,28 +256,18 @@ class ReagentCard(QFrame):
 
     def input_payload(self) -> ReagentInput:
         """读取卡片当前输入，字段由服务层统一解析校验。"""
-        from datetime import date
-
-        expiry_text = self.expiry_input.text().strip()
-        try:
-            expiry = date.fromisoformat(expiry_text) if expiry_text else None
-        except ValueError:
-            expiry = None
+        expiry = self.expiry_input.value()
+        expiry_text = expiry.isoformat() if expiry is not None else ""
         sens_text = self.sensitivity_input.text().strip()
         try:
             sensitivity = float(sens_text) if sens_text else None
         except ValueError:
             sensitivity = None
-        error = (
-            "有效期格式应为 YYYY-MM-DD"
-            if self._mode == "manual" and expiry_text and expiry is None
-            else ""
-        )
+        error = ""
         if (
             self._mode == "manual"
             and sens_text
             and (sensitivity is None or not math.isfinite(sensitivity) or sensitivity <= 0)
-            and not error
         ):
             error = "标示灵敏度必须是大于 0 的有限数"
         return ReagentInput(
@@ -429,7 +421,7 @@ class ReagentCard(QFrame):
         self._updating = True
         self.product_input.setText(item.product_code)
         self.batch_input.setText(item.batch_no)
-        self.expiry_input.setText(item.expiry_date.isoformat() if item.expiry_date else "")
+        self.expiry_input.set_value(item.expiry_date)
         self.sensitivity_input.setText(
             "" if item.labeled_sensitivity is None else f"{item.labeled_sensitivity:g}"
         )
@@ -460,8 +452,7 @@ class ReagentCard(QFrame):
         self.product_label.setText(self.tr("产品编码"))
         self.batch_label.setText(self.tr("批号"))
         self.expiry_label.setText(self.tr("有效期"))
-        self.expiry_input.setPlaceholderText("YYYY-MM-DD")
-        self.expiry_input.setToolTip(self.tr("格式：YYYY-MM-DD（可由备案记录补全）"))
+        self.expiry_input.setToolTip(self.tr("点击选择有效期（可留空，由备案记录补全）"))
         self.sensitivity_label.setText(self.tr("标示灵敏度 λ"))
         self.product_input.setAccessibleName(self.tr("产品编码"))
         self.batch_input.setAccessibleName(self.tr("批号"))

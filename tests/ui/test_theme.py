@@ -17,7 +17,7 @@ def test_stylesheet_has_no_unresolved_placeholders() -> None:
     from gelinspect.services.appearance_service import AppearancePreferences
     from gelinspect.ui.theme.appearance import tokens_for_preferences
 
-    for palette in ("teal", "blue"):
+    for palette in ("teal", "blue", "gray"):
         qss = build_stylesheet(tokens_for_preferences(AppearancePreferences(palette=palette)))
         assert not re.findall(r"\$\{?\w+\}?", qss)
         assert "QCalendarWidget" in qss
@@ -59,7 +59,7 @@ def test_system_size_is_bounded(system_size: int, expected: int) -> None:
     assert tokens.type.hero <= 64
 
 
-@pytest.mark.parametrize("palette", ["teal", "blue"])
+@pytest.mark.parametrize("palette", ["teal", "blue", "gray"])
 @pytest.mark.parametrize("font_scale", ["system", "small", "large"])
 def test_each_style_and_size_keeps_semantic_result_colors(palette: str, font_scale: str) -> None:
     tokens = tokens_for_preferences(

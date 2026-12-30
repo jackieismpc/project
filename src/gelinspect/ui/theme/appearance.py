@@ -40,7 +40,38 @@ _BLUE_COLORS = replace(
     strip_bottom="#B8CADF",
     tube_edge="#57718F",
 )
-_PALETTES = {"teal": LIGHT.colors, "blue": _BLUE_COLORS}
+_GRAY_COLORS = replace(
+    LIGHT.colors,
+    bg="#ECEEEF",
+    surface="#FCFCFD",
+    surface_alt="#F3F4F6",
+    border="#D6D9DE",
+    border_strong="#BFC4CC",
+    border_soft="#E6E8EC",
+    tab_line="#CBD0D7",
+    ink="#1F242B",
+    ink_muted="#5D6470",
+    primary="#4A5568",
+    primary_hover="#374151",
+    primary_soft="#E5E8ED",
+    primary_tint="#D5DAE2",
+    focus="#8892A2",
+    sidebar="#2B3038",
+    sidebar_hover="#3A414C",
+    sidebar_text="#E2E6EC",
+    input_bg="#FFFFFF",
+    track="#E2E5E9",
+    step_idle="#DFE2E7",
+    plot_band="#F0F2F5",
+    plot_guide="#C8CDD5",
+    well_idle_border="#C7CCD4",
+    strip_top="#E8EAEE",
+    strip_bottom="#C3C8D0",
+    tube_edge="#636B76",
+    desk="#DCDEE2",
+    toast_bg="#232830",
+)
+_PALETTES = {"teal": LIGHT.colors, "blue": _BLUE_COLORS, "gray": _GRAY_COLORS}
 _FONT_SIZES = {"small": 13, "large": 16}
 
 
@@ -56,7 +87,7 @@ def system_body_size() -> int:
 def tokens_for_preferences(
     preferences: AppearancePreferences, *, system_size: int | None = None
 ) -> Tokens:
-    """根据两套固定完整风格和三级字号生成主题 token。"""
+    """根据三套固定完整风格和三级字号生成主题 token。"""
     colors = _PALETTES.get(preferences.palette, _PALETTES["teal"])
     body = (
         (system_body_size() if system_size is None else min(16, max(13, system_size)))

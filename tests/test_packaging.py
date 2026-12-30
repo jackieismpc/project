@@ -587,15 +587,16 @@ def test_build_install_data_bundles_production_without_inspection(tmp_path: Path
     assert not (app_dir / "simulation" / "analyzer.inspection.yaml").exists()
     assert not (app_dir / "inspection").exists()
 
-    # 默认 gelinspect.yaml 指向模拟配置，同时生成生产模式 production.yaml
+    # 默认 gelinspect.yaml 与 production.yaml 均为正式生产配置，不包含模拟/演示配置
     default_cfg = load_config(app_dir / "config" / "gelinspect.yaml", base_dir=app_dir)
-    assert default_cfg.analysis.backend == "simulation.mock_analyzer:MockAnalyzer"
-    assert (app_dir / "simulation" / "analyzer.simulation.yaml").is_file()
-    assert default_cfg.analysis.config_path == app_dir / "simulation" / "analyzer.simulation.yaml"
-    assert default_cfg.video.snapshot.after_span_s == 2.0
-    assert default_cfg.video.snapshot.settle_s == 0.0
-    assert default_cfg.video.snapshot.trigger_mode == "device_time"
-    assert default_cfg.video.recorder.min_duration_s == 5.0
+    assert (
+        default_cfg.analysis.backend
+        == "gelinspect.infrastructure.analysis.yolo_onnx:YoloOnnxAnalyzer"
+    )
+    assert not (app_dir / "simulation").exists()
+    assert default_cfg.analysis.timeout_ms == 30000
+    assert default_cfg.video.source == "hikvision"
+    assert default_cfg.bootstrap.hook is None
 
     prod_cfg = load_config(app_dir / "config" / "production.yaml", base_dir=app_dir)
     assert (
@@ -603,6 +604,7 @@ def test_build_install_data_bundles_production_without_inspection(tmp_path: Path
     )
     assert prod_cfg.analysis.timeout_ms == 30000
     assert prod_cfg.video.source == "hikvision"
+    assert prod_cfg.bootstrap.hook is None
     assert prod_cfg.video.snapshot.trigger_mode == "video_algorithm"
     assert prod_cfg.video.snapshot.after_span_s == 2.0
     assert prod_cfg.video.snapshot.settle_s == 0.0
@@ -678,7 +680,7 @@ def test_diagnose_survives_missing_yolo_onnx_config_file(tmp_path: Path) -> None
     assert "error" in model_info
 
 
-def test_simulation_runtime_profile_paths_and_startup_resolution(tmp_path: Path) -> None:
+def test_runtime_profile_paths_and_legacy_simulation_fallback(tmp_path: Path) -> None:
     import json
 
     from gelinspect.services.runtime_paths import (
@@ -687,18 +689,11 @@ def test_simulation_runtime_profile_paths_and_startup_resolution(tmp_path: Path)
         preset_config_path,
     )
 
-    repo_sim = preset_config_path(RuntimeProfile.SIMULATION, mode=RunMode.REPOSITORY)
-    pkg_sim = preset_config_path(RuntimeProfile.SIMULATION, mode=RunMode.PACKAGED)
-    assert repo_sim == ROOT / "packaging" / "config" / "release.yaml"
-    assert pkg_sim is not None and pkg_sim.parts[-2:] == ("config", "gelinspect.yaml")
-    assert detect_runtime_profile(repo_sim, mode=RunMode.REPOSITORY) is RuntimeProfile.SIMULATION
-    assert (
-        detect_runtime_profile(
-            preset_config_path(RuntimeProfile.PRODUCTION, mode=RunMode.REPOSITORY),
-            mode=RunMode.REPOSITORY,
-        )
-        is RuntimeProfile.PRODUCTION
-    )
+    repo_prod = preset_config_path(RuntimeProfile.PRODUCTION, mode=RunMode.REPOSITORY)
+    pkg_prod = preset_config_path(RuntimeProfile.PRODUCTION, mode=RunMode.PACKAGED)
+    assert repo_prod == ROOT / "packaging" / "config" / "production.yaml"
+    assert pkg_prod is not None and pkg_prod.parts[-2:] == ("config", "production.yaml")
+    assert detect_runtime_profile(repo_prod, mode=RunMode.REPOSITORY) is RuntimeProfile.PRODUCTION
     assert (
         detect_runtime_profile(ROOT / "simulation" / "config.example.yaml", mode=RunMode.REPOSITORY)
         is RuntimeProfile.CUSTOM
@@ -709,5 +704,5 @@ def test_simulation_runtime_profile_paths_and_startup_resolution(tmp_path: Path)
     selected_config, selected_data = startup.resolve_runtime_paths(
         None, None, selection_file=selector
     )
-    assert selected_config == repo_sim
+    assert selected_config == repo_prod
     assert selected_data is None

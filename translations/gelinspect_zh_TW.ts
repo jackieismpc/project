@@ -868,8 +868,8 @@
         <translation>如 LAL2606A</translation>
     </message>
     <message>
-        <source>YYYY-MM-DD（可留空）</source>
-        <translation>YYYY-MM-DD（可留空）</translation>
+        <source>点击选择有效期（可留空）</source>
+        <translation>點擊選擇效期（可留空）</translation>
     </message>
     <message>
         <source>仅鲎试剂填写，如 0.25</source>
@@ -930,10 +930,6 @@
     <message>
         <source>请填写产品编码和批号</source>
         <translation>請填寫產品編碼與批號</translation>
-    </message>
-    <message>
-        <source>有效期格式应为 YYYY-MM-DD</source>
-        <translation>有效期限格式應為 YYYY-MM-DD</translation>
     </message>
     <message>
         <source>标示灵敏度必须是大于 0 的数字</source>
@@ -1869,6 +1865,61 @@
     </message>
 </context>
 <context>
+    <name>InstallCertificateDialog</name>
+    <message>
+        <source>证书已成功安装到本机受信任的根证书颁发机构。重新打开已签署的 PDF 报告即可显示“签名有效”（Adobe Reader 需在设置中勾选集成 Windows 证书存储区）。</source>
+        <translation>憑證已成功安裝至本機受信任的根憑證授權單位。重新開啟已簽署的 PDF 報告即可顯示「簽名有效」（Adobe Reader 需在設定中勾選整合 Windows 憑證存放區）。</translation>
+    </message>
+    <message>
+        <source>本机已安装当前签名证书，无需重复安装。</source>
+        <translation>本機已安裝目前的簽名憑證，無需重複安裝。</translation>
+    </message>
+    <message>
+        <source>已取消系统证书安装。如需稍后安装，可再次点击“一键安装证书”。</source>
+        <translation>已取消系統憑證安裝。如需稍後安裝，可再次點擊「一鍵安裝憑證」。</translation>
+    </message>
+    <message>
+        <source>当前操作系统暂不支持一键自动安装，请点击“另存为证书文件…”手动导入。</source>
+        <translation>目前作業系統暫不支援一鍵自動安裝，請點擊「另存為憑證檔案…」手動匯入。</translation>
+    </message>
+    <message>
+        <source>签名证书文件已保存，可拷贝到其他电脑或阅读器中导入信任。</source>
+        <translation>簽名憑證檔案已儲存，可複製到其他電腦或閱讀器中匯入信任。</translation>
+    </message>
+    <message>
+        <source>安装签名证书</source>
+        <translation>安裝簽名憑證</translation>
+    </message>
+    <message>
+        <source>安装数字签名证书</source>
+        <translation>安裝數位簽名憑證</translation>
+    </message>
+    <message>
+        <source>安装本机签名证书到系统“受信任的根证书颁发机构”后，在 WPS、福昕等 PDF 阅读器中打开已签署报告即可显示绿色“签名有效”。</source>
+        <translation>安裝本機簽名憑證至系統「受信任的根憑證授權單位」後，在 WPS、Foxit 等 PDF 閱讀器中開啟已簽署報告即可顯示綠色「簽名有效」。</translation>
+    </message>
+    <message>
+        <source>提示：点击“一键安装证书”后，Windows 会弹出一次系统安全确认窗口，点击“是”即可完成安装（无需管理员权限）。如需在其他电脑查看报告，可点击“另存为证书文件…”拷贝导入。</source>
+        <translation>提示：點擊「一鍵安裝憑證」後，Windows 會彈出一次系統安全確認視窗，點擊「是」即可完成安裝（無需管理員權限）。如需在其他電腦檢視報告，可點擊「另存為憑證檔案…」複製匯入。</translation>
+    </message>
+    <message>
+        <source>提示：当前系统需手动导入证书。请点击“另存为证书文件…”保存 .cer 证书，再导入系统钥匙串或 PDF 阅读器的可信证书列表中。</source>
+        <translation>提示：目前系統需手動匯入憑證。請點擊「另存為憑證檔案…」儲存 .cer 憑證，再匯入系統鑰匙圈或 PDF 閱讀器的可信憑證清單中。</translation>
+    </message>
+    <message>
+        <source>另存为证书文件…</source>
+        <translation>另存為憑證檔案…</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>一键安装证书</source>
+        <translation>一鍵安裝憑證</translation>
+    </message>
+</context>
+<context>
     <name>Interpretation</name>
     <message>
         <source>阳性</source>
@@ -2006,10 +2057,6 @@
     <message>
         <source>登录</source>
         <translation>登入</translation>
-    </message>
-    <message>
-        <source>账号快捷填入</source>
-        <translation>快速填入帳號</translation>
     </message>
 </context>
 <context>
@@ -3057,6 +3104,13 @@
     </message>
 </context>
 <context>
+    <name>OptionalDateEdit</name>
+    <message>
+        <source>清除日期</source>
+        <translation>清除日期</translation>
+    </message>
+</context>
+<context>
     <name>Pager</name>
     <message>
         <source>共 {total} 条 · 第 {page}/{pages} 页</source>
@@ -3319,6 +3373,10 @@
         <translation>鎖定螢幕</translation>
     </message>
     <message>
+        <source>切换用户</source>
+        <translation>切換使用者</translation>
+    </message>
+    <message>
         <source>退出登录</source>
         <translation>登出</translation>
     </message>
@@ -3382,8 +3440,8 @@
         <translation>有效期限</translation>
     </message>
     <message>
-        <source>格式：YYYY-MM-DD（可由备案记录补全）</source>
-        <translation>格式：YYYY-MM-DD（可由備案記錄補全）</translation>
+        <source>点击选择有效期（可留空，由备案记录补全）</source>
+        <translation>點擊選擇效期（可留空，由備案記錄補全）</translation>
     </message>
     <message>
         <source>标示灵敏度 λ</source>
@@ -4068,16 +4126,12 @@
         <translation>外部閱讀器（如 WPS）首次開啟需匯入一次簽章憑證，才能顯示綠色“簽章有效”；亦可直接在本軟體內驗簽。</translation>
     </message>
     <message>
-        <source>点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。</source>
-        <translation>點選下方“匯出簽章憑證…”儲存憑證，並在閱讀器的受信任憑證中匯入即可。</translation>
+        <source>安装签名证书…</source>
+        <translation>安裝簽名憑證…</translation>
     </message>
     <message>
         <source>签署和导出</source>
         <translation>簽署和匯出</translation>
-    </message>
-    <message>
-        <source>导出签名证书…</source>
-        <translation>匯出簽章憑證…</translation>
     </message>
     <message>
         <source>查看实验数据</source>
@@ -4114,6 +4168,10 @@
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
         <translation>實驗完成並複核後，在這裡預覽、列印和簽署報告。可以先到歷史紀錄裡查看已有的實驗。</translation>
+    </message>
+    <message>
+        <source>点击下方“安装签名证书…”可一键安装到本机（Windows），或另存为证书文件在其他电脑导入。</source>
+        <translation>點擊下方「安裝簽名憑證…」可一鍵安裝至本機（Windows），或另存為憑證檔案在其他電腦匯入。</translation>
     </message>
     <message>
         <source>配置我的电子签名…</source>
@@ -4643,6 +4701,10 @@
         <translation>個人外觀</translation>
     </message>
     <message>
+        <source>石墨灰</source>
+        <translation>石墨灰</translation>
+    </message>
+    <message>
         <source>我的电子签名</source>
         <translation>我的電子簽章</translation>
     </message>
@@ -4657,10 +4719,6 @@
     <message>
         <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation>填 0 關閉自動鎖屏，預設 15 分鐘。</translation>
-    </message>
-    <message>
-        <source>模拟模式</source>
-        <translation>模擬模式</translation>
     </message>
     <message>
         <source>点击“保存设置”后校验并保存；重启后生效。</source>
@@ -5027,8 +5085,20 @@
         <translation>{signer} 將簽署 {subject}。請再次輸入你的登入密碼確認身份。</translation>
     </message>
     <message>
+        <source>电子签名声明：本人确认本次电子签名与手写纸质签名具有同等法律约束力；共享、冒用或伪造电子签名将承担相应责任。</source>
+        <translation>電子簽名聲明：本人確認本次電子簽名與手寫紙本簽名具有同等法律約束力；共享、冒用或偽造電子簽名將承擔相應責任。</translation>
+    </message>
+    <message>
         <source>登录密码</source>
         <translation>登入密碼</translation>
+    </message>
+    <message>
+        <source>签署注释（选填）</source>
+        <translation>簽署備註（選填）</translation>
+    </message>
+    <message>
+        <source>可填写复核说明或签署备注（选填）</source>
+        <translation>可填寫覆核說明或簽署備註（選填）</translation>
     </message>
     <message>
         <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。</source>
@@ -5248,6 +5318,41 @@
     <message>
         <source>步骤 {no} / {total}：{name}</source>
         <translation>步驟 {no} / {total}：{name}</translation>
+    </message>
+</context>
+<context>
+    <name>SwitchUserDialog</name>
+    <message>
+        <source>请输入用户名</source>
+        <translation>請輸入使用者名稱</translation>
+    </message>
+    <message>
+        <source>请输入密码</source>
+        <translation>請輸入密碼</translation>
+    </message>
+    <message>
+        <source>切换用户</source>
+        <translation>切換使用者</translation>
+    </message>
+    <message>
+        <source>当前用户：{user}。输入目标账号的用户名和密码即可快速切换。</source>
+        <translation>目前使用者：{user}。輸入目標帳號的使用者名稱和密碼即可快速切換。</translation>
+    </message>
+    <message>
+        <source>用户名</source>
+        <translation>使用者名稱</translation>
+    </message>
+    <message>
+        <source>密码</source>
+        <translation>密碼</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>切换登录</source>
+        <translation>切換登入</translation>
     </message>
 </context>
 <context>
@@ -6222,17 +6327,6 @@
     <message>
         <source>（待复核）</source>
         <translation>（待複核）</translation>
-    </message>
-</context>
-<context>
-    <name>_AccountRow</name>
-    <message>
-        <source>点击填入账号和密码</source>
-        <translation>點擊填入帳號與密碼</translation>
-    </message>
-    <message>
-        <source>账号 {user}，{role}</source>
-        <translation>帳號 {user}，{role}</translation>
     </message>
 </context>
 <context>

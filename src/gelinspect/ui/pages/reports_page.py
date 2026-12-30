@@ -52,7 +52,7 @@ from gelinspect.ui.labels import (
     experiment_type_label,
 )
 from gelinspect.ui.pages.export_password import PasswordProvider, ask_export_password
-from gelinspect.ui.pages.report_dialogs import SignDialog, UnsignDialog
+from gelinspect.ui.pages.report_dialogs import InstallCertificateDialog, SignDialog, UnsignDialog
 from gelinspect.ui.report_labels import (
     describe_signing_blocks,
     describe_verification,
@@ -328,7 +328,7 @@ class ReportsPage(QWidget):
         self.verify_button.clicked.connect(self.verify_current)
         self.print_button.clicked.connect(self.request_print)
         self.export_button.clicked.connect(self.export_current)
-        self.export_cert_button.clicked.connect(self.export_certificate)
+        self.export_cert_button.clicked.connect(self.install_certificate)
         self.excel_button.clicked.connect(self.export_excel)
         self.experiment_data_button.clicked.connect(self.open_experiment_data)
         return panel
@@ -713,12 +713,12 @@ class ReportsPage(QWidget):
         language = self._ui_language
         outcome: list[SignedReport] = []
 
-        def apply(password: str) -> None:
+        def apply(password: str, comment: str = "") -> None:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             try:
                 outcome.append(
                     self._services.reports.sign(
-                        session, str(preview.experiment_id), password, language
+                        session, str(preview.experiment_id), password, language, comment=comment
                     )
                 )
             finally:
@@ -869,10 +869,25 @@ class ReportsPage(QWidget):
             QApplication.restoreOverrideCursor()
         self._toast(self.tr("已导出：{name}").format(name=written.name), ToastKind.SUCCESS)
 
-    def export_certificate(self) -> None:
-        """导出本机签名公钥证书，供 WPS / Adobe 等阅读器导入信任。"""
-        if self._session is None:
+    def install_certificate(self) -> None:
+        """打开安装签名证书弹窗：Windows 支持一键安装到本机根证书库，同时支持另存为文件。"""
+        session = self._session
+        if session is None:
             return
+        dialog = InstallCertificateDialog(
+            lambda: self._services.reports.install_signing_certificate(session),
+            self.export_certificate,
+            parent=self,
+        )
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    def export_certificate(self) -> bool:
+        """导出本机签名公钥证书，供其他电脑或阅读器导入信任。"""
+        if self._session is None:
+            return False
         target, _ = QFileDialog.getSaveFileName(
             self,
             self.tr("导出签名证书"),
@@ -880,13 +895,13 @@ class ReportsPage(QWidget):
             self.tr("证书文件 (*.cer *.crt *.pem)"),
         )
         if not target:
-            return
+            return False
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             self._services.reports.export_signing_certificate(self._session, Path(target))
         except (AuthError, ServiceError, OSError) as error:
             self._fail(error)
-            return
+            return False
         finally:
             QApplication.restoreOverrideCursor()
         self._toast(
@@ -898,6 +913,7 @@ class ReportsPage(QWidget):
             ToastKind.SUCCESS,
             timeout_ms=8000,
         )
+        return True
 
     def export_excel(self) -> None:
         """选择文件并把当前试验的逐管结果、特征和复核记录导出为 Excel。"""
@@ -999,7 +1015,10 @@ class ReportsPage(QWidget):
             )
         )
         self.cert_hint.setToolTip(
-            self.tr("点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。")
+            self.tr(
+                "点击下方“安装签名证书…”可一键安装到本机（Windows），"
+                "或另存为证书文件在其他电脑导入。"
+            )
         )
         self.actions_card.set_title(self.tr("签署和导出"))
         self.sign_button.setText(self.tr("签署并生成 PDF"))
@@ -1007,7 +1026,7 @@ class ReportsPage(QWidget):
         self.unsign_button.setText(self.tr("取消签署"))
         self.print_button.setText(self.tr("打印"))
         self.export_button.setText(self.tr("导出已签名 PDF"))
-        self.export_cert_button.setText(self.tr("导出签名证书…"))
+        self.export_cert_button.setText(self.tr("安装签名证书…"))
         self.excel_button.setText(self.tr("导出实验数据"))
         self.experiment_data_button.setText(self.tr("查看实验数据"))
         self.prev_button.setText(self.tr("上一页"))

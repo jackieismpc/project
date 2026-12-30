@@ -49,9 +49,6 @@ engine:
   time_scale: 1              # 真实设备必须为 1
   inter_row_buffer_s: 5.0    # 两排之间的换排缓冲时长（秒），留给人工/机械切换到下一排
 
-bootstrap:
-  hook: "simulation.demo_accounts:DemoAccounts"
-
 traceability:
   parser:
     backend: "simulation.reagents:SimReagentCodeParser"

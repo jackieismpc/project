@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from datetime import date
 from typing import Literal
 
 from PySide6.QtCore import Qt
@@ -29,6 +28,7 @@ from gelinspect.ui.labels import (
     reagent_kind_label,
 )
 from gelinspect.ui.widgets.button import Button, ButtonVariant
+from gelinspect.ui.widgets.date_edit import OptionalDateEdit
 from gelinspect.ui.widgets.label import Label
 
 ConsumableDialogMode = Literal["create", "edit", "view"]
@@ -103,8 +103,8 @@ class ConsumableDialog(QDialog):
         self.product_input.setPlaceholderText(self.tr("如 GL-LAL-0.25"))
         self.batch_input = QLineEdit()
         self.batch_input.setPlaceholderText(self.tr("如 LAL2606A"))
-        self.expiry_input = QLineEdit()
-        self.expiry_input.setPlaceholderText(self.tr("YYYY-MM-DD（可留空）"))
+        self.expiry_input = OptionalDateEdit()
+        self.expiry_input.setToolTip(self.tr("点击选择有效期（可留空）"))
         self.sensitivity_input = QLineEdit()
         self.sensitivity_input.setPlaceholderText(self.tr("仅鲎试剂填写，如 0.25"))
         self.manufacturer_input = QLineEdit()
@@ -156,7 +156,7 @@ class ConsumableDialog(QDialog):
             self.kind_combo.setCurrentIndex(idx)
         self.product_input.setText(record.product_code)
         self.batch_input.setText(record.batch_no)
-        self.expiry_input.setText(record.expiry_date.isoformat() if record.expiry_date else "")
+        self.expiry_input.set_value(record.expiry_date)
         self.sensitivity_input.setText(
             "" if record.labeled_sensitivity is None else f"{record.labeled_sensitivity:g}"
         )
@@ -209,7 +209,7 @@ class ConsumableDialog(QDialog):
                 self.kind_combo.setCurrentIndex(idx)
         self.product_input.setText(code.product_code)
         self.batch_input.setText(code.batch_no)
-        self.expiry_input.setText(code.expiry_date.isoformat() if code.expiry_date else "")
+        self.expiry_input.set_value(code.expiry_date)
         self.raw_code_input.setText(raw)
         self._sync_sensitivity_state()
 
@@ -222,14 +222,7 @@ class ConsumableDialog(QDialog):
             self._show_error(self.tr("请填写产品编码和批号"))
             return
 
-        expiry_text = self.expiry_input.text().strip()
-        expiry_date: date | None = None
-        if expiry_text:
-            try:
-                expiry_date = date.fromisoformat(expiry_text)
-            except ValueError:
-                self._show_error(self.tr("有效期格式应为 YYYY-MM-DD"))
-                return
+        expiry_date = self.expiry_input.value()
 
         sensitivity: float | None = None
         if kind is ReagentKind.LAL_REAGENT:

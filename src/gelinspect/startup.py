@@ -338,13 +338,17 @@ def resolve_runtime_paths(
             selected_config: Path | None = config_path
         else:
             raw_profile = selection.get("profile")
-            if raw_profile in (RuntimeProfile.PRODUCTION.value, RuntimeProfile.SIMULATION.value):
-                preset = preset_config_path(RuntimeProfile(raw_profile))
+            if raw_profile == RuntimeProfile.PRODUCTION.value:
+                preset = preset_config_path(RuntimeProfile.PRODUCTION)
                 selected_config = (
                     preset
                     if preset is not None and preset.is_file()
                     else (Path(selection["config_path"]) if selection.get("config_path") else None)
                 )
+            elif raw_profile == "simulation":
+                # 0.4.0 已移除模拟模式，旧配置自动回退到生产模式。
+                preset = preset_config_path(RuntimeProfile.PRODUCTION)
+                selected_config = preset if preset is not None and preset.is_file() else None
             else:
                 selected_config = (
                     Path(selection["config_path"]) if selection.get("config_path") else None
@@ -458,10 +462,17 @@ def run_gui(
     qapp.setApplicationName("GelInspect")
     qapp.setOrganizationName("GelInspect")
 
+    from PySide6.QtGui import QIcon
+
     from gelinspect.ui.i18n import LanguageManager, MemoryLanguageSettings, detect_system_language
+    from gelinspect.ui.theme.fonts import ASSETS_DIR
     from gelinspect.ui.theme.stylesheet import apply_theme
     from gelinspect.ui.widgets.app_shell import MemoryShellSettings
     from gelinspect.ui.widgets.util import install_wheel_guard
+
+    app_icon_path = ASSETS_DIR / "gelinspect.ico"
+    if app_icon_path.is_file():
+        qapp.setWindowIcon(QIcon(str(app_icon_path)))
 
     apply_theme(qapp)
     install_wheel_guard(qapp)

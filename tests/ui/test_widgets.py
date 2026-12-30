@@ -199,7 +199,7 @@ def test_date_calendar_preserves_point_font(qapp: QApplication, qtbot: QtBot) ->
         qapp.setFont(original)
 
 
-@pytest.mark.parametrize("palette", ["teal", "blue"])
+@pytest.mark.parametrize("palette", ["teal", "blue", "gray"])
 @pytest.mark.parametrize("font_scale", ["small", "system", "large"])
 def test_readout_curve_expands_with_card(
     qtbot: QtBot, qapp: QApplication, palette: str, font_scale: str
@@ -375,3 +375,24 @@ def test_optional_date_edit_blank_and_highlights_today_on_popup(
     edit.set_value(None)
     assert edit.value() is None
     assert calendar.selectedDate() == QDate.currentDate()
+
+    # 空值时按上下方向键或输入数字，不应误跳到 2000/2001 年
+    QTest.keyClick(edit, Qt.Key.Key_Up)
+    qapp.processEvents()
+    assert edit.value() is None
+    assert calendar.selectedDate() == QDate.currentDate()
+    calendar.hide()
+
+    QTest.keyClick(edit, Qt.Key.Key_2)
+    qapp.processEvents()
+    assert edit.value() is None
+
+    # 直接调用 stepBy 时也从今天起算，绝不跳到 2000/2001 年
+    edit.stepBy(1)
+    assert edit.value() == date(
+        QDate.currentDate().year(),
+        QDate.currentDate().month(),
+        QDate.currentDate().day(),
+    )
+    QTest.keyClick(edit, Qt.Key.Key_Delete)
+    assert edit.value() is None

@@ -17,6 +17,8 @@ import io
 import logging
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -24,12 +26,13 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
+from enum import StrEnum
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
 
 import numpy as np
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from numpy.typing import NDArray
 from pyhanko.pdf_utils.reader import PdfFileReader
 from PySide6.QtGui import QImage, QPagedPaintDevice, QPaintEngine
@@ -137,6 +140,27 @@ class ReportStorage(Protocol):
     def unit_of_work(self) -> AbstractContextManager[UnitOfWork]:
         """开启工作单元。"""
         ...
+
+
+class CertificateInstallStatus(StrEnum):
+    """自动安装本机签名证书的结果状态。"""
+
+    INSTALLED = "installed"
+    """已成功安装到当前用户受信任的根证书库。"""
+    ALREADY_INSTALLED = "already_installed"
+    """当前用户根证书库中已存在该证书，无需重复安装。"""
+    CANCELLED = "cancelled"
+    """用户在系统安全确认框中取消了安装。"""
+    UNSUPPORTED = "unsupported"
+    """当前操作系统暂不支持自动安装，需导出后手动导入。"""
+
+
+@dataclass(frozen=True, slots=True)
+class CertificateInstallResult:
+    """签名证书自动安装结果。"""
+
+    status: CertificateInstallStatus
+    fingerprint: str
 
 
 class SigningNotAllowedError(ServiceError):
@@ -596,6 +620,7 @@ class ReportService:
         language: ReportLanguage = ReportLanguage.ZH_CN,
         *,
         with_images: bool | None = None,
+        comment: str = "",
     ) -> SignedReport:
         """签署试验并生成带数字签名的 PDF。
 
@@ -610,6 +635,7 @@ class ReportService:
             password: 签署人再次输入的密码。
             language: 报告语言。
             with_images: 是否附 8 连图，默认取配置。
+            comment: 签署注释（选填），非空时记入签署审计记录。
 
         Returns:
             签署结果。
@@ -725,6 +751,8 @@ class ReportService:
             signer_signature_path=sig_path,
             signer_signature_sha256=sig_sha256,
         )
+        clean_comment = " ".join(comment.split())
+        comment_suffix = f"；注释 {clean_comment}" if clean_comment else ""
         events = [
             audit_event(
                 user,
@@ -740,7 +768,7 @@ class ReportService:
                 f"版本 {record.revision}；前版 {record.supersedes_report_id or '-'}；"
                 f"语言 {language.value}；"
                 f"文件 SHA-256 {record.sha256}；内容摘要 {record.content_sha256}；"
-                f"证书指纹 {record.certificate_sha256}",
+                f"证书指纹 {record.certificate_sha256}{comment_suffix}",
                 experiment_id,
                 now,
             ),
@@ -1231,6 +1259,123 @@ class ReportService:
             )
         )
         return destination
+
+    def install_signing_certificate(
+        self,
+        session: Session | None,
+        *,
+        platform: str | None = None,
+        runner: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] | None = None,
+    ) -> CertificateInstallResult:
+        """在 Windows 上将本机签名证书自动安装到当前用户受信任的根证书颁发机构。
+
+        不需要管理员权限，Windows 会弹出一次系统安全确认窗，由用户点击“是”确认。
+
+        Args:
+            session: 调用者的会话，需要 ``report_view`` 权限。
+            platform: 目标平台标识（默认 ``sys.platform``，测试可注入）。
+            runner: 执行系统命令的函数（测试可注入）。
+
+        Returns:
+            安装状态与证书指纹。
+
+        Raises:
+            PermissionDeniedError: 没有权限。
+            ServiceError: 证书不可用或系统命令执行失败（``EXPORT_FAILED``）。
+        """
+        user = self._auth.authorize(session, Permission.REPORT_VIEW)
+        try:
+            certificate = self._keystore.trusted_certificate()
+            if certificate is None:
+                certificate = self._keystore.load_or_create().certificate
+        except KeyStoreError as exc:
+            raise ServiceError(
+                f"无法读取或生成签名证书：{exc}",
+                ServiceErrorCode.EXPORT_FAILED,
+                reason=str(exc),
+            ) from exc
+
+        sha256_fp = certificate.fingerprint(hashes.SHA256()).hex()
+        sha1_thumb = certificate.fingerprint(hashes.SHA1()).hex()
+        current_platform = platform or sys.platform
+        if current_platform != "win32":
+            return CertificateInstallResult(
+                status=CertificateInstallStatus.UNSUPPORTED,
+                fingerprint=sha256_fp,
+            )
+
+        def _default_run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+            flags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return subprocess.run(
+                list(cmd),
+                capture_output=True,
+                text=True,
+                check=False,
+                creationflags=flags,
+            )
+
+        exec_cmd = runner or _default_run
+        try:
+            verify = exec_cmd(["certutil", "-user", "-verifystore", "Root", sha1_thumb])
+        except OSError as exc:
+            raise ServiceError(
+                f"无法调用系统证书管理工具：{exc}",
+                ServiceErrorCode.EXPORT_FAILED,
+                reason=str(exc),
+            ) from exc
+        if verify.returncode == 0:
+            return CertificateInstallResult(
+                status=CertificateInstallStatus.ALREADY_INSTALLED,
+                fingerprint=sha256_fp,
+            )
+
+        der_bytes = certificate.public_bytes(serialization.Encoding.DER)
+        with tempfile.TemporaryDirectory(prefix="gelinspect-cert-") as temp_dir:
+            cert_path = Path(temp_dir) / "gelinspect-signing.cer"
+            cert_path.write_bytes(der_bytes)
+            try:
+                completed = exec_cmd(["certutil", "-user", "-addstore", "Root", str(cert_path)])
+            except OSError as exc:
+                raise ServiceError(
+                    f"无法调用系统证书管理工具：{exc}",
+                    ServiceErrorCode.EXPORT_FAILED,
+                    reason=str(exc),
+                ) from exc
+
+        if completed.returncode == 0:
+            self._audit_best_effort(
+                AuditEvent(
+                    occurred_at=self._clock(),
+                    actor=user.username,
+                    actor_role=user.role,
+                    action=AuditAction.DATA_EXPORTED,
+                    detail=f"安装签名证书到当前用户受信任根证书库（指纹 {sha256_fp[:16]}）",
+                )
+            )
+            return CertificateInstallResult(
+                status=CertificateInstallStatus.INSTALLED,
+                fingerprint=sha256_fp,
+            )
+
+        combined = f"{completed.stdout}\n{completed.stderr}".lower()
+        cancelled_codes = {1223, -2147023673, 0x800704C7}
+        if (
+            completed.returncode in cancelled_codes
+            or "0x800704c7" in combined
+            or "cancel" in combined
+            or "取消" in combined
+        ):
+            return CertificateInstallResult(
+                status=CertificateInstallStatus.CANCELLED,
+                fingerprint=sha256_fp,
+            )
+
+        detail = (completed.stderr or completed.stdout).strip()[:200]
+        raise ServiceError(
+            f"安装签名证书失败（退出码 {completed.returncode}）：{detail}",
+            ServiceErrorCode.EXPORT_FAILED,
+            reason=detail or str(completed.returncode),
+        )
 
     def export_reports(
         self,

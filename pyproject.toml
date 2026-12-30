@@ -48,6 +48,7 @@ artifacts = [
     "src/gelinspect/ui/assets/**/*.svg",
     "src/gelinspect/ui/assets/**/*.txt",
     "src/gelinspect/ui/assets/**/*.png",
+    "src/gelinspect/ui/assets/**/*.ico",
 ]
 
 [tool.ruff]

@@ -163,7 +163,7 @@ class SettingsPage(QWidget):
         self._saved_draft: SettingsDraft | None = None
         self._loading_appearance = False
         self._appearance_preferences = AppearancePreferences()
-        self._saved_runtime: tuple[str, str, str] = ("simulation", "", "")
+        self._saved_runtime: tuple[str, str, str] = ("production", "", "")
         self._preview_token: int | None = None
         self._previewing = False
         self._runner = BackgroundRunner(self)
@@ -205,6 +205,7 @@ class SettingsPage(QWidget):
         self.palette_box.setMinimumHeight(44)
         self.palette_box.addItem("", "teal")
         self.palette_box.addItem("", "blue")
+        self.palette_box.addItem("", "gray")
         self.font_scale_label = Label("", "lab")
         self.font_scale_box = QComboBox()
         self.font_scale_box.setMinimumHeight(44)
@@ -315,7 +316,7 @@ class SettingsPage(QWidget):
         self.runtime_profile_label = Label("", "lab")
         self.runtime_profile_box = QComboBox()
         self.runtime_profile_box.setMinimumHeight(44)
-        for profile_value in ("production", "simulation", "custom"):
+        for profile_value in ("production", "custom"):
             self.runtime_profile_box.addItem("", profile_value)
         self.runtime_profile_box.currentIndexChanged.connect(self._on_runtime_profile_changed)
         self.runtime_card.body.addWidget(self.runtime_profile_label)
@@ -483,7 +484,7 @@ class SettingsPage(QWidget):
             self._editable = False
             self._locked = False
             self._saved_draft = None
-            self._saved_runtime = ("simulation", "", "")
+            self._saved_runtime = ("production", "", "")
             self.banner.clear()
             self.readonly_badge.hide()
             self._update_dirty_buttons()
@@ -1165,6 +1166,7 @@ class SettingsPage(QWidget):
         self.palette_label.setText(self.tr("配色"))
         self.palette_box.setItemText(0, self.tr("石青"))
         self.palette_box.setItemText(1, self.tr("沉静蓝"))
+        self.palette_box.setItemText(2, self.tr("石墨灰"))
         self.font_scale_label.setText(self.tr("字号"))
         for index, text in enumerate((self.tr("跟随系统"), self.tr("较小"), self.tr("较大"))):
             self.font_scale_box.setItemText(index, text)
@@ -1188,7 +1190,6 @@ class SettingsPage(QWidget):
         for index, text in enumerate(
             (
                 self.tr("生产模式"),
-                self.tr("模拟模式"),
                 self.tr("其他（导入自定义配置）"),
             )
         ):

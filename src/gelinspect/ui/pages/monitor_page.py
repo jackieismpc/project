@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -95,6 +96,8 @@ from gelinspect.ui.widgets.tabs import Tabs
 from gelinspect.ui.widgets.toast import Toast, ToastKind
 from gelinspect.ui.widgets.video_view import VideoView
 
+_log = logging.getLogger(__name__)
+
 REFRESH_INTERVAL_MS = 100
 """孔板和表格的最短刷新间隔（≤10 Hz）。"""
 TAB_DATA, TAB_IMAGES, TAB_REPORT = range(3)
@@ -110,8 +113,34 @@ _RESOLVING = {
     AlertCode.VIDEO_RECONNECTED: AlertCode.VIDEO_DISCONNECTED,
 }
 _VIDEO_RESOLVING = {VideoEventCode.RECONNECTED: VideoEventCode.DISCONNECTED}
-_VIDEO_HIDDEN = frozenset({VideoEventCode.LOW_FPS, VideoEventCode.FRAMES_DROPPED})
-"""不打扰操作员的视频事件（已有统计，不弹横幅）。"""
+_VIDEO_HIDDEN = frozenset(
+    {
+        VideoEventCode.LOW_FPS,
+        VideoEventCode.FRAMES_DROPPED,
+        VideoEventCode.RECORDING_DROPPED,
+        VideoEventCode.PIN_OVERFLOW,
+        VideoEventCode.SEGMENT_INTERRUPTED,
+        VideoEventCode.FROZEN_FRAME,
+        VideoEventCode.OVEREXPOSED,
+        VideoEventCode.STREAM_STALLED,
+        VideoEventCode.RECONNECTING,
+        VideoEventCode.CONSUMER_ERROR,
+        VideoEventCode.CALLBACK_ERROR,
+        VideoEventCode.STOP_TIMEOUT,
+        VideoEventCode.END_OF_STREAM,
+    }
+)
+"""不打扰操作员的视频事件：仅写后台日志，不在界面弹横幅。"""
+_SILENT_ENGINE_ALERTS = frozenset(
+    {
+        AlertCode.ANALYSIS_TIMEOUT,
+        AlertCode.VIDEO_QUALITY,
+        AlertCode.SEGMENT_INTERRUPTED,
+        AlertCode.STORAGE_BUSY,
+        AlertCode.WORKER_STUCK,
+    }
+)
+"""实验过程中用户无法干预的瞬态/后台引擎告警：仅写后台日志，不弹横幅。"""
 
 
 def _clock(value: datetime | None) -> str:
@@ -752,7 +781,14 @@ class MonitorPage(QWidget):
     def _on_alert(self, alert: EngineAlert) -> None:
         if not self._mine(alert.experiment_id):
             return
-        if alert.code is AlertCode.ANALYSIS_TIMEOUT:
+        if alert.code in _SILENT_ENGINE_ALERTS:
+            _log.warning(
+                "静默记录运行告警 exp=%s code=%s row=%s msg=%s",
+                alert.experiment_id,
+                alert.code.value,
+                alert.row_index,
+                alert.message,
+            )
             return
         resolved = _RESOLVING.get(alert.code)
         if resolved is not None:
@@ -773,12 +809,19 @@ class MonitorPage(QWidget):
         self.alerts.setVisible(True)
 
     def _on_video_event(self, event: VideoEvent) -> None:
-        if self._closed or self._view is None or not self._view.live or event.code in _VIDEO_HIDDEN:
+        if self._closed or self._view is None or not self._view.live:
+            return
+        if event.code in _VIDEO_HIDDEN:
+            if event.active and event.level is not VideoEventLevel.INFO:
+                _log.warning(
+                    "静默记录视频事件 code=%s level=%s msg=%s",
+                    event.code.value,
+                    event.level.value,
+                    event.message,
+                )
             return
         if event.active and event.code in {
-            VideoEventCode.STREAM_STALLED,
             VideoEventCode.DISCONNECTED,
-            VideoEventCode.RECONNECTING,
             VideoEventCode.RECONNECT_FAILED,
         }:
             self.video.set_image(None)

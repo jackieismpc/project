@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-PALETTES = ("teal", "blue")
+PALETTES = ("teal", "blue", "gray")
 FONT_SCALES = ("system", "small", "large")
 _VERSION = 1
 
@@ -29,7 +29,7 @@ class AppearanceSettingsError(ValueError):
 def validate_preferences(preferences: AppearancePreferences) -> AppearancePreferences:
     """只允许受支持的完整配色及字号档位。"""
     if preferences.palette not in PALETTES:
-        raise AppearanceSettingsError("palette must be teal or blue")
+        raise AppearanceSettingsError("palette must be teal, blue, or gray")
     if preferences.font_scale not in FONT_SCALES:
         raise AppearanceSettingsError("font_scale must be system, small, or large")
     return preferences

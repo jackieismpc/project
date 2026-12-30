@@ -376,7 +376,7 @@ def test_export_signing_certificate_button_and_hint(
     assert window.open_report(experiment_id)
     page = reports_of(window)
     assert page.export_cert_button.isEnabled()
-    assert page.export_cert_button.text() == "导出签名证书…"
+    assert page.export_cert_button.text() == "安装签名证书…"
     assert not page.cert_hint.isVisibleTo(page)
 
     # 签署后：显示 WPS 友好提示
@@ -387,7 +387,9 @@ def test_export_signing_certificate_button_and_hint(
     assert page.cert_hint.isVisibleTo(page)
     assert "WPS" in page.cert_hint.text()
 
-    # 点击导出签名证书：默认文件名、写入有效 DER 证书、弹出指导 Toast
+    # 点击“安装签名证书…”弹窗中的“另存为证书文件…”：默认文件名、写入有效 DER 证书
+    from gelinspect.ui.pages.report_dialogs import InstallCertificateDialog
+
     cert_dest = tmp_path / "凝胶智检系统签名证书.cer"
     captured_args: list[tuple[object, ...]] = []
 
@@ -395,7 +397,13 @@ def test_export_signing_certificate_button_and_hint(
         captured_args.append(args)
         return (str(cert_dest), "证书文件 (*.cer *.crt *.pem)")
 
+    def fake_install_dialog_exec(self: InstallCertificateDialog) -> int:
+        self.export_button.click()
+        self.close_button.click()
+        return int(self.result())
+
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(fake_save))
+    monkeypatch.setattr(InstallCertificateDialog, "exec", fake_install_dialog_exec)
     click(qapp, page.export_cert_button)
     assert captured_args and captured_args[0][2] == "凝胶智检系统签名证书.cer"
     cert = x509.load_der_x509_certificate(cert_dest.read_bytes())
@@ -585,3 +593,80 @@ def test_monitor_history_and_reports_keep_per_tube_review_and_signing_without_ru
     assert reports.sign_button.isEnabled()
     assert reports.status_text.text() == "可以签署：全部待复核已处理，实验已完成"
     _assert_no_fixed_rule_text(reports)
+
+
+def test_sign_dialog_shows_declaration_and_passes_comment(qapp: QApplication) -> None:
+    """签署报告弹窗展示电子签名声明，并将填写的注释传递给签署回调。"""
+    captured: list[tuple[str, str]] = []
+
+    def apply(password: str, comment: str) -> None:
+        captured.append((password, comment))
+
+    dialog = SignDialog(apply, subject="EXP-100", signer="Alex Chen")
+    assert "同等法律约束力" in dialog._declaration.text()
+    dialog.password.setText("Gel@1234")
+    dialog.comment_edit.setPlainText("复核无误，准予放行")
+    dialog.ok_button.click()
+    assert dialog.result() == int(SignDialog.DialogCode.Accepted)
+    assert captured == [("Gel@1234", "复核无误，准予放行")]
+    dialog.close()
+
+
+def test_install_signing_certificate_service_and_dialog(
+    qapp: QApplication,
+    fast_context: AppContext,
+) -> None:
+    """Windows 自动安装签名证书（首次安装/已安装/取消）与非 Windows 降级提示。"""
+    import subprocess
+    from collections.abc import Sequence
+
+    from gelinspect.services.reporting.report_service import CertificateInstallStatus
+    from gelinspect.ui.pages.report_dialogs import InstallCertificateDialog
+
+    session = fast_context.auth.login("analyst", DEMO_PASSWORDS["analyst"])
+    reports = fast_context.services().reports
+
+    # 1. 非 Windows 返回 UNSUPPORTED
+    mac_res = reports.install_signing_certificate(session, platform="darwin")
+    assert mac_res.status is CertificateInstallStatus.UNSUPPORTED
+
+    # 2. Windows 首次安装成功
+    calls: list[list[str]] = []
+
+    def run_install_ok(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(list(cmd))
+        if "-verifystore" in cmd:
+            return subprocess.CompletedProcess(list(cmd), 1, "", "not found")
+        return subprocess.CompletedProcess(list(cmd), 0, "ok", "")
+
+    ok_res = reports.install_signing_certificate(session, platform="win32", runner=run_install_ok)
+    assert ok_res.status is CertificateInstallStatus.INSTALLED
+    assert any("-addstore" in c and "Root" in c for c in calls)
+
+    # 3. Windows 已安装
+    def run_already(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(list(cmd), 0, "found", "")
+
+    already_res = reports.install_signing_certificate(session, platform="win32", runner=run_already)
+    assert already_res.status is CertificateInstallStatus.ALREADY_INSTALLED
+
+    # 4. Windows 用户取消
+    def run_cancel(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        if "-verifystore" in cmd:
+            return subprocess.CompletedProcess(list(cmd), 1, "", "not found")
+        return subprocess.CompletedProcess(list(cmd), 1223, "", "cancelled by user")
+
+    cancel_res = reports.install_signing_certificate(session, platform="win32", runner=run_cancel)
+    assert cancel_res.status is CertificateInstallStatus.CANCELLED
+
+    # 5. 对话框在 Windows 展示一键安装按钮与友好提示
+    dlg = InstallCertificateDialog(
+        lambda: ok_res,
+        lambda: True,
+        platform="win32",
+    )
+    assert not dlg.install_button.isHidden()
+    assert "安全确认" in dlg._tip_label.text()
+    dlg.install_button.click()
+    assert "成功安装" in dlg.status_label.text()
+    dlg.close()

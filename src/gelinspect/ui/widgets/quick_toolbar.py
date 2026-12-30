@@ -301,6 +301,7 @@ class QuickToolbar(QFrame):
             ("my_signature", "pencil"),
             ("change_password", "key-round"),
             ("lock", "lock"),
+            ("switch_user", "user"),
             ("logout", "log-out"),
         ):
             if action_id == "logout":
@@ -543,6 +544,11 @@ class QuickToolbar(QFrame):
         self._user_actions["my_signature"].setText(self.tr("我的电子签名"))
         self._user_actions["change_password"].setText(self.tr("修改密码"))
         self._user_actions["lock"].setText(self.tr("锁定屏幕"))
+        self._user_actions["switch_user"].setText(self.tr("切换用户"))
+        self._user_actions["switch_user"].setEnabled(not self._running_lock)
+        self._user_actions["switch_user"].setToolTip(
+            self.tr("实验运行中，不可退出或切换用户") if self._running_lock else ""
+        )
         self._user_actions["logout"].setText(self.tr("退出登录"))
         self._user_actions["logout"].setEnabled(not self._running_lock)
         self._user_actions["logout"].setToolTip(

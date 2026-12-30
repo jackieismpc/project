@@ -177,10 +177,12 @@ def test_new_experiment_clears_col_spike_and_gates_render_confirm(
     assert confirm_calls >= 1
 
 
-def test_reagent_card_manual_sensitivity_validation_preserves_expiry_error(
+def test_reagent_card_manual_sensitivity_validation_and_calendar_expiry(
     qapp: QApplication,
 ) -> None:
-    """M-18: 非法非数字灵敏度报错，且不覆盖已存在的效期错误。"""
+    """M-18: 非法非数字灵敏度报错；有效期使用日历控件选择，不再要求手输格式。"""
+    from datetime import date
+
     card = ReagentCard(ReagentKind.LAL_REAGENT)
     card.set_mode("manual")
     card.sensitivity_input.setText("not-a-number")
@@ -188,9 +190,10 @@ def test_reagent_card_manual_sensitivity_validation_preserves_expiry_error(
     assert isinstance(payload, ReagentInput)
     assert "标示灵敏度" in payload.validation_error
 
-    card.expiry_input.setText("bad-date")
+    card.expiry_input.set_value(date(2027, 6, 30))
     payload2 = card.input_payload()
-    assert "YYYY-MM-DD" in payload2.validation_error
+    assert payload2.expiry_date == date(2027, 6, 30)
+    assert "标示灵敏度" in payload2.validation_error
 
 
 def test_app_shell_deleted_focus_widget_does_not_crash(qapp: QApplication) -> None:

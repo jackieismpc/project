@@ -868,7 +868,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>YYYY-MM-DD（可留空）</source>
+        <source>点击选择有效期（可留空）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -929,10 +929,6 @@
     </message>
     <message>
         <source>请填写产品编码和批号</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>有效期格式应为 YYYY-MM-DD</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1869,6 +1865,61 @@
     </message>
 </context>
 <context>
+    <name>InstallCertificateDialog</name>
+    <message>
+        <source>证书已成功安装到本机受信任的根证书颁发机构。重新打开已签署的 PDF 报告即可显示“签名有效”（Adobe Reader 需在设置中勾选集成 Windows 证书存储区）。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>本机已安装当前签名证书，无需重复安装。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>已取消系统证书安装。如需稍后安装，可再次点击“一键安装证书”。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前操作系统暂不支持一键自动安装，请点击“另存为证书文件…”手动导入。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>签名证书文件已保存，可拷贝到其他电脑或阅读器中导入信任。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>安装签名证书</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>安装数字签名证书</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>安装本机签名证书到系统“受信任的根证书颁发机构”后，在 WPS、福昕等 PDF 阅读器中打开已签署报告即可显示绿色“签名有效”。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>提示：点击“一键安装证书”后，Windows 会弹出一次系统安全确认窗口，点击“是”即可完成安装（无需管理员权限）。如需在其他电脑查看报告，可点击“另存为证书文件…”拷贝导入。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>提示：当前系统需手动导入证书。请点击“另存为证书文件…”保存 .cer 证书，再导入系统钥匙串或 PDF 阅读器的可信证书列表中。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>另存为证书文件…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>一键安装证书</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Interpretation</name>
     <message>
         <source>阳性</source>
@@ -2005,10 +2056,6 @@
     </message>
     <message>
         <source>登录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>账号快捷填入</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3057,6 +3104,13 @@
     </message>
 </context>
 <context>
+    <name>OptionalDateEdit</name>
+    <message>
+        <source>清除日期</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Pager</name>
     <message>
         <source>共 {total} 条 · 第 {page}/{pages} 页</source>
@@ -3319,6 +3373,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>切换用户</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>退出登录</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3382,7 +3440,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>格式：YYYY-MM-DD（可由备案记录补全）</source>
+        <source>点击选择有效期（可留空，由备案记录补全）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4068,15 +4126,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。</source>
+        <source>安装签名证书…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>签署和导出</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>导出签名证书…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4113,6 +4167,10 @@
     </message>
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>点击下方“安装签名证书…”可一键安装到本机（Windows），或另存为证书文件在其他电脑导入。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4643,6 +4701,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>石墨灰</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>我的电子签名</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4656,10 +4718,6 @@
     </message>
     <message>
         <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>模拟模式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5027,7 +5085,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>电子签名声明：本人确认本次电子签名与手写纸质签名具有同等法律约束力；共享、冒用或伪造电子签名将承担相应责任。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>登录密码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>签署注释（选填）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>可填写复核说明或签署备注（选填）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5243,6 +5313,41 @@
     <name>StepIndicator</name>
     <message>
         <source>步骤 {no} / {total}：{name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SwitchUserDialog</name>
+    <message>
+        <source>请输入用户名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>请输入密码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>切换用户</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>当前用户：{user}。输入目标账号的用户名和密码即可快速切换。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>用户名</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>密码</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>切换登录</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6217,17 +6322,6 @@
     </message>
     <message>
         <source>（待复核）</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>_AccountRow</name>
-    <message>
-        <source>点击填入账号和密码</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>账号 {user}，{role}</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

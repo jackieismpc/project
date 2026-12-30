@@ -151,7 +151,7 @@ def test_other_alerts_database_busy_and_algorithm_failure_and_video_events(
 ) -> None:
     monitor = start_sensitivity(qapp, live_window)
     bridge = live_window.bridge
-    post_from_thread(
+    post_from_thread(  # 数据库短暂占用属于后台自动重试，仅记日志不弹横幅
         bridge.handle_event,
         alert(monitor, AlertCode.STORAGE_BUSY, AlertLevel.WARNING, "数据库被其他操作占用"),
     )
@@ -160,27 +160,40 @@ def test_other_alerts_database_busy_and_algorithm_failure_and_video_events(
         alert(monitor, AlertCode.ANALYSIS_FAILED, AlertLevel.ERROR, "Row02 分析失败"),
     )
     stamp = datetime.now(UTC)
-    post_from_thread(
+    post_from_thread(  # 跳帧/卡帧/帧率低属于用户无法干预的事件，仅记日志不弹横幅
         bridge.handle_video_event,
         VideoEvent(VideoEventCode.FROZEN_FRAME, VideoEventLevel.ERROR, "画面卡住", stamp, 0.0),
     )
-    post_from_thread(  # 帧率偏低只统计，不弹横幅
+    post_from_thread(
+        bridge.handle_video_event,
+        VideoEvent(
+            VideoEventCode.RECORDING_DROPPED, VideoEventLevel.WARNING, "录制丢帧", stamp, 0.0
+        ),
+    )
+    post_from_thread(
         bridge.handle_video_event,
         VideoEvent(VideoEventCode.LOW_FPS, VideoEventLevel.WARNING, "帧率低", stamp, 0.0),
     )
-    assert wait_for(qapp, lambda: len(monitor.alerts.active_keys()) >= 3)
-    keys = monitor.alerts.active_keys()
-    assert {"engine:storage_busy", "engine:analysis_failed", "video:frozen_frame"} <= set(keys)
+    post_from_thread(  # 黑屏属于需要检查光源/相机的可行动异常，继续展示横幅
+        bridge.handle_video_event,
+        VideoEvent(VideoEventCode.BLACK_FRAME, VideoEventLevel.ERROR, "画面过暗", stamp, 0.0),
+    )
+    assert wait_for(qapp, lambda: len(monitor.alerts.active_keys()) >= 2)
+    keys = set(monitor.alerts.active_keys())
+    assert {"engine:analysis_failed", "video:black_frame"} <= keys
+    assert "engine:storage_busy" not in keys
+    assert "video:frozen_frame" not in keys
+    assert "video:recording_dropped" not in keys
     assert "video:low_fps" not in keys
     assert monitor.alerts.text_of("engine:analysis_failed") == "检测未能完成，该排请进行人工复核"
     # 状况恢复（active=False）撤销横幅；同键只保留最新一条
     post_from_thread(
         bridge.handle_video_event,
         VideoEvent(
-            VideoEventCode.FROZEN_FRAME, VideoEventLevel.ERROR, "恢复", stamp, 0.0, active=False
+            VideoEventCode.BLACK_FRAME, VideoEventLevel.ERROR, "恢复", stamp, 0.0, active=False
         ),
     )
-    assert wait_for(qapp, lambda: "video:frozen_frame" not in monitor.alerts.active_keys())
+    assert wait_for(qapp, lambda: "video:black_frame" not in monitor.alerts.active_keys())
     # 别的试验的告警不显示在这个页面上
     other = EngineAlert("OTHER", stamp, AlertLevel.ERROR, AlertCode.DEVICE_FAULT, "设备故障")
     post_from_thread(bridge.handle_event, other)
@@ -220,17 +233,18 @@ def test_video_quality_recovery_clears_only_its_banner_and_keeps_audit(
         ).items
         return any(message in record.event.detail for record in records)
 
+    # 卡帧不在界面打扰操作员，但仍完整写审计；黑屏展示横幅且写审计
     publish(VideoEventCode.FROZEN_FRAME, "测试卡帧出现")
     publish(VideoEventCode.BLACK_FRAME, "测试黑屏出现")
-    assert wait_for(qapp, lambda: has(monitor, "video:frozen_frame"))
     assert wait_for(qapp, lambda: has(monitor, "video:black_frame"))
+    assert wait_for(qapp, lambda: audited("测试卡帧出现"))
     assert wait_for(qapp, lambda: audited("测试黑屏出现"))
+    assert not has(monitor, "video:frozen_frame")
     assert "engine:video_quality" not in monitor.alerts.active_keys()
 
     publish(VideoEventCode.FROZEN_FRAME, "测试卡帧已恢复", active=False)
     assert wait_for(qapp, lambda: audited("测试卡帧已恢复"))
     settle(qapp, 8)
-    assert not has(monitor, "video:frozen_frame")
     assert has(monitor, "video:black_frame")
     assert "engine:video_quality" not in monitor.alerts.active_keys()
 

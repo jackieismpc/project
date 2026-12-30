@@ -21,10 +21,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gelinspect.interfaces.bootstrap import DemoAccount
 from gelinspect.interfaces.storage import StorageBusyError
-from gelinspect.services.auth import AuthError
-from gelinspect.ui.labels import describe_auth_error, describe_storage_busy, role_label
+from gelinspect.services.auth import AuthError, Session
+from gelinspect.ui.labels import describe_auth_error, describe_storage_busy
 from gelinspect.ui.theme.tokens import current_tokens
 from gelinspect.ui.widgets.button import Button, ButtonVariant
 from gelinspect.ui.widgets.card import Card
@@ -198,53 +197,6 @@ class _AuthFrame(QWidget):
         super().changeEvent(event)
 
 
-class _AccountRow(QPushButton):
-    """账号快捷填入行，点击把账号和密码填入登录框。"""
-
-    def __init__(self, account: DemoAccount, parent: QWidget | None = None) -> None:
-        """创建一行。
-
-        Args:
-            account: 账号信息。
-            parent: 父控件。
-        """
-        super().__init__(parent)
-        self.account = account
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 0, 12, 0)
-        layout.setSpacing(12)
-        self.name = Label(account.username, "body", mono=True)
-        self.password = Label(account.password, "meta", mono=True)
-        self.role = Label("", "meta")
-        for label in (self.name, self.password, self.role):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        layout.addWidget(self.name)
-        layout.addWidget(self.password, 1)
-        layout.addWidget(self.role)
-        self.retranslate()
-
-    def retranslate(self) -> None:
-        """刷新角色名和提示。"""
-        role = role_label(self.account.role)
-        self.role.setText(role)
-        self.setToolTip(self.tr("点击填入账号和密码"))
-        self.setAccessibleName(
-            self.tr("账号 {user}，{role}").format(user=self.account.username, role=role)
-        )
-
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
-        """语言切换时刷新文字。
-
-        Args:
-            event: 事件。
-        """
-        if event.type() == QEvent.Type.LanguageChange:
-            self.retranslate()
-        super().changeEvent(event)
-
-
 class LoginPage(_AuthFrame):
     """登录页，也用作锁屏页。
 
@@ -267,8 +219,6 @@ class LoginPage(_AuthFrame):
         self._locked_user_label = ""
         self._error_factory: ErrorFactory | None = None
         self._lockouts: dict[str, int] = {}
-        self._account_rows: list[_AccountRow] = []
-        self._account_card: Card | None = None
 
         self._user_label = Label("", "lab")
         self.username = _field()
@@ -327,8 +277,6 @@ class LoginPage(_AuthFrame):
         self.username.setVisible(not locked)
         self._user_label.setVisible(not locked)
         self.logout_button.setVisible(locked)
-        if self._account_card is not None:
-            self._account_card.setVisible(not locked and bool(self._account_rows))
         self.reset()
         self.retranslate()
         self.focus_input()
@@ -352,34 +300,6 @@ class LoginPage(_AuthFrame):
             self.password.setFocus()
         else:
             self.username.setFocus()
-
-    def set_accounts(self, accounts: Sequence[DemoAccount]) -> None:
-        """显示可用账号快捷填入行。
-
-        Args:
-            accounts: 可用账号。
-        """
-        if self._account_card is not None:
-            self.extras.removeWidget(self._account_card)
-            self._account_card.deleteLater()
-            self._account_card = None
-        self._account_rows = []
-        if not accounts:
-            return
-        card = Card(role="tile")
-        card.setFixedWidth(CARD_WIDTH)
-        self._account_title = Label("", "lab")
-        card.body.addWidget(self._account_title)
-        card.body.setSpacing(6)
-        for account in accounts:
-            row = _AccountRow(account)
-            row.clicked.connect(lambda _=False, a=account: self._fill(a))
-            card.body.addWidget(row)
-            self._account_rows.append(row)
-        self.extras.addWidget(card)
-        self._account_card = card
-        card.setVisible(self._mode is LoginMode.LOGIN)
-        self.retranslate()
 
     def show_error(self, factory: ErrorFactory | str) -> None:
         """显示错误；传入工厂函数时，语言切换后会重新生成文字。
@@ -410,7 +330,7 @@ class LoginPage(_AuthFrame):
     def start_lockout(self, seconds: int, *, username: str | None = None) -> None:
         """针对指定账号（默认当前用户名）在锁定期间禁用密码与提交并显示倒计时。
 
-        登录模式下用户名输入框与账号快捷填入保持可用，允许直接切换其他账号登录。
+        登录模式下用户名输入框保持可用，允许直接切换其他账号登录。
 
         Args:
             seconds: 锁定秒数。
@@ -471,14 +391,6 @@ class LoginPage(_AuthFrame):
             self._render_error()
         else:
             self.clear_error()
-
-    def _fill(self, account: DemoAccount) -> None:
-        self.username.setText(account.username)
-        if self._current_lock_remaining() > 0:
-            self.password.clear()
-            return
-        self.password.setText(account.password)
-        self.submit_button.setFocus()
 
     def _submit(self) -> None:
         if self._current_lock_remaining() > 0:
@@ -549,8 +461,6 @@ class LoginPage(_AuthFrame):
             self.password.setPlaceholderText("")
         self.submit_button.setAccessibleName(self.submit_button.text())
         self.logout_button.setAccessibleName(self.logout_button.text())
-        if self._account_card is not None:
-            self._account_title.setText(self.tr("账号快捷填入"))
         self._render_error()
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
@@ -784,4 +694,137 @@ class ChangePasswordDialog(QDialog):
             self.retranslate()
 
 
-__all__ = ["ChangePasswordDialog", "LoginMode", "LoginPage", "SetupPage"]
+class SwitchUserDialog(QDialog):
+    """切换用户对话框：输入用户名和密码快速切换登录，失败或取消保留当前用户。"""
+
+    def __init__(
+        self,
+        authenticate: Callable[[str, str], Session],
+        *,
+        current_user: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        """创建切换用户对话框。
+
+        Args:
+            authenticate: 执行登录校验的函数 ``(用户名, 密码) -> Session``，
+                失败时抛 :class:`AuthError`。
+            current_user: 当前登录用户的显示名。
+            parent: 父窗口。
+        """
+        super().__init__(parent)
+        self._authenticate = authenticate
+        self._current_user = current_user
+        self._error_factory: ErrorFactory | None = None
+        self.new_session: Session | None = None
+        self.setProperty("role", "dialog")
+        self.setModal(True)
+        self.setMinimumWidth(420)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(6)
+        self._title = Label("", "h2")
+        self._intro = Label("", "body")
+        self._intro.setWordWrap(True)
+        layout.addWidget(self._title)
+        layout.addWidget(self._intro)
+        self._user_label = Label("", "lab")
+        self.username = _field()
+        self.username.setAccessibleName("username")
+        self._password_label = Label("", "lab")
+        self.password = _field(True)
+        for label, edit in (
+            (self._user_label, self.username),
+            (self._password_label, self.password),
+        ):
+            label.setContentsMargins(0, 6, 0, 0)
+            layout.addWidget(label)
+            layout.addWidget(edit)
+        self.error_label = Label("", "danger")
+        self.error_label.setWordWrap(True)
+        self.error_label.setVisible(False)
+        layout.addWidget(self.error_label)
+        layout.addSpacing(8)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.cancel_button = Button("", ButtonVariant.SECONDARY)
+        self.ok_button = Button("", ButtonVariant.PRIMARY)
+        for button in (self.cancel_button, self.ok_button):
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+        self.cancel_button.setAutoDefault(False)
+        self.ok_button.setDefault(True)
+        self.cancel_button.clicked.connect(self.reject)
+        self.ok_button.clicked.connect(self._submit)
+        self.username.returnPressed.connect(self.password.setFocus)
+        self.password.returnPressed.connect(self._submit)
+        self.retranslate()
+        self.username.setFocus()
+
+    def _submit(self) -> None:
+        username = self.username.text().strip()
+        if not username:
+            self._show(lambda: self.tr("请输入用户名"))
+            self.username.setFocus()
+            return
+        password = self.password.text()
+        if not password:
+            self._show(lambda: self.tr("请输入密码"))
+            self.password.setFocus()
+            return
+        self.ok_button.setEnabled(False)
+        accepted = False
+        try:
+            self.new_session = self._authenticate(username, password)
+            accepted = True
+        except AuthError as error:
+            self.password.clear()
+            self._show(partial(describe_auth_error, error))
+            self.password.setFocus()
+            return
+        except StorageBusyError:
+            self.password.clear()
+            self._show(describe_storage_busy)
+            return
+        finally:
+            if not accepted:
+                self.ok_button.setEnabled(True)
+        self.password.clear()
+        self.accept()
+
+    def _show(self, factory: ErrorFactory) -> None:
+        self._error_factory = factory
+        self.error_label.setText(factory())
+        self.error_label.setVisible(True)
+
+    def retranslate(self) -> None:
+        """按当前语言刷新全部文字。"""
+        self.setWindowTitle(self.tr("切换用户"))
+        self._title.setText(self.tr("切换用户"))
+        self._intro.setText(
+            self.tr("当前用户：{user}。输入目标账号的用户名和密码即可快速切换。").format(
+                user=self._current_user
+            )
+        )
+        self._user_label.setText(self.tr("用户名"))
+        self._password_label.setText(self.tr("密码"))
+        self.cancel_button.setText(self.tr("取消"))
+        self.ok_button.setText(self.tr("切换登录"))
+        for button in (self.cancel_button, self.ok_button):
+            button.setAccessibleName(button.text())
+        if self._error_factory is not None:
+            self.error_label.setText(self._error_factory())
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        """语言切换时刷新文字。
+
+        Args:
+            event: 事件。
+        """
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate()
+
+
+__all__ = ["ChangePasswordDialog", "LoginMode", "LoginPage", "SetupPage", "SwitchUserDialog"]

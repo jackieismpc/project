@@ -56,7 +56,6 @@ from gelinspect.infrastructure.security.integrity import (  # noqa: E402
     build_manifest,
     verify_manifest,
 )
-from gelinspect.services.config import DEFAULT_CONFIG  # noqa: E402
 
 NOFOLLOW = (
     "pytest",
@@ -332,6 +331,9 @@ def nuitka_command(work: Path, jobs: int, report: Path) -> list[str]:
         f"--macos-app-version={__version__}",
         "--macos-signed-app-name=com.gelinspect.app",
     ]
+    app_icon = ROOT / "src" / "gelinspect" / "ui" / "assets" / "gelinspect.ico"
+    if sys.platform == "win32" and app_icon.is_file():
+        command.append(f"--windows-icon-from-ico={app_icon}")
     nofollow = list(NOFOLLOW)
     command.append("--include-package=simulation")
     command.append("--nofollow-import-to=" + ",".join(nofollow))
@@ -494,7 +496,7 @@ def install_demo_data(source: Path, target: Path) -> None:
 
 
 def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None) -> None:
-    """复制发布资源，并可把可移植演示数据库与媒体放进默认 data/ 目录。"""
+    """复制正式发布资源与生产运行配置。"""
     # Alembic 运行时按文件加载 env.py 和 versions/*.py，只编译进主程序不够。
     copy_tree(
         MIGRATIONS,
@@ -508,46 +510,31 @@ def install_data(app_dir: Path, staging: Path, demo_data_dir: Path | None = None
     # Windows portable builds use app_dir/data as their default runtime data directory.
     data_dir = app_dir / RUNTIME_DATA_DIRECTORY
     data_dir.mkdir(exist_ok=True)
-    if demo_data_dir is None:
-        (data_dir / ".keep").touch()
-    else:
-        (data_dir / ".keep").unlink(missing_ok=True)
-        install_demo_data(demo_data_dir, data_dir)
-    config = {key: value for key, value in DEFAULT_CONFIG.items() if key != "data_dir"}
-    if isinstance(config.get("analysis"), dict):
-        config["analysis"] = {
-            **config["analysis"],
-            "config_path": "simulation/analyzer.simulation.yaml",
-        }
-    if sys.platform == "win32":
-        # Resolve the default from the executable bundle location at runtime so
-        # a portable folder can be moved without retaining the build machine path.
-        config["data_dir"] = RUNTIME_DATA_DIRECTORY
-    config["security"] = {"key_protection": "file", "integrity_check": True}
-    import yaml
+    (data_dir / ".keep").touch()
 
-    text = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
-    (config_dir / "gelinspect.yaml").write_text(text, encoding="utf-8")
-    (config_dir / "config.example.yaml").write_text(text, encoding="utf-8")
-    simulation_dir = app_dir / "simulation"
-    simulation_dir.mkdir(exist_ok=True)
-    shutil.copy2(ROOT / "simulation" / "analyzer.example.yaml", simulation_dir)
-    shutil.copy2(ROOT / "simulation" / "analyzer.simulation.yaml", simulation_dir)
+    import yaml
 
     analyzer_onnx_src = PACKAGING / "config" / "analyzer.yolo_onnx.yaml"
     if analyzer_onnx_src.is_file():
         shutil.copy2(analyzer_onnx_src, config_dir / "analyzer.yolo_onnx.yaml")
+
     prod_src = PACKAGING / "config" / "production.yaml"
-    if prod_src.is_file():
-        prod_raw = yaml.safe_load(prod_src.read_text(encoding="utf-8"))
-        if isinstance(prod_raw, dict):
-            prod_cfg = {k: v for k, v in prod_raw.items() if k != "data_dir"}
-            analysis_sec = prod_cfg.get("analysis")
-            if isinstance(analysis_sec, dict):
-                analysis_sec["config_path"] = "config/analyzer.yolo_onnx.yaml"
-            prod_cfg["security"] = {"key_protection": "file", "integrity_check": True}
-            prod_text = yaml.safe_dump(prod_cfg, allow_unicode=True, sort_keys=False)
-            (config_dir / "production.yaml").write_text(prod_text, encoding="utf-8")
+    prod_raw = yaml.safe_load(prod_src.read_text(encoding="utf-8"))
+    if not isinstance(prod_raw, dict):
+        raise SystemExit(f"正式运行配置无效：{prod_src}")
+    prod_cfg = {k: v for k, v in prod_raw.items() if k != "data_dir"}
+    analysis_sec = prod_cfg.get("analysis")
+    if isinstance(analysis_sec, dict):
+        analysis_sec["config_path"] = "config/analyzer.yolo_onnx.yaml"
+    if sys.platform == "win32":
+        # Resolve the default from the executable bundle location at runtime so
+        # a portable folder can be moved without retaining the build machine path.
+        prod_cfg["data_dir"] = RUNTIME_DATA_DIRECTORY
+    prod_cfg["security"] = {"key_protection": "file", "integrity_check": True}
+    prod_text = yaml.safe_dump(prod_cfg, allow_unicode=True, sort_keys=False)
+    (config_dir / "gelinspect.yaml").write_text(prod_text, encoding="utf-8")
+    (config_dir / "production.yaml").write_text(prod_text, encoding="utf-8")
+    (config_dir / "config.example.yaml").write_text(prod_text, encoding="utf-8")
 
     ckpt_src = ROOT / "ckpt"
     if ckpt_src.is_dir():
@@ -571,12 +558,12 @@ def install_camera_sdk(app_dir: Path) -> None:
 
 
 def check_backend_included(app_dir: Path, report: Path) -> None:
-    """确认单一发布包内包含固定替代后端。"""
+    """确认发布包内包含生产配置与所需后端模块。"""
     text = report.read_text(encoding="utf-8")
     if not ('name="simulation' in text or "name='simulation" in text):
-        raise SystemExit("编译报告里没有固定替代后端模块")
-    if not (app_dir / "simulation").exists():
-        raise SystemExit("发布包缺少固定替代后端资源")
+        raise SystemExit("编译报告里缺少底层占位适配模块")
+    if not (app_dir / "config" / "gelinspect.yaml").is_file():
+        raise SystemExit("发布包缺少默认生产配置文件")
 
 
 # ---------------------------------------------------------------------- 签名与打包

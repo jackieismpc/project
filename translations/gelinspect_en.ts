@@ -868,8 +868,8 @@
         <translation>e.g. LAL2606A</translation>
     </message>
     <message>
-        <source>YYYY-MM-DD（可留空）</source>
-        <translation>YYYY-MM-DD (optional)</translation>
+        <source>点击选择有效期（可留空）</source>
+        <translation>Click to select expiry date (optional)</translation>
     </message>
     <message>
         <source>仅鲎试剂填写，如 0.25</source>
@@ -930,10 +930,6 @@
     <message>
         <source>请填写产品编码和批号</source>
         <translation>Please enter both product code and lot number</translation>
-    </message>
-    <message>
-        <source>有效期格式应为 YYYY-MM-DD</source>
-        <translation>Expiry date must be in YYYY-MM-DD format</translation>
     </message>
     <message>
         <source>标示灵敏度必须是大于 0 的数字</source>
@@ -1869,6 +1865,61 @@
     </message>
 </context>
 <context>
+    <name>InstallCertificateDialog</name>
+    <message>
+        <source>证书已成功安装到本机受信任的根证书颁发机构。重新打开已签署的 PDF 报告即可显示“签名有效”（Adobe Reader 需在设置中勾选集成 Windows 证书存储区）。</source>
+        <translation>Certificate installed to your Trusted Root Certification Authorities store. Reopen signed PDF reports to see a valid signature (for Adobe Reader, enable Windows certificate store integration in Preferences).</translation>
+    </message>
+    <message>
+        <source>本机已安装当前签名证书，无需重复安装。</source>
+        <translation>This signing certificate is already installed on this computer.</translation>
+    </message>
+    <message>
+        <source>已取消系统证书安装。如需稍后安装，可再次点击“一键安装证书”。</source>
+        <translation>Certificate installation was cancelled. You can click &quot;Install certificate&quot; again anytime.</translation>
+    </message>
+    <message>
+        <source>当前操作系统暂不支持一键自动安装，请点击“另存为证书文件…”手动导入。</source>
+        <translation>Automatic installation is not supported on this OS. Click &quot;Save certificate file…&quot; to import it manually.</translation>
+    </message>
+    <message>
+        <source>签名证书文件已保存，可拷贝到其他电脑或阅读器中导入信任。</source>
+        <translation>Certificate file saved. Copy it to another computer or PDF reader to import and trust.</translation>
+    </message>
+    <message>
+        <source>安装签名证书</source>
+        <translation>Install signing certificate</translation>
+    </message>
+    <message>
+        <source>安装数字签名证书</source>
+        <translation>Install digital signing certificate</translation>
+    </message>
+    <message>
+        <source>安装本机签名证书到系统“受信任的根证书颁发机构”后，在 WPS、福昕等 PDF 阅读器中打开已签署报告即可显示绿色“签名有效”。</source>
+        <translation>Install this machine signing certificate to your Trusted Root Certification Authorities store so WPS, Foxit, and other PDF readers show signed reports as valid.</translation>
+    </message>
+    <message>
+        <source>提示：点击“一键安装证书”后，Windows 会弹出一次系统安全确认窗口，点击“是”即可完成安装（无需管理员权限）。如需在其他电脑查看报告，可点击“另存为证书文件…”拷贝导入。</source>
+        <translation>Tip: Clicking &quot;Install certificate&quot; will trigger a Windows security confirmation prompt—click &quot;Yes&quot; to finish (no administrator privileges required). To verify reports on another PC, use &quot;Save certificate file…&quot;.</translation>
+    </message>
+    <message>
+        <source>提示：当前系统需手动导入证书。请点击“另存为证书文件…”保存 .cer 证书，再导入系统钥匙串或 PDF 阅读器的可信证书列表中。</source>
+        <translation>Tip: On this system, click &quot;Save certificate file…&quot; to export the .cer file and import it into your system keychain or PDF reader trusted certificates.</translation>
+    </message>
+    <message>
+        <source>另存为证书文件…</source>
+        <translation>Save certificate file…</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>一键安装证书</source>
+        <translation>Install certificate</translation>
+    </message>
+</context>
+<context>
     <name>Interpretation</name>
     <message>
         <source>阳性</source>
@@ -2006,10 +2057,6 @@
     <message>
         <source>登录</source>
         <translation>Sign in</translation>
-    </message>
-    <message>
-        <source>账号快捷填入</source>
-        <translation>Quick account sign-in</translation>
     </message>
 </context>
 <context>
@@ -3057,6 +3104,13 @@
     </message>
 </context>
 <context>
+    <name>OptionalDateEdit</name>
+    <message>
+        <source>清除日期</source>
+        <translation>Clear date</translation>
+    </message>
+</context>
+<context>
     <name>Pager</name>
     <message>
         <source>共 {total} 条 · 第 {page}/{pages} 页</source>
@@ -3319,6 +3373,10 @@
         <translation>Lock screen</translation>
     </message>
     <message>
+        <source>切换用户</source>
+        <translation>Switch user</translation>
+    </message>
+    <message>
         <source>退出登录</source>
         <translation>Sign out</translation>
     </message>
@@ -3382,8 +3440,8 @@
         <translation>Expiry Date</translation>
     </message>
     <message>
-        <source>格式：YYYY-MM-DD（可由备案记录补全）</source>
-        <translation>Format: YYYY-MM-DD (optional if registered)</translation>
+        <source>点击选择有效期（可留空，由备案记录补全）</source>
+        <translation>Click to select expiry date (optional; auto-filled from registry)</translation>
     </message>
     <message>
         <source>标示灵敏度 λ</source>
@@ -4068,16 +4126,12 @@
         <translation>External readers such as WPS require importing the signing certificate once to display a green valid signature; you can also verify directly inside this software.</translation>
     </message>
     <message>
-        <source>点击下方“导出签名证书…”保存证书，在阅读器的可信证书中导入即可。</source>
-        <translation>Click &quot;Export Signing Certificate…&quot; below to save the certificate and import it into your PDF reader&apos;s trusted certificates.</translation>
+        <source>安装签名证书…</source>
+        <translation>Install signing certificate…</translation>
     </message>
     <message>
         <source>签署和导出</source>
         <translation>Sign and export</translation>
-    </message>
-    <message>
-        <source>导出签名证书…</source>
-        <translation>Export Signing Certificate…</translation>
     </message>
     <message>
         <source>查看实验数据</source>
@@ -4114,6 +4168,10 @@
     <message>
         <source>实验完成并复核后，在这里预览、打印和签署报告。可以先到历史记录里查看已有的实验。</source>
         <translation>After an experiment is completed and reviewed, preview, print and sign its report here. You can look at existing experiments in History first.</translation>
+    </message>
+    <message>
+        <source>点击下方“安装签名证书…”可一键安装到本机（Windows），或另存为证书文件在其他电脑导入。</source>
+        <translation>Click &quot;Install signing certificate…&quot; below to install on this Windows PC, or save the certificate file for other computers.</translation>
     </message>
     <message>
         <source>配置我的电子签名…</source>
@@ -4643,6 +4701,10 @@
         <translation>Personal appearance</translation>
     </message>
     <message>
+        <source>石墨灰</source>
+        <translation>Graphite gray</translation>
+    </message>
+    <message>
         <source>我的电子签名</source>
         <translation>My Electronic Signature</translation>
     </message>
@@ -4657,10 +4719,6 @@
     <message>
         <source>填 0 关闭自动锁屏，默认 15 分钟。</source>
         <translation>Enter 0 to disable auto-lock (default 15 min).</translation>
-    </message>
-    <message>
-        <source>模拟模式</source>
-        <translation>Simulation mode</translation>
     </message>
     <message>
         <source>点击“保存设置”后校验并保存；重启后生效。</source>
@@ -5027,8 +5085,20 @@
         <translation>{signer} is about to sign {subject}. Enter your login password again to confirm your identity.</translation>
     </message>
     <message>
+        <source>电子签名声明：本人确认本次电子签名与手写纸质签名具有同等法律约束力；共享、冒用或伪造电子签名将承担相应责任。</source>
+        <translation>Electronic signature declaration: I acknowledge that this electronic signature carries the same legal force as a handwritten signature, and that sharing, misusing, or falsifying electronic signatures is prohibited.</translation>
+    </message>
+    <message>
         <source>登录密码</source>
         <translation>Login password</translation>
+    </message>
+    <message>
+        <source>签署注释（选填）</source>
+        <translation>Signing note (optional)</translation>
+    </message>
+    <message>
+        <source>可填写复核说明或签署备注（选填）</source>
+        <translation>Optional review or signing remarks</translation>
     </message>
     <message>
         <source>签署后试验的结果和复核将被锁定，生成带数字签名的 PDF；如需修改需验证密码取消签署。</source>
@@ -5248,6 +5318,41 @@ Please switch to the existing window to avoid concurrent database read/write con
     <message>
         <source>步骤 {no} / {total}：{name}</source>
         <translation>Step {no} of {total}: {name}</translation>
+    </message>
+</context>
+<context>
+    <name>SwitchUserDialog</name>
+    <message>
+        <source>请输入用户名</source>
+        <translation>Please enter username</translation>
+    </message>
+    <message>
+        <source>请输入密码</source>
+        <translation>Please enter password</translation>
+    </message>
+    <message>
+        <source>切换用户</source>
+        <translation>Switch user</translation>
+    </message>
+    <message>
+        <source>当前用户：{user}。输入目标账号的用户名和密码即可快速切换。</source>
+        <translation>Current user: {user}. Enter another account username and password to switch.</translation>
+    </message>
+    <message>
+        <source>用户名</source>
+        <translation>Username</translation>
+    </message>
+    <message>
+        <source>密码</source>
+        <translation>Password</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>切换登录</source>
+        <translation>Switch &amp; sign in</translation>
     </message>
 </context>
 <context>
@@ -6222,17 +6327,6 @@ Please switch to the existing window to avoid concurrent database read/write con
     <message>
         <source>（待复核）</source>
         <translation> (Pending review)</translation>
-    </message>
-</context>
-<context>
-    <name>_AccountRow</name>
-    <message>
-        <source>点击填入账号和密码</source>
-        <translation>Click to fill in the account and password</translation>
-    </message>
-    <message>
-        <source>账号 {user}，{role}</source>
-        <translation>Account {user}, {role}</translation>
     </message>
 </context>
 <context>

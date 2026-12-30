@@ -34,21 +34,17 @@ def audit_details(context: AppContext, action: AuditAction, actor: str) -> list[
     return [r.event.detail for r in sorted(page.items, key=lambda r: r.seq)]
 
 
-def test_starts_on_the_login_page_with_demo_accounts(window: MainWindow) -> None:
+def test_starts_on_the_login_page_without_quick_fill_accounts(window: MainWindow) -> None:
     assert screen_of(window) is Screen.LOGIN
     assert window.session is None
-    assert [r.account.username for r in window.login_page._account_rows] == [
-        "admin",
-        "experimenter",
-        "analyst",
-    ]
+    assert not hasattr(window.login_page, "_account_rows")
     assert window.shell.toolbar.button("templates").isEnabled() is False
 
 
-def test_account_and_reagent_helpers_are_available_by_default(
+def test_login_page_has_no_demo_quick_fill_and_no_seeded_demo_consumables(
     qapp: QApplication, app_context: AppContext, language: LanguageManager
 ) -> None:
-    """账号快捷填入和试剂示例在统一启动入口默认可用。"""
+    """正式版本登录页不提供账号快捷填入，也不预置演示耗材。"""
     from gelinspect.ui.pages.new_experiment import NewExperimentPage
 
     win = MainWindow(
@@ -60,22 +56,15 @@ def test_account_and_reagent_helpers_are_available_by_default(
     )
     win.show()
     try:
-        assert app_context.services().demo_accounts
-        assert len(win.login_page._account_rows) == 3
+        assert not hasattr(win.login_page, "set_accounts")
         sign_in(qapp, win, "experimenter")
         win.navigate("new")
         settle(qapp)
         wizard = win.page("new")
         assert isinstance(wizard, NewExperimentPage)
-        assert all(card._consumables for card in wizard.reagent_cards.values())
+        assert all(not card._consumables for card in wizard.reagent_cards.values())
     finally:
         win.close()
-
-
-def test_account_quick_fill_fills_the_form(window: MainWindow) -> None:
-    window.login_page._account_rows[1].click()
-    assert window.login_page.username.text() == "experimenter"
-    assert window.login_page.password.text() == DEMO_PASSWORDS["experimenter"]
 
 
 def test_successful_login_shows_dashboard_and_user(
@@ -554,7 +543,7 @@ def test_setup_page_when_the_config_has_no_bootstrap_hook(
         assert context.database.users.list_all() == []
         assert context.demo_accounts == ()
         assert screen_of(win) is Screen.SETUP
-        assert len(win.login_page._account_rows) == 0
+        assert not hasattr(win.login_page, "_account_rows")
         page = win.setup_page
         page.username.setText("root")
         page.password.setText("long-enough1")
@@ -659,3 +648,48 @@ def test_running_experiment_blocks_logout_and_settings_and_pins_return_button(
 
     app_context.engine.stop(session.user)
     app_context.engine.wait(30.0)
+
+
+def test_switch_user_dialog_success_failure_and_cancel(
+    qapp: QApplication,
+    window: MainWindow,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """切换用户：成功时切到新账号；失败保持弹窗且不改变当前用户；取消保留当前用户。"""
+    from PySide6.QtWidgets import QDialog
+
+    from gelinspect.ui.pages.auth_pages import SwitchUserDialog
+
+    sign_in(qapp, window, "experimenter")
+    assert window.session is not None
+    assert window.session.user.username == "experimenter"
+    assert "switch_user" in window.shell.toolbar._user_actions
+
+    # 1. 输入错误密码后取消：保持当前用户不变
+    seen_errors: list[str] = []
+
+    def exec_fail_then_cancel(self: SwitchUserDialog) -> int:
+        self.username.setText("admin")
+        self.password.setText("wrong-pass")
+        self.ok_button.click()
+        seen_errors.append(self.error_label.text())
+        assert self.result() != int(QDialog.DialogCode.Accepted)
+        self.cancel_button.click()
+        return int(self.result())
+
+    monkeypatch.setattr(SwitchUserDialog, "exec", exec_fail_then_cancel)
+    assert window.switch_user() is False
+    assert seen_errors and "用户名或密码错误" in seen_errors[0]
+    assert window.session is not None and window.session.user.username == "experimenter"
+
+    # 2. 输入正确用户名和密码：快速切换到新用户
+    def exec_switch_admin(self: SwitchUserDialog) -> int:
+        self.username.setText("admin")
+        self.password.setText(DEMO_PASSWORDS["admin"])
+        self.ok_button.click()
+        return int(self.result())
+
+    monkeypatch.setattr(SwitchUserDialog, "exec", exec_switch_admin)
+    assert window.switch_user() is True
+    assert window.session is not None and window.session.user.username == "admin"
+    assert "Alex Chen" in window.shell.toolbar._user.text()

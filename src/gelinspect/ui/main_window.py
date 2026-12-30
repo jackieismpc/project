@@ -39,7 +39,13 @@ from gelinspect.ui.idle import IdleWatcher
 from gelinspect.ui.labels import describe_alert, role_label
 from gelinspect.ui.pages.about import AboutPage
 from gelinspect.ui.pages.audit_page import AuditPage
-from gelinspect.ui.pages.auth_pages import ChangePasswordDialog, LoginMode, LoginPage, SetupPage
+from gelinspect.ui.pages.auth_pages import (
+    ChangePasswordDialog,
+    LoginMode,
+    LoginPage,
+    SetupPage,
+    SwitchUserDialog,
+)
 from gelinspect.ui.pages.dashboard import DashboardPage
 from gelinspect.ui.pages.monitor_page import MonitorPage
 from gelinspect.ui.pages.new_experiment import NewExperimentPage
@@ -81,6 +87,20 @@ class Screen(StrEnum):
 
 _RUNNING_BLOCKED_ROUTES = frozenset({"settings", "users", "new"})
 """实验运行期间禁止进入的页面（设置、用户管理、新建实验）。"""
+
+_SILENT_TOAST_ALERTS = frozenset(
+    {
+        AlertCode.ANALYSIS_TIMEOUT,
+        AlertCode.VIDEO_QUALITY,
+        AlertCode.SEGMENT_INTERRUPTED,
+        AlertCode.STORAGE_BUSY,
+        AlertCode.WORKER_STUCK,
+        AlertCode.STOP_IGNORED,
+        AlertCode.VIDEO_RECONNECTED,
+        AlertCode.TEMPERATURE_RECOVERED,
+    }
+)
+"""实验过程中仅记录后台日志、不弹全局 Toast 打扰用户的告警码。"""
 
 
 class MainWindow(QMainWindow):
@@ -166,7 +186,6 @@ class MainWindow(QMainWindow):
         self.bridge.alertRaised.connect(self._on_alert)
         language.languageChanged.connect(self._on_language_changed)
 
-        self.login_page.set_accounts(services.demo_accounts)
         self._apply_language_widgets()
         toolbar.set_user("", "")
         toolbar.set_user_permissions(())
@@ -775,12 +794,52 @@ class MainWindow(QMainWindow):
     def _on_user_action(self, action: str) -> None:
         if action == "logout":
             self.logout()
+        elif action == "switch_user":
+            self.switch_user()
         elif action == "lock":
             self.lock_screen()
         elif action == "change_password":
             self.change_password()
         elif action == "my_signature":
             self.manage_signature()
+
+    def switch_user(self) -> bool:
+        """弹出切换用户对话框，验证成功后快速切换登录，失败或取消保留当前用户。"""
+        session = self._session
+        if session is None:
+            return False
+        if self.is_experiment_running():
+            Toast.show_message(
+                self,
+                self.tr("实验运行中，不可退出登录或切换用户"),
+                ToastKind.WARNING,
+            )
+            return False
+        if not self._confirm_leave_current():
+            return False
+        dialog = SwitchUserDialog(
+            self._services.auth.login,
+            current_user=session.user.display_name,
+            parent=self,
+        )
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.new_session is None:
+                return False
+            new_session = dialog.new_session
+        finally:
+            dialog.deleteLater()
+        try:
+            self._services.auth.logout(session)
+        except Exception:
+            _log.exception("切换用户时注销旧会话失败，继续切换到新会话")
+        self._close_open_dialogs()
+        self._permission_timer.stop()
+        self.idle.stop()
+        self._drop_pages()
+        self.lock_page.reset()
+        self._pending_report_experiment = None
+        self._enter_session(new_session)
+        return True
 
     def manage_signature(self) -> None:
         """打开当前登录用户本人的电子签名管理弹窗。"""
@@ -869,7 +928,16 @@ class MainWindow(QMainWindow):
             )
 
     def _on_alert(self, alert: EngineAlert) -> None:
-        if self._screen is not Screen.SHELL or alert.code is AlertCode.ANALYSIS_TIMEOUT:
+        if self._screen is not Screen.SHELL:
+            return
+        if alert.code in _SILENT_TOAST_ALERTS:
+            _log.warning(
+                "静默记录全局告警 exp=%s code=%s row=%s msg=%s",
+                alert.experiment_id,
+                alert.code.value,
+                alert.row_index,
+                alert.message,
+            )
             return
         # 当前页面已经有内联横幅展示该告警时，不再重复弹出全局 Toast。
         current_page = self._pages.get(self._current_route)

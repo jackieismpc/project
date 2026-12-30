@@ -135,21 +135,21 @@ def test_consumables_library_crud_view_and_permissions(
     page.refresh()
 
     # 2. 手动增加一条即将过期的耗材和一条已过期的耗材
-    soon = (FIXED_NOW.date() + timedelta(days=10)).isoformat()
+    soon = FIXED_NOW.date() + timedelta(days=10)
     dlg_soon = ConsumableDialog(services, page._session, mode="create", parent=page)
     dlg_soon.kind_combo.setCurrentIndex(dlg_soon.kind_combo.findData(ReagentKind.WATER.value))
     dlg_soon.product_input.setText("GL-BET-W")
     dlg_soon.batch_input.setText("SOON")
-    dlg_soon.expiry_input.setText(soon)
+    dlg_soon.expiry_input.set_value(soon)
     dlg_soon._save()
     assert dlg_soon.result() == ConsumableDialog.DialogCode.Accepted
 
-    expired_day = (FIXED_NOW.date() - timedelta(days=5)).isoformat()
+    expired_day = FIXED_NOW.date() - timedelta(days=5)
     dlg_exp = ConsumableDialog(services, page._session, mode="create", parent=page)
     dlg_exp.kind_combo.setCurrentIndex(dlg_exp.kind_combo.findData(ReagentKind.ENDOTOXIN.value))
     dlg_exp.product_input.setText("GL-CSE-10")
     dlg_exp.batch_input.setText("EXPIRED1")
-    dlg_exp.expiry_input.setText(expired_day)
+    dlg_exp.expiry_input.set_value(expired_day)
     dlg_exp._save()
     assert dlg_exp.result() == ConsumableDialog.DialogCode.Accepted
 
@@ -231,9 +231,9 @@ def test_scan_query_checks_without_recording(
         and result.status.property("role") == "danger"
     )
     assert "已过期" in result.days.text() and "0.25" in result.extra.text()
-    # 查询不写校验记录，也不出现在耗材库（仅有预置的 3 条演示耗材）
+    # 查询不写校验记录，也不出现在耗材库（正式版不再预置演示耗材）
     assert app_context.database.reagent_checks.query(PageRequest()).total == 0
-    assert page.batch_table.row_count() == 3
+    assert page.batch_table.row_count() == 0
     assert all(r["batch"] != "LAL2501B" for r in page.batch_table.model.rows)
     assert audit_actions(app_context, AuditAction.REAGENT_CHECKED) == []
     page.query_input.setText(SAMPLE_CODES["water_valid"])
