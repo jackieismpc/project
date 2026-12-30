@@ -1864,7 +1864,7 @@
     <name>InstallCertificateDialog</name>
     <message>
         <source>证书已成功安装到本机受信任的根证书颁发机构。重新打开已签署的 PDF 报告即可显示“签名有效”（Adobe Reader 需在设置中勾选集成 Windows 证书存储区）。</source>
-        <translation>憑證已成功安裝至本機受信任的根憑證授權單位。重新開啟已簽署的 PDF 報告即可顯示「簽名有效」（Adobe Reader 需在設定中勾選整合 Windows 憑證存放區）。</translation>
+        <translation>憑證已成功安裝至本機受信任的根憑證授權單位。重新開啟已簽署的 PDF 報告即可顯示“簽名有效”（Adobe Reader 需在設定中勾選整合 Windows 憑證存放區）。</translation>
     </message>
     <message>
         <source>本机已安装当前签名证书，无需重复安装。</source>
@@ -1872,11 +1872,11 @@
     </message>
     <message>
         <source>已取消系统证书安装。如需稍后安装，可再次点击“一键安装证书”。</source>
-        <translation>已取消系統憑證安裝。如需稍後安裝，可再次點擊「一鍵安裝憑證」。</translation>
+        <translation>已取消系統憑證安裝。如需稍後安裝，可再次點擊“一鍵安裝憑證”。</translation>
     </message>
     <message>
         <source>当前操作系统暂不支持一键自动安装，请点击“另存为证书文件…”手动导入。</source>
-        <translation>目前作業系統暫不支援一鍵自動安裝，請點擊「另存為憑證檔案…」手動匯入。</translation>
+        <translation>目前作業系統暫不支援一鍵自動安裝，請點擊“另存為憑證檔案…”手動匯入。</translation>
     </message>
     <message>
         <source>签名证书文件已保存，可拷贝到其他电脑或阅读器中导入信任。</source>
@@ -1892,15 +1892,15 @@
     </message>
     <message>
         <source>安装本机签名证书到系统“受信任的根证书颁发机构”后，在 WPS、福昕等 PDF 阅读器中打开已签署报告即可显示绿色“签名有效”。</source>
-        <translation>安裝本機簽名憑證至系統「受信任的根憑證授權單位」後，在 WPS、Foxit 等 PDF 閱讀器中開啟已簽署報告即可顯示綠色「簽名有效」。</translation>
+        <translation>安裝本機簽名憑證至系統“受信任的根憑證授權單位”後，在 WPS、Foxit 等 PDF 閱讀器中開啟已簽署報告即可顯示綠色“簽名有效”。</translation>
     </message>
     <message>
         <source>提示：点击“一键安装证书”后，Windows 会弹出一次系统安全确认窗口，点击“是”即可完成安装（无需管理员权限）。如需在其他电脑查看报告，可点击“另存为证书文件…”拷贝导入。</source>
-        <translation>提示：點擊「一鍵安裝憑證」後，Windows 會彈出一次系統安全確認視窗，點擊「是」即可完成安裝（無需管理員權限）。如需在其他電腦檢視報告，可點擊「另存為憑證檔案…」複製匯入。</translation>
+        <translation>提示：點擊“一鍵安裝憑證”後，Windows 會彈出一次系統安全確認視窗，點擊“是”即可完成安裝（無需管理員權限）。如需在其他電腦檢視報告，可點擊“另存為憑證檔案…”複製匯入。</translation>
     </message>
     <message>
         <source>提示：当前系统需手动导入证书。请点击“另存为证书文件…”保存 .cer 证书，再导入系统钥匙串或 PDF 阅读器的可信证书列表中。</source>
-        <translation>提示：目前系統需手動匯入憑證。請點擊「另存為憑證檔案…」儲存 .cer 憑證，再匯入系統鑰匙圈或 PDF 閱讀器的可信憑證清單中。</translation>
+        <translation>提示：目前系統需手動匯入憑證。請點擊“另存為憑證檔案…”儲存 .cer 憑證，再匯入系統鑰匙圈或 PDF 閱讀器的可信憑證清單中。</translation>
     </message>
     <message>
         <source>另存为证书文件…</source>
@@ -4156,7 +4156,7 @@
     </message>
     <message>
         <source>点击下方“安装签名证书…”可一键安装到本机（Windows），或另存为证书文件在其他电脑导入。</source>
-        <translation>點擊下方「安裝簽名憑證…」可一鍵安裝至本機（Windows），或另存為憑證檔案在其他電腦匯入。</translation>
+        <translation>點擊下方“安裝簽名憑證…”可一鍵安裝至本機（Windows），或另存為憑證檔案在其他電腦匯入。</translation>
     </message>
     <message>
         <source>配置我的电子签名…</source>

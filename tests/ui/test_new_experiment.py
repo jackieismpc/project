@@ -434,8 +434,22 @@ def test_keyboard_wedge_scanner_enter_triggers_the_check(
     assert page.reagent_cards[ReagentKind.ENDOTOXIN].scan() is None
     scan(qapp, page, ReagentKind.ENDOTOXIN, "  " + SAMPLE_CODES["endotoxin_valid"] + "  ")
     assert page.reagent_cards[ReagentKind.ENDOTOXIN].scan().valid  # type: ignore[union-attr]
-    # 耗材库快捷填入按钮：点一下填入并校验
+    # 耗材库快捷填入按钮：新建一条真实耗材后点一下填入并校验
+    from datetime import date
+
+    assert page._session is not None
+    page._services.reagents.create_consumable(
+        page._session,
+        kind=ReagentKind.WATER,
+        product_code="GL-BET-W",
+        batch_no="WAT2607A",
+        expiry_date=date(2028, 7, 31),
+        raw_code=SAMPLE_CODES["water_valid"],
+    )
     water = page.reagent_cards[ReagentKind.WATER]
+    water.set_consumables(
+        page._services.reagents.quick_fill_consumables(page._session, ReagentKind.WATER)
+    )
     sample_buttons = water.samples_box.count()
     assert sample_buttons == 1
     sample_item = water.samples_box.itemAt(0)

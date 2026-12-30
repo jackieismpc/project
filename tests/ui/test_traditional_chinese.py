@@ -381,4 +381,4 @@ def test_alerts_templates_and_dialogs_have_traditional_text(
         translate("ErrorDialog", "详细诊断信息已记录到系统日志，如需排查请联系管理员。")
         == "詳細診斷資訊已記錄到系統日誌，如需排查請聯絡管理員。"
     )
-    assert translate("LoginPage", "账号快捷填入") != "账号快捷填入"
+    assert translate("SwitchUserDialog", "切换用户") == "切換使用者"
