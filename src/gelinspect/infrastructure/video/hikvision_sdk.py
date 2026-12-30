@@ -632,6 +632,13 @@ class MvsLibrary:
             ctypes.c_char_p,
         ]
         d.MV_CC_SetEnumValueByString.restype = ctypes.c_int32
+        if hasattr(d, "MV_CC_SetEnumValue"):
+            d.MV_CC_SetEnumValue.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_char_p,
+                ctypes.c_uint32,
+            ]
+            d.MV_CC_SetEnumValue.restype = ctypes.c_int32
         if hasattr(d, "MV_CC_SetBoolValue"):
             d.MV_CC_SetBoolValue.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_bool]
             d.MV_CC_SetBoolValue.restype = ctypes.c_int32
@@ -837,6 +844,15 @@ class MvsLibrary:
         code = _u32(
             self._dll.MV_CC_SetEnumValueByString(handle, key.encode("ascii"), value.encode("ascii"))
         )
+        if code != MV_OK:
+            raise HikvisionSdkError(f"设置参数 {key}={value} 失败（错误码 0x{code:08X}）")
+
+    def set_enum_value(self, handle: ctypes.c_void_p, key: str, value: int) -> None:
+        """按整数枚举值设置枚举节点（作为符号名设置的兼容回退）。"""
+        fn = getattr(self._dll, "MV_CC_SetEnumValue", None)
+        if fn is None:
+            raise HikvisionSdkError(f"当前 SDK 未导出 MV_CC_SetEnumValue，无法设置 {key}={value}")
+        code = _u32(fn(handle, key.encode("ascii"), int(value)))
         if code != MV_OK:
             raise HikvisionSdkError(f"设置参数 {key}={value} 失败（错误码 0x{code:08X}）")
 

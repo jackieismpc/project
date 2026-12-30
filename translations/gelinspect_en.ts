@@ -4629,6 +4629,10 @@
         <translation>Startup settings or the data directory cannot be changed while an experiment is running.</translation>
     </message>
     <message>
+        <source>实验运行中，摄像头由主实验占用</source>
+        <translation>Camera is in use by the running experiment</translation>
+    </message>
+    <message>
         <source>正在读取……</source>
         <translation>Reading…</translation>
     </message>
@@ -4943,10 +4947,6 @@
     <message>
         <source>写入之后新建的每个实验和报告。</source>
         <translation>Written into every experiment and report created afterwards.</translation>
-    </message>
-    <message>
-        <source>预览</source>
-        <translation>Preview</translation>
     </message>
 </context>
 <context>

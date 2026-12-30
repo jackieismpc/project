@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import logging
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -36,6 +37,7 @@ from gelinspect.infrastructure.video.hikvision_sdk import (
     load_mvs_library,
 )
 from gelinspect.interfaces.video import (
+    ExposureAutoMode,
     VideoConfig,
     VideoDisconnectedError,
     VideoFrame,
@@ -50,6 +52,11 @@ _EXPOSURE_AUTO_MAP: dict[str, str] = {
     "off": "Off",
     "once": "Once",
     "continuous": "Continuous",
+}
+_EXPOSURE_AUTO_INT_MAP: dict[str, int] = {
+    "off": 0,
+    "once": 1,
+    "continuous": 2,
 }
 
 
@@ -141,6 +148,7 @@ class HikvisionCameraSource:
         self._sequence = 0
         self._last_hw_frame_num: int | None = None
         self._last_sequence = -1
+        self._param_lock = threading.RLock()
 
     def open(self, config: VideoConfig) -> VideoInfo:
         """打开海康工业相机并启动取流。
@@ -228,22 +236,95 @@ class HikvisionCameraSource:
         if config.height is not None:
             self._set_dimension(lib, handle, "Height", config.height)
         # 先设曝光再设帧率：长曝光会动态压低相机的最大允许帧率。
-        if config.exposure_auto is not None:
-            lib.set_enum_value_by_string(
-                handle, "ExposureAuto", _EXPOSURE_AUTO_MAP[config.exposure_auto]
-            )
-        if config.exposure_us is not None and config.exposure_auto in (None, "off"):
-            if config.exposure_auto is None:
-                with contextlib.suppress(HikvisionSdkError):
-                    lib.set_enum_value_by_string(handle, "ExposureAuto", "Off")
-            _, min_us, max_us = lib.get_float_value(handle, "ExposureTime")
-            if not min_us <= config.exposure_us <= max_us:
-                raise VideoOpenError(
-                    f"曝光时间 {config.exposure_us:g} µs 超出相机范围（{min_us:g}–{max_us:g} µs）"
-                )
-            lib.set_float_value(handle, "ExposureTime", config.exposure_us)
+        self._apply_exposure(lib, handle, config.exposure_auto, config.exposure_us)
         if config.fps is not None:
             self._apply_fps(lib, handle, config.fps)
+
+    @staticmethod
+    def _set_exposure_auto(lib: Any, handle: Any, mode: str) -> None:
+        name = _EXPOSURE_AUTO_MAP[mode]
+        try:
+            lib.set_enum_value_by_string(handle, "ExposureAuto", name)
+        except HikvisionSdkError:
+            setter = getattr(lib, "set_enum_value", None)
+            if setter is None:
+                raise
+            setter(handle, "ExposureAuto", _EXPOSURE_AUTO_INT_MAP[mode])
+
+    @classmethod
+    def _apply_exposure(
+        cls,
+        lib: Any,
+        handle: Any,
+        exposure_auto: ExposureAutoMode | None,
+        exposure_us: float | None,
+    ) -> None:
+        if exposure_auto is not None:
+            cls._set_exposure_auto(lib, handle, exposure_auto)
+        if exposure_us is not None and exposure_auto in (None, "off"):
+            if exposure_auto is None:
+                with contextlib.suppress(HikvisionSdkError):
+                    cls._set_exposure_auto(lib, handle, "off")
+            with contextlib.suppress(HikvisionSdkError):
+                lib.set_enum_value_by_string(handle, "ExposureMode", "Timed")
+            _, min_us, max_us = lib.get_float_value(handle, "ExposureTime")
+            if not min_us <= exposure_us <= max_us:
+                raise VideoOpenError(
+                    f"曝光时间 {exposure_us:g} µs 超出相机范围（{min_us:g}–{max_us:g} µs）"
+                )
+            lib.set_float_value(handle, "ExposureTime", exposure_us)
+
+    def set_exposure(
+        self,
+        exposure_auto: ExposureAutoMode | None,
+        exposure_us: float | None,
+    ) -> float | None:
+        """在取流期间实时调整相机曝光模式与曝光时间（无需重启相机）。
+
+        Args:
+            exposure_auto: 自动曝光模式（``off`` / ``once`` / ``continuous`` / None）。
+            exposure_us: 手动曝光时间（微秒），自动模式下忽略。
+
+        Returns:
+            读取到的相机当前曝光时间（微秒），不支持时为 None。
+
+        Raises:
+            VideoNotOpenError: 相机未打开。
+            VideoOpenError: 曝光值超出相机允许范围或参数设置失败。
+        """
+        with self._param_lock:
+            if (
+                not self._device_opened
+                or self._lib is None
+                or self._handle is None
+                or self._config is None
+            ):
+                raise VideoNotOpenError("海康相机未打开或已关闭")
+            lib, handle, config = self._lib, self._handle, self._config
+            try:
+                self._apply_exposure(lib, handle, exposure_auto, exposure_us)
+                if config.fps is not None:
+                    self._apply_fps(lib, handle, config.fps)
+            except HikvisionSdkError as exc:
+                raise VideoOpenError(str(exc)) from exc
+            self._config = config.model_copy(
+                update={
+                    "exposure_auto": exposure_auto,
+                    "exposure_us": exposure_us,
+                }
+            )
+            return self.current_exposure_us()
+
+    def current_exposure_us(self) -> float | None:
+        """读取相机当前生效的曝光时间（微秒）。"""
+        with self._param_lock:
+            if not self._device_opened or self._lib is None or self._handle is None:
+                return None
+            try:
+                cur, _, _ = self._lib.get_float_value(self._handle, "ExposureTime")
+                return float(cur) if cur > 0 else None
+            except HikvisionSdkError:
+                return None
 
     @staticmethod
     def _set_dimension(lib: Any, handle: Any, key: str, value: int) -> None:
@@ -337,13 +418,14 @@ class HikvisionCameraSource:
 
     def close(self) -> None:
         """停止取流并释放相机句柄，可重复调用。"""
-        lib, self._lib = self._lib, None
-        handle, self._handle = self._handle, None
-        grabbing, self._grabbing = self._grabbing, False
-        opened, self._device_opened = self._device_opened, False
-        self._config = None
-        self._last_hw_frame_num = None
-        self._last_sequence = -1
+        with self._param_lock:
+            lib, self._lib = self._lib, None
+            handle, self._handle = self._handle, None
+            grabbing, self._grabbing = self._grabbing, False
+            opened, self._device_opened = self._device_opened, False
+            self._config = None
+            self._last_hw_frame_num = None
+            self._last_sequence = -1
         if lib is None or handle is None:
             return
         try:

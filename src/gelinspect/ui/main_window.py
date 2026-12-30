@@ -347,6 +347,9 @@ class MainWindow(QMainWindow):
             return
         if not valid:
             self._close_open_dialogs()
+        settings_page = self._pages.get("settings")
+        if isinstance(settings_page, SettingsPage):
+            settings_page.stop_live_preview()
             self.logout(confirm=False, force=True)
             return
         signature = (session.user.role, session.permissions())
@@ -357,6 +360,9 @@ class MainWindow(QMainWindow):
             return
         self._permission_snapshot = signature
         self._close_open_dialogs()
+        settings_page = self._pages.get("settings")
+        if isinstance(settings_page, SettingsPage):
+            settings_page.stop_live_preview()
         self._drop_pages()
         self._pending_report_experiment = None
         self._apply_permissions()
@@ -422,6 +428,9 @@ class MainWindow(QMainWindow):
             except Exception:
                 _log.exception("退出登录写库失败，继续清理本地会话")
         self._close_open_dialogs()
+        settings_page = self._pages.get("settings")
+        if isinstance(settings_page, SettingsPage):
+            settings_page.stop_live_preview()
         self._session = None
         self._permission_timer.stop()
         self.idle.stop()
@@ -447,6 +456,9 @@ class MainWindow(QMainWindow):
         if session is None or self._screen is not Screen.SHELL:
             return
         self._close_open_dialogs()
+        settings_page = self._pages.get("settings")
+        if isinstance(settings_page, SettingsPage):
+            settings_page.stop_live_preview()
         try:
             self._services.auth.lock(session)
         except Exception:
@@ -522,6 +534,10 @@ class MainWindow(QMainWindow):
             return False
         if key != self._current_route and not self._confirm_leave_current():
             return False
+        if self._current_route == "settings" and key != "settings":
+            settings_page = self._pages.get("settings")
+            if isinstance(settings_page, SettingsPage):
+                settings_page.stop_live_preview()
         if key == "reports":
             records = self._pages.get("history")
             if not isinstance(records, RecordsPage):
@@ -833,6 +849,9 @@ class MainWindow(QMainWindow):
         except Exception:
             _log.exception("切换用户时注销旧会话失败，继续切换到新会话")
         self._close_open_dialogs()
+        settings_page = self._pages.get("settings")
+        if isinstance(settings_page, SettingsPage):
+            settings_page.stop_live_preview()
         self._permission_timer.stop()
         self.idle.stop()
         self._drop_pages()

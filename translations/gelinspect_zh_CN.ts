@@ -4629,6 +4629,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>实验运行中，摄像头由主实验占用</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>正在读取……</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4942,10 +4946,6 @@
     </message>
     <message>
         <source>写入之后新建的每个实验和报告。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>预览</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

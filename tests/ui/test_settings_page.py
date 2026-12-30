@@ -465,11 +465,12 @@ def test_preview_failure_is_shown_not_raised(
     qapp: QApplication, window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     page = open_settings(qapp, window)
+    page.stop_live_preview()
 
     def fail_preview(*_args: object, **_kwargs: object) -> object:
         raise ServiceError("无法读取视频输入", ServiceErrorCode.SETTINGS_PREVIEW_FAILED)
 
-    monkeypatch.setattr(page._services.settings, "preview_video", fail_preview)
+    monkeypatch.setattr(page._services.settings, "start_live_preview", fail_preview)
     page.preview()
     assert wait_for(qapp, lambda: not page.previewing)
     assert (
@@ -566,15 +567,48 @@ def test_camera_exposure_controls_visibility_and_explicit_save(
     assert app_context.config.video.exposure_auto == "continuous"
 
     # 切回手动并输入有效曝光时间，点击保存后生效
+    assert not hasattr(page, "preview_button")
     page.exposure_mode_box.setCurrentIndex(page.exposure_mode_box.findData("off"))
     assert page.exposure_us_edit.isEnabled()
+    assert page.exposure_us_edit.text() == "10000"
     page.exposure_us_edit.setText("12000")
     page.save_button.click()
     saved_video = app_context.config.video
     assert saved_video.exposure_auto == "off"
     assert saved_video.exposure_us == 12000.0
 
-    # 输入会被规范化的值（如前导零/空白），保存后应立即回填且不再处于未保存状态
+    # 离开设置页时同步释放实时预览句柄，不占用摄像头
+    assert window.navigate("dashboard")
+    assert page._live_session is None
+
+    # 实验运行期间调用 start_live_preview 绝不会打开第二个摄像头句柄
+    assert window.session is not None
+    opened_count = 0
+    orig_factory = app_context.settings._source_factory
+
+    def guarded_factory(spec: str, options: object) -> object:
+        nonlocal opened_count
+        opened_count += 1
+        return orig_factory(spec, options)  # type: ignore[arg-type]
+
+    app_context.settings._source_factory = guarded_factory  # type: ignore[assignment]
+    orig_engine = app_context.settings._engine
+    app_context.settings._engine = type("RunningEngine", (), {"active_experiment_id": "EXP-RUN"})()
+    try:
+        live = app_context.settings.start_live_preview(
+            window.session,
+            on_probe=lambda _p: None,
+            on_error=lambda _e: None,
+            on_exposure_error=lambda _e: None,
+        )
+        assert live is None
+        assert opened_count == 0
+    finally:
+        app_context.settings._engine = orig_engine
+        app_context.settings._source_factory = orig_factory
+
+    # 回到设置页测试输入规范化
+    page = open_settings(qapp, window)
     page.fields["idle_lock_minutes"].edit.setText("030")
     assert page.is_dirty()
     assert page.save()

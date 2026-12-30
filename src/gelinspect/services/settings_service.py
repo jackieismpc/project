@@ -21,6 +21,7 @@ import logging
 import os
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -245,6 +246,148 @@ def _show(name: str, value: object) -> str:
 
 PREVIEW_LONG_SIDE = 960
 """预览图的长边像素数：12 MP 的原图不必整张送到界面。"""
+
+DEFAULT_MANUAL_EXPOSURE_US = 10000.0
+"""手动曝光模式的默认曝光时间（微秒）。"""
+
+_LIVE_PREVIEW_INTERVAL_S = 1.0 / 12.0
+
+
+class LivePreviewSession:
+    """设置页的独立实时预览会话：进入页面自动取流，离开或实验启动时立即释放相机。"""
+
+    def __init__(
+        self,
+        *,
+        create_source: Callable[[], VideoSource],
+        initial_config: VideoConfig,
+        is_experiment_running: Callable[[], bool],
+        on_probe: Callable[[VideoProbe], None],
+        on_error: Callable[[Exception], None],
+        on_exposure_error: Callable[[Exception], None],
+    ) -> None:
+        """创建并启动实时预览线程。"""
+        self._create_source = create_source
+        self._config = initial_config
+        self._is_experiment_running = is_experiment_running
+        self._on_probe = on_probe
+        self._on_error = on_error
+        self._on_exposure_error = on_exposure_error
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._pending_exposure: tuple[ExposureAutoMode | None, float | None] | None = None
+        self._thread = threading.Thread(
+            target=self._run, name="gelinspect-settings-preview", daemon=True
+        )
+        self._thread.start()
+
+    def update_exposure(
+        self,
+        exposure_auto: ExposureAutoMode | None,
+        exposure_us: float | None,
+    ) -> None:
+        """提交新的曝光参数，由预览线程实时下发（后提交覆盖先提交）。"""
+        with self._lock:
+            self._pending_exposure = (exposure_auto, exposure_us)
+
+    def stop(self, *, timeout_s: float = 3.0) -> None:
+        """停止预览并同步等待相机句柄释放。"""
+        self._stop.set()
+        if self._thread.is_alive() and threading.current_thread() is not self._thread:
+            self._thread.join(timeout=timeout_s)
+
+    def _pop_pending_exposure(
+        self,
+    ) -> tuple[ExposureAutoMode | None, float | None] | None:
+        with self._lock:
+            pending = self._pending_exposure
+            self._pending_exposure = None
+            return pending
+
+    def _run(self) -> None:
+        if self._stop.is_set() or self._is_experiment_running():
+            return
+        try:
+            source = self._create_source()
+        except VideoError as error:
+            self._on_error(
+                ServiceError(
+                    f"无法创建视频源：{error}",
+                    ServiceErrorCode.SETTINGS_PREVIEW_FAILED,
+                    reason=str(error),
+                )
+            )
+            return
+
+        opened = False
+        try:
+            info = source.open(self._config)
+            opened = True
+            next_frame_at = 0.0
+            while not self._stop.is_set():
+                if self._is_experiment_running():
+                    break
+                pending = self._pop_pending_exposure()
+                if pending is not None:
+                    new_auto, new_us = pending
+                    self._config = self._config.model_copy(
+                        update={
+                            "exposure_auto": new_auto,
+                            "exposure_us": new_us,
+                        }
+                    )
+                    setter = getattr(source, "set_exposure", None)
+                    try:
+                        if callable(setter):
+                            setter(new_auto, new_us)
+                        else:
+                            source.close()
+                            opened = False
+                            info = source.open(self._config)
+                            opened = True
+                    except VideoError as error:
+                        self._on_exposure_error(
+                            ServiceError(
+                                f"调整曝光失败：{error}",
+                                ServiceErrorCode.SETTINGS_PREVIEW_FAILED,
+                                reason=str(error),
+                            )
+                        )
+                now = time.monotonic()
+                if now < next_frame_at:
+                    self._stop.wait(min(0.03, next_frame_at - now))
+                    continue
+                next_frame_at = now + _LIVE_PREVIEW_INTERVAL_S
+                got = source.read()
+                if self._stop.is_set() or self._is_experiment_running():
+                    break
+                if got is None:
+                    continue
+                self._on_probe(
+                    VideoProbe(
+                        width=info.width,
+                        height=info.height,
+                        fps=info.fps,
+                        frame_count=info.frame_count,
+                        description=info.description,
+                        frame=_shrink(got.image),
+                    )
+                )
+        except VideoError as error:
+            if not self._stop.is_set():
+                self._on_error(
+                    ServiceError(
+                        f"无法读取视频输入：{error}",
+                        ServiceErrorCode.SETTINGS_PREVIEW_FAILED,
+                        reason=str(error),
+                    )
+                )
+        finally:
+            if opened:
+                try:
+                    source.close()
+                except Exception:
+                    _log.exception("关闭设置页实时预览视频源失败（已忽略）")
 
 
 def _shrink(frame: NDArray[np.uint8]) -> NDArray[np.uint8]:
@@ -750,6 +893,73 @@ class InstrumentSettingsService:
             exposure_us=resolved_us,
         )
         return self._probe(video.source, video.options, config)
+
+    def start_live_preview(
+        self,
+        session: Session | None,
+        *,
+        on_probe: Callable[[VideoProbe], None],
+        on_error: Callable[[Exception], None],
+        on_exposure_error: Callable[[Exception], None],
+        exposure_auto: str | None = None,
+        exposure_us: str | None = None,
+    ) -> LivePreviewSession | None:
+        """启动设置页的自动实时预览会话。
+
+        防冲突保护：若实验正在运行或主视频管线已占用相机，绝不二次打开相机句柄，
+        而是直接复用只读 ``live_probe`` 帧并返回 None。
+        """
+        has_override = exposure_auto is not None or exposure_us is not None
+        if has_override:
+            self._auth.authorize(session, Permission.INSTRUMENT_CONFIGURE)
+        else:
+            self._auth.authorize(session, Permission.SETTINGS_VIEW)
+
+        if self._engine.active_experiment_id is not None:
+            if self._live_probe is not None:
+                live = self._live_probe()
+                if live is not None:
+                    on_probe(live)
+            return None
+
+        if self._live_probe is not None:
+            live = self._live_probe()
+            if live is not None:
+                on_probe(live)
+                return None
+
+        video = self._effective.video
+        resolved_auto = video.exposure_auto
+        resolved_us = video.exposure_us
+        if has_override:
+            exp_problems: list[SettingsProblem] = []
+            mode_str, us_val = parse_camera_exposure(
+                "" if exposure_auto is None else exposure_auto,
+                "" if exposure_us is None else exposure_us,
+                exp_problems,
+            )
+            if exp_problems:
+                raise SettingsError(exp_problems)
+            resolved_auto = cast(ExposureAutoMode, mode_str) if mode_str else None
+            resolved_us = us_val
+
+        config = VideoConfig(
+            device=video.device,
+            width=video.width,
+            height=video.height,
+            fps=video.fps,
+            exposure_auto=resolved_auto,
+            exposure_us=resolved_us,
+        )
+        safe = {k: v for k, v in video.options.items() if k != "loop"}
+        return LivePreviewSession(
+            create_source=lambda: self._source_factory(video.source, safe),
+            initial_config=config,
+            is_experiment_running=lambda: self._engine.active_experiment_id is not None,
+            on_probe=on_probe,
+            on_error=on_error,
+            on_exposure_error=on_exposure_error,
+        )
 
     def _create_source(self, spec: str, options: Mapping[str, Any]) -> VideoSource:
         """创建预览用的视频源：尽快读完（不按帧率限速）；不认这个选项的视频源按原样创建。"""

@@ -12,7 +12,7 @@ video:
   device: "auto"             # "auto" 自动连接首台在线相机，或填相机序列号 / IP / 自定义名称
   fps: 15
   exposure_auto: "off"       # off（手动）| once（单次自动）| continuous（连续自动）
-  exposure_us: 5000          # 手动曝光时间（微秒），可在设置页直接调整
+  exposure_us: 10000         # 手动曝光时间（微秒），默认 10000，可在设置页实时调整
   snapshot:
     trigger_mode: "video_algorithm" # 视频算法自动检测翻转并抓取 t_pre/t0/t2
     # 以下 settle_s / after_span_s / flip_detect 仅在 trigger_mode 为 device_time / auto_flip 时生效，video_algorithm 模式下忽略

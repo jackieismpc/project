@@ -370,6 +370,47 @@ def test_hikvision_source_clamps_fps_when_exceeding_exposure_limit() -> None:
     source.close()
 
 
+def test_hikvision_source_live_set_exposure_modes_and_int_fallback() -> None:
+    from gelinspect.infrastructure.video.hikvision_sdk import HikvisionSdkError
+
+    lib = _FakeMvsLibrary()
+    source = HikvisionCameraSource(sdk_loader=_loader_for(lib))
+    source.open(VideoConfig(device="auto", fps=15.0, exposure_auto="off", exposure_us=10000.0))
+
+    # 运行中切换连续自动、单次自动、手动曝光无需重启相机
+    source.set_exposure("continuous", None)
+    assert ("ExposureAuto", "Continuous") in lib.set_calls
+
+    source.set_exposure("once", None)
+    assert ("ExposureAuto", "Once") in lib.set_calls
+
+    applied = source.set_exposure("off", 15000.0)
+    assert ("ExposureAuto", "Off") in lib.set_calls
+    assert ("ExposureTime", 15000.0) in lib.set_calls
+    assert applied is not None and applied > 0
+
+    # 超出范围应报错而不破坏已打开的相机
+    with pytest.raises(VideoOpenError, match="超出相机范围"):
+        source.set_exposure("off", 999999.0)
+
+    # 字符串枚举失败时自动回退到整数枚举接口
+    int_calls: list[tuple[str, int]] = []
+
+    def fail_str(_handle: object, key: str, value: str) -> None:
+        if key == "ExposureAuto":
+            raise HikvisionSdkError("string enum unsupported")
+        lib.set_calls.append((key, value))
+
+    def record_int(_handle: object, key: str, value: int) -> None:
+        int_calls.append((key, value))
+
+    lib.set_enum_value_by_string = fail_str  # type: ignore[method-assign]
+    lib.set_enum_value = record_int  # type: ignore[attr-defined]
+    source.set_exposure("once", None)
+    assert ("ExposureAuto", 1) in int_calls
+    source.close()
+
+
 def test_load_mvs_library_caches_by_resolved_path_and_dedups_dll_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

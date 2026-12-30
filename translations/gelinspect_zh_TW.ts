@@ -4629,6 +4629,10 @@
         <translation>實驗進行中，無法切換啟動設定或資料目錄。</translation>
     </message>
     <message>
+        <source>实验运行中，摄像头由主实验占用</source>
+        <translation>實驗執行中，攝影機由主實驗佔用</translation>
+    </message>
+    <message>
         <source>正在读取……</source>
         <translation>正在讀取……</translation>
     </message>
@@ -4943,10 +4947,6 @@
     <message>
         <source>写入之后新建的每个实验和报告。</source>
         <translation>寫入之後新增的每個實驗和報告。</translation>
-    </message>
-    <message>
-        <source>预览</source>
-        <translation>預覽</translation>
     </message>
 </context>
 <context>

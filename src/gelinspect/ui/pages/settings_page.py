@@ -17,7 +17,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QEvent, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QHideEvent
+from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -47,12 +47,19 @@ from gelinspect.services.diagnostics_service import (
     diagnostic_cancel_token,
 )
 from gelinspect.services.errors import ServiceError
-from gelinspect.services.settings_service import SettingsError, SettingsView, VideoProbe
+from gelinspect.services.settings_service import (
+    DEFAULT_MANUAL_EXPOSURE_US,
+    LivePreviewSession,
+    SettingsError,
+    SettingsView,
+    VideoProbe,
+)
 from gelinspect.services.user_settings import (
     IMPACTING_FIELDS,
     SettingsDraft,
     SettingsProblem,
     VideoInput,
+    parse_camera_exposure,
 )
 from gelinspect.ui.background import BackgroundRunner
 from gelinspect.ui.labels import (
@@ -142,6 +149,9 @@ class SettingsPage(QWidget):
     """仪器设置页。"""
 
     idleLockChanged = Signal(float)  # noqa: N815
+    _liveProbeReady = Signal(object)  # noqa: N815
+    _livePreviewFailed = Signal(object)  # noqa: N815
+    _liveExposureFailed = Signal(object)  # noqa: N815
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         """创建页面。
@@ -166,6 +176,14 @@ class SettingsPage(QWidget):
         self._saved_runtime: tuple[str, str, str] = ("production", "", "")
         self._preview_token: int | None = None
         self._previewing = False
+        self._live_session: LivePreviewSession | None = None
+        self._exposure_debounce = QTimer(self)
+        self._exposure_debounce.setSingleShot(True)
+        self._exposure_debounce.setInterval(300)
+        self._exposure_debounce.timeout.connect(self._apply_live_exposure)
+        self._liveProbeReady.connect(self._on_live_probe)
+        self._livePreviewFailed.connect(self._on_probe_failed)
+        self._liveExposureFailed.connect(self._on_exposure_preview_failed)
         self._runner = BackgroundRunner(self)
         self._capacity_token: int | None = None
         self._capacity: tuple[int, int] | None = None
@@ -301,10 +319,8 @@ class SettingsPage(QWidget):
         self.video_card.body.addWidget(self.camera_exposure_box)
         probe_row = QHBoxLayout()
         probe_row.setSpacing(12)
-        self.preview_button = Button("")
         self.probe_label = Label("", "body", mono=True)
         self.probe_label.setWordWrap(True)
-        probe_row.addWidget(self.preview_button)
         probe_row.addWidget(self.probe_label, 1)
         self.video_card.body.addLayout(probe_row)
         self.preview_view = VideoView(min_height=220, max_height=300)
@@ -408,8 +424,7 @@ class SettingsPage(QWidget):
             self.fields[name].edit.textChanged.connect(self._on_dirty_changed)
         self.encrypt_box.toggled.connect(self._on_dirty_changed)
         self.exposure_mode_box.currentIndexChanged.connect(self._on_exposure_mode_changed)
-        self.exposure_us_edit.textChanged.connect(self._on_dirty_changed)
-        self.preview_button.clicked.connect(self.preview)
+        self.exposure_us_edit.textChanged.connect(self._on_exposure_us_changed)
         self.retranslate()
 
     # ------------------------------------------------------------------ 数据
@@ -451,6 +466,7 @@ class SettingsPage(QWidget):
 
     def _cancel_background_refresh(self) -> None:
         self._capacity_timer.stop()
+        self.stop_live_preview()
         if self._preview_token is not None:
             self._runner.cancel(self._preview_token)
             self._preview_token = None
@@ -458,6 +474,15 @@ class SettingsPage(QWidget):
         if self._capacity_token is not None:
             self._runner.cancel(self._capacity_token)
             self._capacity_token = None
+
+    def stop_live_preview(self) -> None:
+        """同步停止设置页实时预览并释放摄像头句柄，避免与实验采集冲突。"""
+        self._exposure_debounce.stop()
+        live = self._live_session
+        self._live_session = None
+        if live is not None:
+            live.stop()
+        self._previewing = False
 
     def refresh(self) -> None:
         """重新读取生效的设置、后端信息，并预览当前视频源。"""
@@ -682,6 +707,7 @@ class SettingsPage(QWidget):
                 self._clear_errors()
                 entered = self.draft()
                 if entered != self._saved_draft:
+                    self.stop_live_preview()
                     try:
                         result = self._services.settings.save(session, entered)
                     except SettingsError as error:
@@ -715,6 +741,8 @@ class SettingsPage(QWidget):
             else:
                 self.save_message.setText(self.tr("设置已保存。"))
             Toast.show_message(self.window(), self.tr("设置已保存"), ToastKind.SUCCESS)
+        if self.isVisible() and not self._locked and self._live_session is None:
+            self.preview_current()
         return True
 
     def draft(self) -> SettingsDraft:
@@ -794,7 +822,6 @@ class SettingsPage(QWidget):
         self.exposure_mode_box.setEnabled(video_enabled)
         manual_exposure = self.exposure_mode_box.currentData() in ("", "off")
         self.exposure_us_edit.setEnabled(video_enabled and manual_exposure)
-        self.preview_button.setEnabled(editable and not self._previewing)
         self.diagnostics_button.setEnabled(
             self._session is not None
             and self._session.can(Permission.DIAGNOSTICS_EXPORT)
@@ -842,9 +869,23 @@ class SettingsPage(QWidget):
 
     def _on_exposure_mode_changed(self) -> None:
         video_enabled = self._editable and not self._locked
-        manual_exposure = self.exposure_mode_box.currentData() in ("", "off")
+        mode = str(self.exposure_mode_box.currentData() or "")
+        manual_exposure = mode in ("", "off")
         self.exposure_us_edit.setEnabled(video_enabled and manual_exposure)
+        if (
+            mode == "off"
+            and not self._loading_settings
+            and not self.exposure_us_edit.text().strip()
+        ):
+            self.exposure_us_edit.setText(f"{DEFAULT_MANUAL_EXPOSURE_US:g}")
         self._on_dirty_changed()
+        if not self._loading_settings and video_enabled:
+            self._exposure_debounce.start()
+
+    def _on_exposure_us_changed(self) -> None:
+        self._on_dirty_changed()
+        if not self._loading_settings and self._editable and not self._locked:
+            self._exposure_debounce.start()
 
     # ------------------------------------------------------------------ 保存
 
@@ -888,9 +929,21 @@ class SettingsPage(QWidget):
             self.runtime_error.setVisible(False)
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
-        """离开设置页时停止后台容量统计刷新。"""
+        """离开设置页时停止后台容量统计刷新与实时预览，立即释放摄像头句柄。"""
         self._capacity_timer.stop()
+        self.stop_live_preview()
         super().hideEvent(event)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        """重新显示设置页且无实验运行时自动恢复实时预览。"""
+        super().showEvent(event)
+        if (
+            self._session is not None
+            and self._view is not None
+            and not self._locked
+            and self._live_session is None
+        ):
+            self.preview_current()
 
     # ------------------------------------------------------------------ 视频预览
 
@@ -956,17 +1009,14 @@ class SettingsPage(QWidget):
         return True
 
     def preview_current(self) -> None:
-        """预览当前生效的视频源（进入页面时）。"""
-        self._start_preview()
+        """进入设置页时自动启动实时画面预览（实验运行中自动降级为只读快照，不争抢相机）。"""
+        self._start_live_preview()
 
     def preview(self) -> None:
-        """预览当前视频源与曝光参数（不保存）。"""
-        self._start_preview(
-            exposure_auto=str(self.exposure_mode_box.currentData() or ""),
-            exposure_us=self.exposure_us_edit.text(),
-        )
+        """按当前表单曝光参数刷新实时预览（不保存）。"""
+        self._apply_live_exposure()
 
-    def _start_preview(
+    def _start_live_preview(
         self,
         *,
         exposure_auto: str | None = None,
@@ -975,26 +1025,66 @@ class SettingsPage(QWidget):
         session = self._session
         if session is None:
             return
+        self.stop_live_preview()
         if self._preview_token is not None:
             self._runner.cancel(self._preview_token)
-        self._previewing = True
-        self.preview_button.setEnabled(False)
+            self._preview_token = None
         self.exposure_error.setVisible(False)
+        if self._locked:
+            self.probe_label.setText(self.tr("实验运行中，摄像头由主实验占用"))
+            self._preview_token = self._runner.submit(
+                lambda: self._services.settings.preview_video(session),
+                self._on_probe,
+                self._on_probe_failed,
+            )
+            return
+        self._previewing = True
         self.probe_label.setText(self.tr("正在读取……"))
-        self._preview_token = self._runner.submit(
-            lambda: self._services.settings.preview_video(
+        try:
+            self._live_session = self._services.settings.start_live_preview(
                 session,
+                on_probe=self._liveProbeReady.emit,
+                on_error=self._livePreviewFailed.emit,
+                on_exposure_error=self._liveExposureFailed.emit,
                 exposure_auto=exposure_auto,
                 exposure_us=exposure_us,
-            ),
-            self._on_probe,
-            self._on_probe_failed,
-        )
+            )
+        except Exception as error:
+            self._on_probe_failed(error)
+
+    def _apply_live_exposure(self) -> None:
+        session = self._session
+        if session is None or not self._editable or self._locked:
+            return
+        mode_raw = str(self.exposure_mode_box.currentData() or "")
+        us_raw = self.exposure_us_edit.text()
+        problems: list[SettingsProblem] = []
+        mode_str, us_val = parse_camera_exposure(mode_raw, us_raw, problems)
+        if problems:
+            self.exposure_error.setText("；".join(describe_settings_problem(p) for p in problems))
+            self.exposure_error.setVisible(True)
+            return
+        self.exposure_error.setVisible(False)
+        if self._live_session is not None:
+            from typing import cast
+
+            from gelinspect.interfaces.video import ExposureAutoMode
+
+            resolved_auto = cast(ExposureAutoMode, mode_str) if mode_str else None
+            self._live_session.update_exposure(resolved_auto, us_val)
+            return
+        self._start_live_preview(exposure_auto=mode_raw, exposure_us=us_raw)
+
+    def _on_live_probe(self, probe: VideoProbe) -> None:
+        self._previewing = False
+        self._render_probe(probe)
 
     def _on_probe(self, probe: VideoProbe) -> None:
         self._previewing = False
         self._preview_token = None
-        self.preview_button.setEnabled(self._editable)
+        self._render_probe(probe)
+
+    def _render_probe(self, probe: VideoProbe) -> None:
         fps = self.tr("{fps:g} 帧/秒").format(fps=probe.fps) if probe.fps else self.tr("帧率未知")
         count = (
             self.tr("{n} 帧").format(n=probe.frame_count) if probe.frame_count is not None else ""
@@ -1009,13 +1099,7 @@ class SettingsPage(QWidget):
         else:
             self.preview_view.set_image(bgr_to_qimage(probe.frame))
 
-    def _on_probe_failed(self, error: Exception) -> None:
-        self._previewing = False
-        self._preview_token = None
-        self.preview_button.setEnabled(self._editable)
-        self.preview_view.set_image(None)
-        self.preview_view.set_text(self.tr("无法预览"))
-        self.probe_label.setText("")
+    def _on_exposure_preview_failed(self, error: Exception) -> None:
         if isinstance(error, SettingsError):
             self.exposure_error.setText(
                 "；".join(describe_settings_problem(p) for p in error.problems)
@@ -1023,6 +1107,14 @@ class SettingsPage(QWidget):
         else:
             self.exposure_error.setText(self._error_text(error))
         self.exposure_error.setVisible(True)
+
+    def _on_probe_failed(self, error: Exception) -> None:
+        self._previewing = False
+        self._preview_token = None
+        self.preview_view.set_image(None)
+        self.preview_view.set_text(self.tr("无法预览"))
+        self.probe_label.setText("")
+        self._on_exposure_preview_failed(error)
 
     # ------------------------------------------------------------------ 提示
 
@@ -1103,7 +1195,8 @@ class SettingsPage(QWidget):
         self._apply_enabled()
 
     def shutdown(self) -> None:
-        """Cancel diagnostic exports and discard callbacks before leaving the session."""
+        """Cancel diagnostic exports, stop live preview, and discard callbacks before leaving."""
+        self.stop_live_preview()
         self._diagnostic_cancel.set()
         self._capacity_timer.stop()
         self._runner.cancel()
@@ -1228,7 +1321,6 @@ class SettingsPage(QWidget):
         )
         self.fields["instrument_no"].set_hint(self.tr("写入之后新建的每个实验和报告。"))
         self.video_source_label.setText(self.tr("当前视频源"))
-        self.preview_button.setText(self.tr("预览"))
         self.exposure_mode_label.setText(setting_label("camera_exposure_auto"))
         self.exposure_us_label.setText(setting_label("camera_exposure_us"))
         for index, text in enumerate(
