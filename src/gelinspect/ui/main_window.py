@@ -347,9 +347,9 @@ class MainWindow(QMainWindow):
             return
         if not valid:
             self._close_open_dialogs()
-        settings_page = self._pages.get("settings")
-        if isinstance(settings_page, SettingsPage):
-            settings_page.stop_live_preview()
+            settings_page = self._pages.get("settings")
+            if isinstance(settings_page, SettingsPage):
+                settings_page.stop_live_preview()
             self.logout(confirm=False, force=True)
             return
         signature = (session.user.role, session.permissions())

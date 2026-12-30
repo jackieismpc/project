@@ -607,8 +607,11 @@ def test_camera_exposure_controls_visibility_and_explicit_save(
         app_context.settings._engine = orig_engine
         app_context.settings._source_factory = orig_factory
 
-    # 回到设置页测试输入规范化
+    # 回到设置页测试输入规范化，并验证后台权限同步定时器不会误把设置页踢回登录页
     page = open_settings(qapp, window)
+    window._sync_permissions()
+    assert window.session is not None
+    assert window.current_route == "settings"
     page.fields["idle_lock_minutes"].edit.setText("030")
     assert page.is_dirty()
     assert page.save()
