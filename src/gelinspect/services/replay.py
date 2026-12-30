@@ -2,7 +2,7 @@
 
 用 OpenCV 解码，不依赖 QtMultimedia。打开时先核对入库的 SHA-256，被改动的录像不播放。
 Windows 下 OpenCV 打不开含中文的路径，此时先把文件复制（同卷硬链接）到纯 ASCII 临时目录再打开，
-关闭时删除，做法同视频文件源。解码出的帧缩到长边不超过 ``long_side``，播放不需要原始分辨率。
+关闭时删除，做法同视频文件源。默认保留视频原始高清分辨率，仅在显式指定 ``long_side`` 时缩放。
 """
 
 from __future__ import annotations
@@ -30,13 +30,15 @@ class VideoClip:
     不是线程安全的，只在一个线程里使用（界面主线程）。
     """
 
-    def __init__(self, path: Path, *, sha256: str | None = None, long_side: int = 640) -> None:
+    def __init__(
+        self, path: Path, *, sha256: str | None = None, long_side: int | None = None
+    ) -> None:
         """打开录像。
 
         Args:
             path: MP4 路径。
             sha256: 入库的哈希，不为 None 时核对。
-            long_side: 解码后帧的长边上限。
+            long_side: 解码后帧的长边上限；None 表示保持录像原始高清分辨率，不做压缩缩放。
 
         Raises:
             ReplayError: 文件缺失、哈希不符或无法解码。
@@ -106,13 +108,16 @@ class VideoClip:
         """解码下一帧。
 
         Returns:
-            BGR 图像（已缩小），到末尾时为 None。
+            BGR 图像（默认原始高清分辨率），到末尾时为 None。
         """
         ok, frame = self._capture.read()
         if not ok or frame is None:
             return None
         self._position += 1
-        return resize_to_long_side(np.asarray(frame, dtype=np.uint8), self._long_side)
+        image = np.asarray(frame, dtype=np.uint8)
+        if self._long_side is None:
+            return image
+        return resize_to_long_side(image, self._long_side)
 
     def seek(self, index: int) -> None:
         """定位到某一帧，下一次 :meth:`read_next` 读它。

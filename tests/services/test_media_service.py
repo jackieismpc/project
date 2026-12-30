@@ -118,8 +118,9 @@ def test_recordings_play_and_a_changed_recording_is_refused(harness: HarnessFact
     try:
         assert isinstance(clip, VideoClip) and clip.frame_count > 0 and clip.fps > 0
         first = clip.read_next()
-        assert first is not None and first.dtype == np.uint8 and max(first.shape[:2]) <= 640
-        assert clip._long_side == 640  # noqa: SLF001
+        assert first is not None and first.dtype == np.uint8
+        assert (first.shape[1], first.shape[0]) == clip.size
+        assert clip._long_side is None  # noqa: SLF001
         clip.seek(clip.frame_count - 1)
         assert clip.read_next() is not None and clip.read_next() is None  # 末尾
         clip.seek(0)

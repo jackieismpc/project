@@ -28,7 +28,7 @@ class VideoView(QWidget):
         """
         super().__init__(parent)
         self._image: QImage | None = None
-        self._scaled_cache: tuple[int, int, int, QPixmap] | None = None
+        self._scaled_cache: tuple[int, int, int, float, QPixmap] | None = None
         self._text = ""
         self._frames = 0
         self.setMinimumHeight(min_height)
@@ -106,19 +106,28 @@ class VideoView(QWidget):
             scale = min(area.width() / image.width(), area.height() / image.height())
             w, h = max(1, round(image.width() * scale)), max(1, round(image.height() * scale))
             target = QRectF(area.center().x() - w / 2, area.center().y() - h / 2, w, h)
+            dpr = max(1.0, float(self.devicePixelRatioF()))
+            pw, ph = max(1, round(w * dpr)), max(1, round(h * dpr))
             cache_key = image.cacheKey()
             cached = self._scaled_cache
-            if cached is not None and cached[0] == cache_key and cached[1] == w and cached[2] == h:
-                pixmap = cached[3]
+            if (
+                cached is not None
+                and cached[0] == cache_key
+                and cached[1] == pw
+                and cached[2] == ph
+                and cached[3] == dpr
+            ):
+                pixmap = cached[4]
             else:
                 pixmap = QPixmap.fromImage(
                     image.scaled(
-                        w,
-                        h,
+                        pw,
+                        ph,
                         Qt.AspectRatioMode.IgnoreAspectRatio,
                         Qt.TransformationMode.SmoothTransformation,
                     )
                 )
-                self._scaled_cache = (cache_key, w, h, pixmap)
+                pixmap.setDevicePixelRatio(dpr)
+                self._scaled_cache = (cache_key, pw, ph, dpr, pixmap)
             p.drawPixmap(target.topLeft(), pixmap)
         p.end()
